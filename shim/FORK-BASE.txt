@@ -1,0 +1,1 @@
+--- shim forked from dgis Emu42ForAndroid_2.8 (ee1e48b), win32-layer.c/.h + win32/*.h
