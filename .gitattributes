@@ -1,0 +1,13 @@
+# No line-ending conversion: every file is stored and checked out byte for
+# byte, so vendored sources that use CRLF stay identical to upstream and the
+# digests in third_party/VENDOR-MANIFEST.txt keep matching.
+* -text
+
+*.png binary
+*.ico binary
+*.ttf binary
+*.zip binary
+*.ZIP binary
+*.wasm binary
+*.lif binary
+*.gpatch binary
