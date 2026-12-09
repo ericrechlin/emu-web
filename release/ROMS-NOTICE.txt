@@ -1,0 +1,20 @@
+ROM NOTICE
+
+This package includes HP calculator ROM images and HP-71B module images
+in bundled-roms/
+(listed with SHA-256 and source in BUNDLED-ROMS.txt).
+
+- The ROM images are copyright by HP, and HP has allowed their distribution for decades.
+
+- The HP-71B module images other than those of hpcalc.org's rom71.zip
+  are from Sylvain Côté's HP-71 Compendium, and (JPC ROM Version F, Joe
+  Horn's Symbolix ROM, Scott Adams's Pirate Adventure ROM) from J-F
+  Garnier's site, https://www.jeffcalc.hp41.eu/emu71/index.html, which
+  offers them as module images for Emu71. The Pirate Adventure readme
+  says: "The Scott Adams original text Adventure games are still
+  copyrighted by Scott Adams and are not Public Domain. They may be freely
+  downloaded and enjoyed though."
+
+The HP ROM images remain HP's copyright, and the third-party module
+images their authors'; none of them is covered by the GPL that
+applies to emu-web's program code (COPYING.GPL-2-PLUS.TXT).
