@@ -1,0 +1,7 @@
+The HP 82240B printer face and carriage artwork (Art/82240.face and
+Art/head.face), face parser and rasterizer, and printer drawing and motion
+code come from HP82240B+,
+commit 54c1ec3be3a9cb57a854ce64cba249e148d14cb4. Their source files retain
+the upstream GPL notices. The original vector artwork uses outlines and
+requires no font files. The web port uses the calculator's IR decoder and
+presents the native artwork and paper compositor in a browser canvas.
