@@ -1,0 +1,13 @@
+diff --git a/core/opcodes.c b/core/opcodes.c
+index 9f9fc12..7a3cb27 100644
+--- a/core/opcodes.c
++++ b/core/opcodes.c
+@@ -25,7 +25,7 @@
+ 
+ #pragma intrinsic(memset,memcpy)
+ 
+-#include "Ops.h"
++#include "ops.h"
+ 
+ // Fields start and length
+ UINT F_s[16] = {0/*P*/,0,2,0,15,3,0,0,0,0,0,0,0,0,0,0};

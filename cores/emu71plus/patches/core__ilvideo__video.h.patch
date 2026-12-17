@@ -1,0 +1,13 @@
+diff --git a/core/ilvideo/video.h b/core/ilvideo/video.h
+index e14c238..4ceef6b 100644
+--- a/core/ilvideo/video.h
++++ b/core/ilvideo/video.h
+@@ -3,7 +3,7 @@
+ #define EMU71_ILVIDEO_H
+ 
+ #include <stdint.h>
+-#include "../TERMINAL.H"
++#include "../terminal.h"
+ 
+ #ifdef __cplusplus
+ extern "C" {

@@ -1,0 +1,14 @@
+diff --git a/core/terminal.c b/core/terminal.c
+index 451cec4..887a4d5 100644
+--- a/core/terminal.c
++++ b/core/terminal.c
+@@ -1,7 +1,7 @@
+ /* Large Screen keyboard translation. GPL-2.0-or-later. */
+-#include "TERMINAL.H"
++#include "terminal.h"
+ 
+-#include "TERMKEY.H"
++#include "termkey.h"
+ 
+ int TerminalDosKey(int key, int shift, int ctrl)
+ {

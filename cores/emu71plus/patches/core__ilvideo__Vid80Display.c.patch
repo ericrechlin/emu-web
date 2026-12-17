@@ -1,0 +1,13 @@
+diff --git a/core/ilvideo/Vid80Display.c b/core/ilvideo/Vid80Display.c
+index 5502de5..7b9817c 100644
+--- a/core/ilvideo/Vid80Display.c
++++ b/core/ilvideo/Vid80Display.c
+@@ -7,7 +7,7 @@
+  * allocation, string conversion, or full-screen copy.
+  */
+ #include <string.h>
+-#include "../TERMINAL.H"
++#include "../terminal.h"
+ 
+ enum { HARDWARE_ROWS = 48 };
+ 

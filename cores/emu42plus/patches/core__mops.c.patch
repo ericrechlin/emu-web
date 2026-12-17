@@ -1,0 +1,13 @@
+diff --git a/core/mops.c b/core/mops.c
+index 002eb9c..7e0ab91 100644
+--- a/core/mops.c
++++ b/core/mops.c
+@@ -9,7 +9,7 @@
+ #include "pch.h"
+ #include "Emu42.h"
+ #include "ops.h"
+-#include "opcodes.h"
++#include "Opcodes.h"
+ #include "io.h"
+ 
+ // #define DEBUG_IO							// switch for I/O debug purpose
