@@ -1,0 +1,10 @@
+diff --git a/real10b-adaptive-body.kmi b/real10b-adaptive-body.kmi
+index bd3f1f3..772aaf8 100644
+--- a/real10b-adaptive-body.kmi
++++ b/real10b-adaptive-body.kmi
+@@ -194,4 +194,4 @@ Button 75
+ 	OutIn 0 1
+ End
+ 
+-Include "keyb10b-single-shift.kmi"
++Include "keyb10b.kmi"

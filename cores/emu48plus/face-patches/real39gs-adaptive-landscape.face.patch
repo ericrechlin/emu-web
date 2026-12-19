@@ -1,0 +1,12 @@
+diff --git a/real39gs-adaptive-landscape.face b/real39gs-adaptive-landscape.face
+index 37f88ac..5b568b0 100644
+--- a/real39gs-adaptive-landscape.face
++++ b/real39gs-adaptive-landscape.face
+@@ -8,7 +8,6 @@ font medium "BezelSans-Medium.ttf"
+ font bold "BezelSans-Bold.ttf"
+ rect 99 183 1870 994 fill #ede8e3
+ compact-group moulding
+-rect 0 0 2020 1246 fill #7f7f7f
+ path #7e7972 M 102 15 Q 1010 -9 1918 15 Q 2012 18 2012 106 Q 2018 623 2012 1136 Q 2012 1223 1920 1230 Q 1010 1256 100 1230 Q 8 1223 8 1136 Q 2 623 8 106 Q 8 18 102 15
+ path #8f8a83 M 110 22 Q 1010 -2 1910 22 Q 2004 25 2004 113 Q 2010 623 2004 1129 Q 2004 1216 1912 1223 Q 1010 1249 108 1223 Q 16 1216 16 1129 Q 10 623 16 113 Q 16 25 110 22
+ path #fffffb M 142 47 Q 1010 23 1878 47 Q 1972 50 1972 138 Q 1978 623 1972 1104 Q 1972 1191 1880 1198 Q 1010 1224 140 1198 Q 48 1191 48 1104 Q 42 623 48 138 Q 48 50 142 47

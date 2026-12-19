@@ -1,0 +1,53 @@
+diff --git a/keyb4950.kmi b/keyb4950.kmi
+index 4a35ebc..e279486 100644
+--- a/keyb4950.kmi
++++ b/keyb4950.kmi
+@@ -132,8 +132,27 @@ Scancode 50	# 2
+ 	Map 50 93	# 2
+ End
+ 
+-Scancode 51	# 3
+-	Map 51 94	# 3
++Scancode 51	# 3, and # with Shift (Left Shift, 3)
++	IfPressed 51
++		IfPressed 16
++			SetFlag 6
++			IfMem 267 1 1
++			Else
++				Press 81
++				Release 81
++			End
++			Press 94
++			Release 94
++		Else
++			Map 51 94	# 3
++		End
++	Else
++		IfFlag 6
++			ResetFlag 6
++		Else
++			Map 51 94	# 3
++		End
++	End
+ End
+ 
+ Scancode 52	# 4
+@@ -591,18 +610,6 @@ Scancode 210	# !
+ 	End
+ End
+ 
+-Scancode 211	# # (Left Shift, 3)
+-	IfPressed 211
+-		IfMem 267 1 1
+-		Else
+-			Press 81
+-			Release 81
+-		End
+-		Press 94
+-		Release 94
+-	End
+-End
+-
+ Scancode 212	# _
+ 	IfPressed 212
+ 		IfMem 267 2 2

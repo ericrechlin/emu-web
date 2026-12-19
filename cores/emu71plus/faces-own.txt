@@ -1,0 +1,5 @@
+# faceplate files that exist only in emu-web (catalogs, notes, key maps the repositories do not have)
+ASSET-NOTES.txt
+assets.json
+catalog.json
+manifest.json

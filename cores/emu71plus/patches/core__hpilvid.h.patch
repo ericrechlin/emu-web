@@ -1,0 +1,13 @@
+diff --git a/core/hpilvid.h b/core/hpilvid.h
+index a98fe5f..965e54a 100644
+--- a/core/hpilvid.h
++++ b/core/hpilvid.h
+@@ -2,7 +2,7 @@
+ #ifndef _HPILVID_H
+ #define _HPILVID_H
+ 
+-#include "TERMINAL.H"
++#include "terminal.h"
+ 
+ #if defined _WIN32 || defined EMUPLUS_PORT
+ enum { HPIL_VIDEO_OFF, HPIL_VIDEO_FIRST, HPIL_VIDEO_LAST };

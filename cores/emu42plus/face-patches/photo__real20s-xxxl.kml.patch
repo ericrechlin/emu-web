@@ -1,0 +1,10 @@
+diff --git a/photo/real20s-xxxl.kml b/photo/real20s-xxxl.kml
+index 8501e18..b8aaa4c 100644
+--- a/photo/real20s-xxxl.kml
++++ b/photo/real20s-xxxl.kml
+@@ -446,4 +446,4 @@ Button 75
+ 	OutIn 0 1
+ End
+ 
+-Include "keyb10b.kmi"
++Include "keyb20s.kmi"

@@ -1,0 +1,16 @@
+diff --git a/core/sdcard.c b/core/sdcard.c
+index 2ff0858..0d72260 100644
+--- a/core/sdcard.c
++++ b/core/sdcard.c
+@@ -22,9 +22,9 @@
+ 
+ #include "pch.h"
+ #include "Emu48.h"
+-#include "OPS.H"
++#include "ops.h"
+ #include "Opcodes.h"
+-#include "FAT16.H"
++#include "fat16.h"
+ #ifdef EMUPLUS_PORT_WEB
+ #include "emu-web-cards.h"
+ #endif

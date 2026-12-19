@@ -1,0 +1,40 @@
+# Build artifacts
+build/
+dist/
+*.wasm
+*.js.map
+tools/emsdk/
+node_modules/
+
+# Private Emscripten SDK install (see tools/emsdk-path.sh)
+emsdk/
+
+# ROM dumps and calculator state: user-supplied, never committed (HP copyright).
+# The only tracked ROM images are the five dgis ships in third_party/emu48android.
+*.rom
+*.e48
+*.e42
+*.e28
+roms/
+state/
+
+# Real ROM images staged for testing — never tracked (HP copyright)
+local-roms/
+
+# Python bytecode and local logs
+__pycache__/
+*.pyc
+/*.log
+
+# OS noise
+.DS_Store
+*.swp
+
+# Bundled HP ROMs: rebuilt by tools/fetch-bundled-roms.py from pinned sources
+web/bundled-roms/
+web/bundled-roms.tmp/
+
+# Test-run evidence stays local; attach it to a release if it must be kept
+docs/evidence/
+.cache/
+typing-wrong/

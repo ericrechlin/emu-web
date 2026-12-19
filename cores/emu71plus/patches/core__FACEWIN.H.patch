@@ -1,0 +1,13 @@
+diff --git a/core/FACEWIN.H b/core/FACEWIN.H
+index e813885..9b55641 100644
+--- a/core/FACEWIN.H
++++ b/core/FACEWIN.H
+@@ -28,7 +28,7 @@ VOID FacePixels(UINT nWidth, UINT nHeight);
+ // The Global block: Terminal COLS ROWS, after Face. The glass of the face shows
+ // the screen of the HP-IL video device, COLS x ROWS characters, instead of the
+ // dots of the LCD. The KML log says when there is no face yet
+-#include "TERMINAL.H"
++#include "terminal.h"
+ void FaceTerminalColors(UINT ink, UINT glass);
+ void FaceTerminalZoom(UINT divisions);
+ void FaceTerminalHintOffset(UINT offset);

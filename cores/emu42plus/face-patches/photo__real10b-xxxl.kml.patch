@@ -1,0 +1,10 @@
+diff --git a/photo/real10b-xxxl.kml b/photo/real10b-xxxl.kml
+index 72dfad6..1172fa1 100644
+--- a/photo/real10b-xxxl.kml
++++ b/photo/real10b-xxxl.kml
+@@ -446,4 +446,4 @@ Button 75
+ 	OutIn 0 1
+ End
+ 
+-Include "keyb10b-single-shift.kmi"
++Include "keyb10b.kmi"

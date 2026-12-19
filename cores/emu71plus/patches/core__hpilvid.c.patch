@@ -1,0 +1,13 @@
+diff --git a/core/hpilvid.c b/core/hpilvid.c
+index 9b2447d..bef0c7f 100644
+--- a/core/hpilvid.c
++++ b/core/hpilvid.c
+@@ -2,7 +2,7 @@
+ #include "pch.h"
+ #include "Emu71.h"
+ #include "scalewin.h"
+-#include "HPILVID.H"
++#include "hpilvid.h"
+ #include "hpil.h"
+ #include "ilvideo/video.h"
+ 

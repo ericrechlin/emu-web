@@ -1,0 +1,13 @@
+diff --git a/core/fat16.c b/core/fat16.c
+index 6cf25f8..ce81d1b 100644
+--- a/core/fat16.c
++++ b/core/fat16.c
+@@ -20,7 +20,7 @@
+ //
+ 
+ #include "pch.h"
+-#include "FAT16.H"
++#include "fat16.h"
+ 
+ #define SECTOR 512
+ #define ENTRIES (SECTOR / 32)                  // directory entries a sector

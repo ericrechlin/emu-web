@@ -1,0 +1,10 @@
+diff --git a/real21s-adaptive-body.kmi b/real21s-adaptive-body.kmi
+index 772aaf8..927d66b 100644
+--- a/real21s-adaptive-body.kmi
++++ b/real21s-adaptive-body.kmi
+@@ -194,4 +194,4 @@ Button 75
+ 	OutIn 0 1
+ End
+ 
+-Include "keyb10b.kmi"
++Include "keyb20s.kmi"
