@@ -1,0 +1,27 @@
+diff --git a/real50gblue-adaptive.face b/real50gblue-adaptive.face
+index 7bddb6d..7b554a9 100644
+--- a/real50gblue-adaptive.face
++++ b/real50gblue-adaptive.face
+@@ -10,10 +10,14 @@ color lcd #a8c0b0
+ font regular "BezelSans-Regular.ttf"
+ font medium "BezelSans-Medium.ttf"
+ font bold "BezelSans-Bold.ttf"
+-rect 72 199 958 2036 fill #115480 texture sheen 14 2 4201
++rect 72 199 958 2036 radius 100 fill #115480 texture sheen 14 2 4201
+ rect 72 199 958 563 fill #b9ded5
++compact-group squareleft
++rect 300 1000 110 110 fill #115480 texture sheen 14 2 4201
++compact-group squareright
++rect 500 1000 110 110 fill #115480 texture sheen 14 2 4201
++compact-group none
+ compact-group moulding
+-rect 0 0 1102 2330 fill #7f7f7f
+ path #04638b texture grain 12 4 5917 adaptive M 85.00 20.00 Q 546.00 -17.00 1018.00 20.00 Q 1080.00 26.00 1089.00 98.00 Q 1121.00 1158.00 1040.00 2166.00 Q 1033.00 2286.00 926.00 2304.00 Q 548.00 2356.00 170.00 2304.00 Q 58.00 2284.00 47.00 2166.00 Q -23.00 1225.00 14.00 98.00 Q 16.00 35.00 85.00 20.00
+ path #0379aa texture grain 12 4 5917 adaptive M 92.44 26.87 Q 546.06 -9.91 1010.51 26.87 Q 1071.52 32.83 1080.38 104.40 Q 1111.86 1158.04 1032.16 2159.99 Q 1025.27 2279.27 919.98 2297.17 Q 548.03 2348.85 176.08 2297.17 Q 65.87 2277.29 55.05 2159.99 Q -13.83 1224.64 22.58 104.40 Q 24.54 41.78 92.44 26.87
+ path #072133 M 104.00 53.00 Q 548.00 11.00 997.00 53.00 Q 1032.00 56.00 1038.00 93.00 Q 1049.00 520.00 1019.00 843.00 Q 1009.00 965.00 1032.00 1090.00 Q 1083.00 1535.00 1014.00 2160.00 Q 1007.00 2266.00 911.00 2282.00 Q 548.00 2324.00 184.00 2282.00 Q 88.00 2266.00 80.00 2160.00 Q 17.00 1560.00 65.00 1100.00 Q 82.00 956.00 71.00 847.00 Q 43.00 505.00 52.00 99.00
+@@ -1825,3 +1829,5 @@ compact-move edge128 -36 0
+ compact-hide nameplate
+ compact-hide moulding
+ compact-collapse y 762 76
++compact-move squareleft -228 1125
++compact-move squareright 420 1125
