@@ -1,0 +1,13 @@
+diff --git a/core/display.c b/core/display.c
+index 2046966..e45895e 100644
+--- a/core/display.c
++++ b/core/display.c
+@@ -14,7 +14,7 @@
+ #include "kml.h"
+ #include "SCALE.H"
+ #include "scalewin.h"
+-#include "ANNUNC.H"
++#include "annunc.h"
+ 
+ #define DISPLAY_FREQ	16					// display update 1/frequency (1/64) in ms
+ 
