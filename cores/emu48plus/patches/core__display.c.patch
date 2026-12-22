@@ -1,0 +1,13 @@
+diff --git a/core/display.c b/core/display.c
+index 4df516c..056d1c7 100644
+--- a/core/display.c
++++ b/core/display.c
+@@ -14,7 +14,7 @@
+ #include "kml.h"
+ #include "SCALE.H"
+ #include "scalewin.h"
+-#include "ANNUNC.H"
++#include "annunc.h"
+ 
+ static VOID ScaleLcdPart(INT x0,INT y0,INT w,INT h);
+ 

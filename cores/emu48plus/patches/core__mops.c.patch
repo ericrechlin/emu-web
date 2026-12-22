@@ -1,0 +1,13 @@
+diff --git a/core/mops.c b/core/mops.c
+index 478e5b3..b3a3eaa 100644
+--- a/core/mops.c
++++ b/core/mops.c
+@@ -9,7 +9,7 @@
+ #include "pch.h"
+ #include "Emu48.h"
+ #include "ops.h"
+-#include "opcodes.h"
++#include "Opcodes.h"
+ #include "io.h"
+ #include "i28f160.h"						// flash support
+ 

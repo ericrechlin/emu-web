@@ -1,0 +1,13 @@
+diff --git a/core/apple.c b/core/apple.c
+index ef45eff..a2a2f46 100644
+--- a/core/apple.c
++++ b/core/apple.c
+@@ -18,7 +18,7 @@
+ 
+ #pragma intrinsic(memset,memcpy)
+ 
+-#include "Ops.h"
++#include "ops.h"
+ 
+ //
+ // ROM buffer access functions
