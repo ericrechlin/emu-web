@@ -1,0 +1,15 @@
+diff --git a/core/hpil.c b/core/hpil.c
+index 4ca6411..81073b4 100644
+--- a/core/hpil.c
++++ b/core/hpil.c
+@@ -13,8 +13,8 @@
+ #include "io.h"
+ #include "portmem.h"
+ #include "hpil.h"
+-#include "HPILVID.H"
+-#include "HPILDISK.H"
++#include "hpilvid.h"
++#include "hpildisk.h"
+ 
+ // #define DEBUG_ILIO						// switch for HPIL I/O debug purpose
+ 

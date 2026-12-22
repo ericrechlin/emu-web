@@ -1,0 +1,18 @@
+diff --git a/core/files.c b/core/files.c
+index aee6f03..8b7c36a 100644
+--- a/core/files.c
++++ b/core/files.c
+@@ -11,10 +11,10 @@
+ #ifdef EMUPLUS_PORT_WEB
+ #include "emscripten/web-cache.h"
+ #endif
+-#include "HPILDISK.H"
+-#include "HPILVID.H"
++#include "hpildisk.h"
++#include "hpilvid.h"
+ #include "Emu71.h"
+-#include "TCPIP.H"
++#include "tcpip.h"
+ #include "ops.h"
+ #include "io.h"								// I/O register definitions
+ #include "kml.h"

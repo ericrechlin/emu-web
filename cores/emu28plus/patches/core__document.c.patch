@@ -1,0 +1,15 @@
+diff --git a/core/document.c b/core/document.c
+index e9531b2..d201f2e 100644
+--- a/core/document.c
++++ b/core/document.c
+@@ -8,8 +8,8 @@
+  */
+ #include "pch.h"
+ #include "Emu28.h"
+-#include "KML.H"
+-#include "DEBUGGER.H"
++#include "kml.h"
++#include "debugger.h"
+ 
+ // external memory
+ #define EXTMEM (Chipset.Ext1Size + Chipset.Ext2Size)

@@ -1,0 +1,13 @@
+diff --git a/core/ilper/Ildrive.h b/core/ilper/Ildrive.h
+index 8caaff2..4e6e377 100644
+--- a/core/ilper/Ildrive.h
++++ b/core/ilper/Ildrive.h
+@@ -10,7 +10,7 @@
+ #endif // _MSC_VER > 1000
+ 
+ #include "IldevBase.h"
+-#include "../HPILDRIVE.H"
++#include "../hpildrive.h"
+ 
+ class CIldrive ILPER_FINAL : public CIldevBase
+ {
