@@ -1,0 +1,32 @@
+diff --git a/core/registers.c b/core/registers.c
+index 768154e..8a93d62 100644
+--- a/core/registers.c
++++ b/core/registers.c
+@@ -853,6 +853,19 @@ INT RegistersFormat(BYTE cType,WORD wCrc,REGPEEK pPeekFn,LPTSTR cp,INT nSize)
+ 			if (!(pm->bPtr ? ObjectAt(dwAddr,cNum,ARRAYSIZEOF(cNum)) : RealAt(dwAddr,FALSE,cNum,ARRAYSIZEOF(cNum)))) sz = _T("-");
+ 			nPos = Line(cp,nSize,nPos,pm->pChain == NULL && !bAlg ? _T("LAST X:  ") : _T("LAST:  "),sz);
+ 		}
++#ifdef EMUPLUS_PORT_WEB
++		// INPUT and PEND are always there in algebraic mode, empty while there is nothing to show
++		if (nPos >= 0 && pm->pChain != NULL)
++		{
++			if (bChain && sPending.dwInput != 0)
++				nPos = RegLine(NULL,cp,nSize,nPos,_T("INPUT"),sPending.dwInput);
++			else
++				nPos = Line(cp,nSize,nPos,_T("INPUT:  "),_T(""));
++			nPos = Line(cp,nSize,nPos,_T("PEND:  "),bChain ? sPending.szPending : _T(""));
++		}
++		if (nPos >= 0 && bAlg && pm->pCalc != NULL)
++			nPos = Line(cp,nSize,nPos,_T("PEND:  "),ReadCalc(pm->pCalc,&sCalc) ? sCalc.szPending : _T(""));
++#else
+ 		if (nPos >= 0 && bChain)
+ 		{
+ 			if (sPending.dwInput != 0)
+@@ -862,6 +875,7 @@ INT RegistersFormat(BYTE cType,WORD wCrc,REGPEEK pPeekFn,LPTSTR cp,INT nSize)
+ 		}
+ 		if (nPos >= 0 && bAlg && pm->pCalc != NULL && ReadCalc(pm->pCalc,&sCalc) && sCalc.szPending[0])
+ 			nPos = Line(cp,nSize,nPos,_T("PEND:  "),sCalc.szPending);
++#endif
+ 		if (nPos >= 0 && pm->nRegs)
+ 		{
+ 			nPos = Put(cp,nSize,nPos,_T("\r\n"));
