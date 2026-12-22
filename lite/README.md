@@ -1,0 +1,68 @@
+# emu-web Lite
+
+The Lite builder makes standalone calculator HTML files. Open them directly
+from disk in a modern browser. Each file contains that calculator's engine,
+firmware and default Real Adaptive face. Open `index.html` to choose a calculator.
+
+Build with the same Emscripten SDK and verified bundled firmware as emu-web.
+Build all 27 hosted calculator models with:
+
+```sh
+make lite
+python3 lite/pack.py
+python3 lite/replay.py build/lite --evidence build/lite/screenshots
+```
+
+The shell and toolbar are adapted from Nonpareil-Lite at `8340c0fef`.
+They are GPL-2.0-or-later, like the Emu cores and the face renderer, and so is
+everything else in this folder.
+Lite compiles a cooperative engine without the hosted debugger, KML log
+or native PNG decoder. Its bundled calculator faces use the vector renderer,
+and each page draws its tab icon from its own face at load.
+
+The emulator, file formats, clipboard handling, and keyboard mappings use
+emu-web. The HP-32S and HP 32SII show the RPN stack, lettered and indirect variables,
+and statistics totals. The HP-22S shows its current value, variables and
+statistics totals. The HP-42S shows the stack and numbered registers.
+The HP-17B, HP 17BII, HP 19BII, HP-20S, HP-21S and HP-27S show numbered
+registers alongside the current value. In RPN mode the HP 17BII and HP 19BII
+show the stack.
+The HP-10B and HP-14B show the numbered storage and time-value-of-money
+registers. The HP-10B also shows its M register.
+The HP-28S offers stack copy and paste. The HP-28C and the
+RPL HP 48/49/50 models can load and save objects. The HP 48SX and 48GX show
+both RAM cards. The HP 48G has 32 KB of internal RAM and a Stack panel with
+object controls. The HP 49g+ and 50g offer SD card controls. The 49-series
+state files retain their Port 2 flash. The HP 38G, 39, and 40 models use
+their own HOME display for calculations and keep state controls in Settings.
+The HP-71B includes its native program loader, LIF export, plug-in ports,
+and the simulated HP-IL drives and Doslink. The settings dialog saves and opens the original native state
+format. The browser remembers the calculator for the current HTML file path.
+Use Save State As before moving the file if you want to carry the session to
+the new path.
+
+The calculator fits the window as it resizes. The keyboard toolbar button
+shows the mapped host keys on the face. In Settings, Compact switches to the
+calculator's built-in compact face and remembers the choice for this HTML file.
+
+Scripts and license texts are stored compressed inside each page. The package
+checks refuse a license text that is missing, altered, stored twice or stored
+uncompressed, and a page larger than its limit in `tools/lite_size_limits.json`:
+
+```sh
+python3 tools/run_checks.py --tier lite --lite-package build/lite
+```
+
+Use `--model` with the packer or the Chromium replay to select a calculator.
+Both commands list the model IDs in `--help`. There is no server requirement for
+either the finished HTML files or the replay.
+
+A new calculator runs its bundled firmware from reset, using Maximum
+until the native first screen and then Authentic. The calculator handles its
+own recovery, memory-clear and language screens. The emulator's native clock
+uses the host date and time. New Calculator uses the same reset flow at the
+selected speed, with a brief Maximum-speed run when the selection is Authentic.
+
+The desktop state files keep the same native format. An external card,
+module or drive image is still an emulator peripheral. Keep the associated
+image available when carrying a calculator between browsers or emulators.
