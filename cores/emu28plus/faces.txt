@@ -1,0 +1,19 @@
+# vendored path (under web/calculators/emu28)\tpath in the upstream repository
+28c.ico	shared/28/28c/28c.ico
+GUST-FONT-LICENSE.txt	adaptive/28/28c/real28c-adaptive/GUST-FONT-LICENSE.txt
+LPPL-1.3c.txt	adaptive/28/28c/real28c-adaptive/LPPL-1.3c.txt
+README-TeX-Gyre-Heros.txt	adaptive/28/28c/real28c-adaptive/README-TeX-Gyre-Heros.txt
+kb28-gr.kmi	shared/28/28c/kb28-gr.kmi
+kb28-uk.kmi	shared/28/28c/kb28-uk.kmi
+kb28-us.kmi	shared/28/28c/kb28-us.kmi
+keyb28.kmi	shared/28/28c/keyb28.kmi
+photo/real28c-xl.kml	photo/28/28c/real28c-xl/real28c-xl.kml
+photo/real28c-xl.png	photo/28/28c/real28c-xl/real28c-xl.png
+real28c-adaptive-body.kmi	adaptive/28/28c/real28c-adaptive/real28c-adaptive-body.kmi
+real28c-adaptive-compact.kml	adaptive/28/28c/real28c-adaptive/real28c-adaptive-compact.kml
+real28c-adaptive-global.kmi	adaptive/28/28c/real28c-adaptive/real28c-adaptive-global.kmi
+real28c-adaptive-heros-bold.ttf	adaptive/28/28c/real28c-adaptive/real28c-adaptive-heros-bold.ttf
+real28c-adaptive-heros-medium.ttf	adaptive/28/28c/real28c-adaptive/real28c-adaptive-heros-medium.ttf
+real28c-adaptive-heros-regular.ttf	adaptive/28/28c/real28c-adaptive/real28c-adaptive-heros-regular.ttf
+real28c-adaptive.face	adaptive/28/28c/real28c-adaptive/real28c-adaptive.face
+real28c-adaptive.kml	adaptive/28/28c/real28c-adaptive/real28c-adaptive.kml
