@@ -1,0 +1,554 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* emu-web styling: the same palette, fonts and controls as Nonpareil-wasm
+   (nonpareil/web/style.css) so the two read as one product. */
+
+:root {
+  color-scheme: dark;
+  --bg: #16181d;
+  --panel: #1f232b;
+  --panel-2: #262b34;
+  --text: #d7dce4;
+  --muted: #8b93a3;
+  --accent: #e8a33d;
+  --line: #333a47;
+  --mono: ui-monospace, "Cascadia Mono", "JetBrains Mono", Menlo,
+    Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+label { color: var(--muted); font-size: 12px; }
+label.check { display: inline-flex; align-items: center; gap: 4px; }
+label.check input { margin: 0; }
+
+select, button, input[type="number"], input[type="text"] {
+  background: var(--panel-2);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 4px 8px;
+  font: inherit;
+}
+
+button { cursor: pointer; }
+button:hover, select:hover { border-color: var(--accent); }
+button:disabled, select:disabled { opacity: 0.45; cursor: default; }
+button:disabled:hover, select:disabled:hover { border-color: var(--line); }
+[hidden] { display: none !important; }
+
+main {
+  display: flex;
+  gap: 16px;
+  padding: 16px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+#calc-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+  max-width: 100%;
+}
+
+/* Resize handle at the faceplate's lower-right corner, as in Nonpareil. */
+#face-frame { position: relative; display: inline-block; line-height: 0; }
+/* Reserve space for the stock portrait face before its canvas is sized.
+   The engine's inline dimensions take over while the loading overlay is up. */
+#calc-pane #face-frame[data-loading] > #screen {
+  display: block;
+  width: min(calc(100vw - 32px), max(114px, calc((100dvh - 85px) * .473)));
+  aspect-ratio: 1102 / 2330;
+  height: auto;
+}
+body:has(#calc-pane #face-frame[data-loading])
+  :is(#side-pane, #status-line) { visibility: hidden; }
+#screen {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  border-radius: 6px;
+  touch-action: none;
+  cursor: default;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+#screen.smooth { image-rendering: auto; }
+#screen.adaptive { border-radius: 0; box-shadow: none; }
+#screen-lcd { position: absolute; pointer-events: none; image-rendering: pixelated; transform-origin: top left; }
+.resize-handle {
+  position: absolute; right: -6px; bottom: -6px;
+  width: 18px; height: 18px;
+  cursor: nwse-resize;
+  touch-action: none;
+  border-radius: 4px;
+  background:
+    linear-gradient(135deg, transparent 45%, var(--accent) 45%, var(--accent) 55%,
+      transparent 55%, transparent 70%, var(--accent) 70%, var(--accent) 80%, transparent 80%);
+  opacity: 0.75;
+}
+.resize-handle:hover, .resize-handle:focus-visible { opacity: 1; outline: 2px solid var(--accent); }
+
+#drop {
+  position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+  background: #e8a33d22; border: 3px dashed var(--accent); border-radius: 6px;
+  font-size: 16px; line-height: 1.4; pointer-events: none;
+}
+
+#status-line { font-size: 12px; color: var(--muted); min-height: 18px; max-width: 100%; }
+#status { overflow-wrap: anywhere; }
+
+.hint { color: var(--muted); font-size: 12px; max-width: 640px; margin: 0; }
+a { color: var(--accent); }
+
+dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line);
+  border-radius: 6px; max-width: 46rem; }
+dialog::backdrop { background: #0008; }
+dialog pre { white-space: pre-wrap; max-height: 60vh; overflow: auto; font-family: var(--mono); font-size: 12px; }
+dialog h3 { margin: 4px 0 8px; font-size: 15px; }
+.dialog-note { color: var(--muted); font-size: 12px; margin: 0 0 8px; max-width: 60ch; }
+.dialog-actions { display: flex; gap: 8px; margin-top: 10px; justify-content: flex-end; }
+#cardsdlg { max-width: min(46rem, calc(100vw - 3rem)); }
+#cardsdlg fieldset .dialog-actions, #sddlg fieldset .dialog-actions { flex-wrap: wrap; justify-content: flex-start; }
+#cardsdlg select, #sddlg select { max-width: 100%; }
+#sddlg h3 { margin: 4px 0 8px; }
+#confirm-input { width: 100%; margin-top: 6px; }
+button.primary { border-color: var(--accent); }
+button.danger { border-color: #c0573f; }
+
+#coi-help { max-width: 74ch; background: #2a1f1f; border: 1px solid #7a3b3b; border-radius: 6px;
+  padding: 14px 18px; }
+#coi-help h2 { font-size: 17px; margin: 0 0 8px; }
+#coi-help code, #coi-help pre { background: #0006; border-radius: 4px; padding: 1px 5px; font-family: var(--mono); }
+#coi-help pre { padding: 8px; white-space: pre-wrap; }
+#coi-help .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+#coi-help button.primary { border-color: var(--accent); }
+
+/* The faceplate takes the keyboard focus (the page gives it focus at start
+   and after every control), but never draws a focus ring: browsers show
+   :focus-visible after a programmatic focus until the first mouse use, which
+   drew an orange box around the faceplate. */
+#screen:focus, #screen:focus-visible { outline: none; }
+
+/* ---- side pane (tool panel), as in nonpareil-web ------------------------- */
+/* The tool panel (Stack/Files, Printer, Debugger...) starts collapsed to its
+ * tab strip and remembers the viewer's choice. Choosing a tab opens it; the
+ * toggle closes it again. Programmatic tab switches never open the panel. */
+#side-pane {
+  flex: 1;
+  min-width: 420px;
+  max-width: 780px;
+  min-height: 320px;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+#tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel-2);
+}
+
+#tabs button { font-size: 12px; padding: 2px 10px; }
+#tabs button.active {
+  border-color: var(--accent);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.tab { display: none; padding: 12px 14px; flex: 1; overflow: auto; }
+.tab.active { display: block; }
+
+/* Collapsed tool panel: only the tab strip remains; choosing a tab opens it. */
+#side-toggle { color: var(--text); font-size: 14px; min-width: 2.5em; }
+#side-pane.collapsed { flex: 0 1 auto; min-width: 0; min-height: 0; }
+#side-pane.collapsed #tabs { border-bottom: none; }
+#side-pane.collapsed .tab.active { display: none; }
+#side-pane.collapsed #tabs button.active { box-shadow: none; color: var(--muted); }
+
+.tab h3 {
+  font-size: 12px;
+  margin: 14px 0 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.tab h3:first-child { margin-top: 0; }
+
+.row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
+.printer-modes { display: inline-flex; align-items: center; gap: 8px; }
+
+.tab pre {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 8px;
+  margin: 6px 0;
+  font-family: var(--mono);
+  font-size: 12px;
+  white-space: pre;
+}
+
+pre.scroll { max-height: 30vh; overflow: auto; }
+
+pre.small { font-size: 11px; color: var(--muted); }
+
+/* The printer tab is a column: the paper fills the tab's remaining height and
+ * scrolls vertically only past it, as nonpareil's printer tab does. */
+#tab-printer.active { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+#tab-printer > .hint, #tab-printer > .row, #tab-printer > #paper-status { flex: none; }
+html:not(.web) #side-pane.printer-resized:not(.collapsed):has(#tab-printer.active #printer-photo-holder:not([hidden])) {
+  /* Tab padding, outer border, resize handle and the vertical scrollbar. */
+  --printer-panel-width: calc(var(--printer-width, 0px) + 54px);
+  min-width: min(var(--printer-panel-available, 100%), max(420px, var(--printer-panel-width)));
+  max-width: min(var(--printer-panel-available, 100%), max(780px, var(--printer-panel-width)));
+}
+#printer-photo-holder {
+  flex: none;
+  overflow: auto;
+  max-height: calc(var(--printer-fit-height, 50dvh) + 8px);
+  padding: 0 8px 8px 0;
+}
+#printer-photo-frame {
+  position: relative;
+  width: min(100%, var(--printer-width, calc(var(--printer-fit-height, 50dvh) * 800 / 1644)));
+}
+#printer-photo, #printer-vector { display: block; width: 100%; height: auto; aspect-ratio: 800 / 1644; }
+#printer-photo-frame[data-adaptive] #paper-feed { width: calc(112 / 800 * 100%); }
+#printer-photo-frame[data-adaptive] :is(#paper-feed, #printer-power, #paper-tear) { border-radius: 0; }
+#printer-photo-frame[data-adaptive] :is(#paper-feed, #printer-power, #paper-tear):active { background: transparent; }
+#printer-paper, #printer-paper-scaled {
+  position: absolute;
+  top: 0;
+  left: calc(151 / 800 * 100%);
+  width: calc(512 / 800 * 100%);
+  height: calc(680 / 1644 * 100%);
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+.printer-off-overlay {
+  position: absolute;
+  height: auto;
+  pointer-events: none;
+}
+#printer-switch-off {
+  left: calc(64 / 800 * 100%);
+  top: calc(1017 / 1644 * 100%);
+  width: calc(157 / 800 * 100%);
+}
+#printer-light-off {
+  left: calc(291 / 800 * 100%);
+  top: calc(1620 / 1644 * 100%);
+  width: calc(43 / 800 * 100%);
+}
+#paper-bitmap { cursor: pointer; }
+#paper-tear { left: 18.875%; width: 64%; cursor: pointer; }
+#paper-feed, #printer-power, #paper-tear {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+}
+#paper-feed {
+  left: calc(622 / 800 * 100%);
+  top: calc(1027 / 1644 * 100%);
+  width: calc(108 / 800 * 100%);
+  height: calc(70 / 1644 * 100%);
+}
+#printer-power {
+  left: calc(64 / 800 * 100%);
+  top: calc(1017 / 1644 * 100%);
+  width: calc(157 / 800 * 100%);
+  height: calc(85 / 1644 * 100%);
+}
+#paper-feed:focus-visible, #printer-power:focus-visible, #paper-tear:focus-visible { outline: 2px solid var(--accent); }
+#paper-feed:active, #printer-power:active { background: #0003; }
+#paper-holder { flex: 1; min-height: 120px; overflow-y: auto; overflow-x: hidden;
+  background: #fff; border: 1px solid var(--line); border-radius: 4px; }
+#paper-holder canvas { display: block; width: 100%; image-rendering: pixelated; }
+#paper-text { color: #000; background: #fff; display: block; white-space: pre-wrap;
+  max-width: 100%; overflow-wrap: anywhere; }
+
+#tab-kmllog pre { white-space: pre-wrap; max-height: 60vh; overflow: auto; }
+#kbd-table { border-collapse: collapse; font-size: 13px; }
+#kbd-table th, #kbd-table td { padding: 3px 10px 3px 0; text-align: left; vertical-align: middle; }
+#kbd-table tr:first-child th { color: #9aa3b0; font-weight: normal; border-bottom: 1px solid #333; }
+#kbd-table th[scope="row"] { font-weight: normal; white-space: nowrap; }
+#kbd-table td { white-space: nowrap; }
+.kbd-key { margin-right: 4px; vertical-align: middle; border-radius: 3px; }
+.kbd-name { display: inline-block; margin-right: 6px; padding: 1px 6px; border: 1px solid #555; border-radius: 4px; }
+
+#tab-about p { max-width: 64ch; }
+#tab-about a { color: var(--accent); }
+
+/* Debugger and Memory inputs take hex; keep them monospaced. */
+#tab-debugger input, #tab-memory input { font-family: var(--mono); }
+
+#port-files { margin-top: 10px; font-size: 13px; }
+#port-files .port-files-title { color: #9aa3b0; font-size: 12px; margin-bottom: 4px; }
+#port-files .port-file { display: flex; align-items: center; gap: 8px; margin: 3px 0; }
+#port-files .port-file span { flex: 1; }
+
+#memory-recovery-toast {
+  position: fixed;
+  z-index: 10;
+  top: 0;
+  left: 50%;
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  padding: .5rem .8rem;
+  border-radius: 0 0 .45rem .45rem;
+  background: #25282d;
+  color: white;
+  box-shadow: 0 2px 8px #0005;
+  font-size: .875rem;
+  pointer-events: none;
+  transform: translate(-50%, -150%);
+  transition: transform 180ms ease-out;
+}
+#memory-recovery-toast.visible { transform: translate(-50%, 0); }
+@media (prefers-reduced-motion: reduce) {
+  #memory-recovery-toast { transition: none; }
+}
+
+/* ---- the hosted page's layout, as the Lite calculators ------------------- */
+/* Everything below is under .web: Lite packs this file too and keeps its own look. */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+:root.web {
+  color-scheme: light dark;
+  font: 15px system-ui, sans-serif;
+  --page: light-dark(#eee9df, #151515); --panel: light-dark(#f6f1e8, #222);
+  --text: light-dark(#28231d, #eee); --muted: light-dark(#544b40, #ccc);
+  --border: light-dark(#817263, #777); --control: light-dark(#e9e0d2, #353535);
+  --hover: light-dark(#e1d5c5, #454545); --focus: light-dark(#145181, #a9d1ff);
+  --selected: light-dark(#d8e6ed, #354453); --disabled: light-dark(#60574d, #aaa);
+  --bg: var(--page); --panel-2: var(--control); --line: var(--border); --accent: var(--focus);
+  scrollbar-color: var(--border) var(--control);
+}
+:root.web[data-theme="light"] { color-scheme: light; }
+:root.web[data-theme="dark"] { color-scheme: dark; }
+.web body { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; font: inherit; }
+.web :is(button, a, input, select, textarea, summary):focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.web :is(button, select):hover { border-color: var(--border); }
+.web button:enabled:hover { background: var(--hover); }
+
+/* Top bar */
+.web header { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem;
+  padding: .35rem .55rem; border-bottom: 0; }
+:root.web[data-header="hidden"] header { display: none; }
+.web #tabs { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .15rem;
+  margin-left: auto; padding: 0; border: 0; background: none; }
+.web .tool { display: inline-grid; place-items: center; flex: none; width: 2rem; height: 2rem; padding: 0;
+  color: var(--muted); background: transparent; border: 1px solid transparent; border-radius: .35rem; }
+.web #tabs button.tool { padding: 0; box-shadow: none; }
+.web .tool svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.65;
+  stroke-linecap: round; stroke-linejoin: round; }
+.web .tool:enabled:hover { color: var(--text); }
+.web .tool[aria-expanded="true"], .web #tabs button.tool[aria-expanded="true"] {
+  color: var(--text); background: var(--selected); border-color: var(--border); }
+.web #b-collapse::before, .web #b-expand::before { content: ""; width: 0; height: 0;
+  border-inline: 4px solid transparent; border-bottom: 5px solid currentColor; }
+.web #b-expand { position: fixed; z-index: 3; }
+.web #b-expand::before { transform: rotate(180deg); }
+.web #b-theme svg { display: none; }
+.web #b-theme svg[data-icon="auto"],
+:root.web[data-theme="light"] #b-theme svg[data-icon="light"],
+:root.web[data-theme="dark"] #b-theme svg[data-icon="dark"] { display: block; }
+:root.web[data-theme] #b-theme svg[data-icon="auto"] { display: none; }
+/* The closed model menu reads the short number: the select lies clear over it. */
+.web #b-home { color: var(--text); font-weight: 600; text-decoration: none; padding: 0 .2rem; }
+.web #b-home:hover { text-decoration: underline; }
+.web .model-box { position: relative; display: inline-flex; align-items: center; min-height: 2rem;
+  padding: 0 1.5rem 0 .6rem; background: var(--control); border: 1px solid var(--border);
+  border-radius: 5px; white-space: nowrap; }
+.web .model-box::after { content: "▾"; position: absolute; right: .5rem; color: var(--muted); pointer-events: none; }
+.web .model-box:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
+.web #calc { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.web #calc option { color: var(--text); background: var(--control); }
+.web #zoom { max-width: 9rem; min-height: 2rem; }
+.web .menu-box { position: relative; display: inline-flex; }
+.web #help-menu { font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; position: absolute; z-index: 30; top: calc(100% + 4px); right: 0; width: max-content;
+  min-width: 18em; max-width: min(34em, 92vw); max-height: 75vh; overflow: auto; background: var(--panel);
+  border: 1px solid var(--border); border-radius: 6px; padding: 4px; box-shadow: 0 6px 24px rgba(0, 0, 0, .5); }
+.web #help-menu[hidden] { display: none; }
+.web #help-menu button, .web #help-menu a { display: block; box-sizing: border-box; width: 100%; text-align: left;
+  font: inherit; color: var(--text); text-decoration: none; border: 1px solid transparent; border-width: 0;
+  border-radius: 6px; background: transparent; padding: 4px 10px; }
+.web #help-menu button:hover, .web #help-menu a:hover, .web #help-menu a:focus-visible,
+.web #help-menu button:focus-visible { background: var(--hover); }
+.web #help-menu .docs-heading { padding: 4px 10px 2px; font-size: 0.85em; opacity: 0.75; }
+.web #help-menu .docs-sub { margin-left: 12px; }
+.web #help-menu hr { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
+.web label.speed-list { display: none; }
+.web .speed-control { display: grid; grid-template-columns: auto 1fr 5.5em; align-items: center; gap: .75rem;
+  margin: .65rem 0; color: var(--text); font-size: inherit; }
+.web .speed-control input { min-width: 0; }
+.web dialog .tab { padding: 0; }
+.web #b-home[hidden] { display: none; }
+.web #b-home { max-width: 12em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 515px) {
+  .web header { gap: .25rem; padding-inline: .35rem; }
+  .web #tabs { gap: .08rem; }
+  .web .tool { width: 1.75rem; height: 1.75rem; }
+}
+
+/* The calculator, centered in what the bar and the panel leave */
+.web main { flex: 1; display: flex; flex-wrap: nowrap; align-items: stretch; gap: 0; padding: 0; min-height: 0; }
+.web #calc-pane { flex: 1; min-width: 0; min-height: 0; overflow: auto; display: flex; gap: 0; }
+.web #calc-pane.fitted { overflow: hidden; }
+.web #face-frame { margin: auto; flex: none; }
+.web #keymap-labels-label { display: flex; gap: .5rem; margin: .2rem 0 .6rem; }
+.web #key-labels { position: absolute; width: 0; height: 0; pointer-events: none; }
+.web .key-label { position: absolute; display: flex; gap: .3em; transform: translate(-50%, -50%);
+  white-space: nowrap; font-family: system-ui, sans-serif; font-weight: 700; line-height: 1.3; }
+.web .key-label > span { box-sizing: border-box; height: 1.5em; text-align: center; border-radius: .33em;
+  border: max(1px, .1em) solid #101010; background: #fffffe; color: #101010; box-shadow: 0 .12em 0 #0007; }
+.web #screen { position: relative; box-shadow: none; border-radius: 0; max-width: none; }
+.web #calc-pane #face-frame[data-loading] > #screen { width: min(96vw, calc((100dvh - 4rem) * .473)); }
+.web #face-shadow { position: absolute; top: 50%; left: 50%; max-width: none;
+  transform: translate(-50%, -50%); pointer-events: none; }
+:root.web[data-theme="dark"] #face-shadow { display: none; }
+@media (prefers-color-scheme: dark) { :root.web:not([data-theme]) #face-shadow { display: none; } }
+.web #coi-help { margin: auto; }
+.web #coi-help:not([hidden]) ~ #side-pane { display: none; }
+
+/* Messages pop up at the top */
+.web #status-line { position: fixed; z-index: 10; top: 0; left: 50%; transform: translate(-50%, 0);
+  display: flex; align-items: center; gap: .5rem; width: max-content; max-width: calc(100vw - 2rem);
+  min-height: 0; padding: .5rem .8rem; border-radius: 0 0 .45rem .45rem; background: #25282d; color: #fff;
+  box-shadow: 0 2px 8px #0005; font-size: .875rem; transition: transform 180ms ease-out; }
+.web #status-line:not(.shown) { transform: translate(-50%, -150%); visibility: hidden; }
+.web #status-line a { color: #a9d1ff; }
+.web #status-line button { color: #fff; background: transparent; border-color: #777; }
+@media (prefers-reduced-motion: reduce) { .web #status-line { transition: none; } }
+
+/* Side panels */
+.web #side-pane { flex: none; flex-direction: row; box-sizing: border-box; min-width: 0; min-height: 0;
+  width: auto; max-width: none; border: 0; border-radius: 0; background: transparent; }
+.web #side-pane.collapsed { display: none; }
+.web #side-toggle { display: none; }
+.web .side-panel { position: relative; display: flex; flex-direction: column; flex: none; min-width: 0;
+  min-height: 0; box-sizing: border-box; background: var(--panel); border-left: 1px solid var(--border); }
+.web .side-panel[hidden] { display: none; }
+.web .panel-grip { position: absolute; z-index: 2; top: 0; bottom: 0; left: 0; width: 6px; cursor: col-resize;
+  touch-action: none; }
+.web .panel-grip:hover, .web .panel-grip:focus-visible { background: var(--border); }
+.web .panel-title { flex: none; display: flex; justify-content: space-between; align-items: center;
+  gap: .5rem; padding: .8rem .8rem .2rem; }
+.web .panel-title h2 { margin: 0; font-size: 1.2rem; }
+.web .panel-body { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: auto; }
+.web .tab { flex: 0 0 auto; padding: .6rem .8rem; overflow: visible; }
+.web #tab-printer.active { flex: 1 0 auto; }
+.web .side-panel #tab-debugger { padding-bottom: 0; }
+/* The debugger's lists share the panel's height */
+.web .side-panel #tab-debugger.active { flex: 3 0 auto; display: flex; flex-direction: column; }
+.web .side-panel #tab-memory.active { flex: 1 0 auto; display: flex; flex-direction: column; }
+.web .side-panel #registers { flex: none; max-height: none; }
+.web .side-panel #disassembly, .web .side-panel #mem-dump { flex: 1 1 0; min-height: 13em; max-height: none; }
+/* Room for the whole register value inside the field's padding. */
+.web #reg-pc, .web #reg-d0, .web #reg-d1 { width: 9ch !important; }
+.web #reg-p { width: 4ch !important; }
+/* The panel's title says these already. */
+.web #stack-block > h3, .web #tab-largescreen > h3, .web #tab-keyboard > h3 { display: none; }
+/* Files at the bottom of the stack's panel. */
+.web #tab-stackfiles.active { display: flex; flex-direction: column; flex: 1 0 auto; }
+
+.web dialog { width: min(34rem, calc(100vw - 3rem)); max-height: 83dvh; overflow: auto; border-radius: .4rem;
+  padding: 1rem; }
+.web dialog::backdrop { background: #0009; }
+.web dialog .title { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin-bottom: .9rem; }
+.web dialog .title h3 { margin: 0; font-size: 1.2rem; }
+.web .field { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: .65rem 0;
+  color: var(--text); font-size: inherit; }
+.web dialog label.check:not([hidden]) { display: flex; gap: .5rem; margin: .65rem 0; color: var(--text); font-size: inherit; }
+.web .field select { min-width: 0; max-width: 100%; }
+
+@media (max-width: 719px) {
+  .web body { height: auto; min-height: 100dvh; overflow: auto; }
+  .web main { display: block; flex: none; }
+  .web #calc-pane { height: calc(100dvh - var(--header-height, 0px)); }
+  .web #side-pane { flex-direction: column; }
+  .web .side-panel { width: 100% !important; border-left: 0; border-top: 1px solid var(--border); }
+  .web .panel-grip { display: none; }
+}
+
+/* Appearance: the face and its variant as radios; own files low and quiet */
+.web label.skin-list { display: none; }
+.web dialog fieldset { border: 1px solid var(--border); border-radius: .4rem; margin: .65rem 0; padding: .25rem .7rem .5rem; min-width: 0; }
+.web dialog fieldset[hidden] { display: none; }
+.web .radios { display: flex; flex-wrap: wrap; column-gap: 1.2rem; }
+.web .radios label.check { margin: .25rem 0 !important; }
+.web #large-screen-group .tab > h3 { display: none; }
+.web #hpil-group .tab > h3:first-child { display: none; }
+/* HP-IL at the end of the Files panel, as wide as the panel's other parts */
+.web #tab-stackfiles #hpil-group { border: 0; border-top: 1px solid var(--border); margin: .9rem 0 0; padding: .5rem 0 0; min-width: 0; }
+.web #tab-stackfiles #hpil-group .tab { padding: 0; }
+.web #tab-stackfiles #hpil-group fieldset { border: 1px solid var(--border); border-radius: .4rem; margin: .65rem 0; padding: .25rem .6rem .5rem; min-width: 0; }
+.web .own-files { margin-top: 1rem; }
+.web .own-files button { font-size: .85rem; }
+.web #tabs button[data-tab="hpil"], .web #tabs button[data-tab="largescreen"] { display: none; }
+.web #module-summary { margin: 0 0 .6rem; padding: 0; list-style: none; }
+.web #module-summary li { margin: .2rem 0; overflow-wrap: anywhere; }
+.web #tabs button.paused { position: relative; }
+.web #tabs button.paused::after { content: ""; position: absolute; top: .2rem; right: .2rem; width: .5rem;
+  height: .5rem; border-radius: 50%; background: #d8572a; }
+.web dialog #status-line { z-index: 20; }
+.web #portdlg { width: min(60rem, calc(100vw - 2rem)); max-width: none; box-sizing: border-box; }
+.web #port-table select { max-width: 100%; }
+@media (max-width: 719px) {
+  .web #port-table, .web #port-table tbody, .web #port-table tr { display: block; }
+  .web #port-table td { display: inline-block; max-width: 100%; }
+  .web #port-table tr { border-bottom: 1px solid var(--border); padding: .2rem 0; }
+}
+
+/* Stack and registers (Emu42), laid out as the Windows window: the stack in fields, then the registers. */
+#stack-regs:not([hidden]) { display: flex; flex-direction: column; gap: .4rem; margin-top: .5rem; font-variant-numeric: tabular-nums; }
+#sr-stack { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .25rem .6rem; margin: 0; }
+#sr-stack > div { display: contents; }
+#sr-stack dt { align-self: center; }
+#sr-stack dd:empty::before { content: "\200b"; }   /* as high as with a number */
+#sr-stack dd { margin: 0; padding: .15rem .4rem; border: 1px solid var(--line); border-radius: 3px; font-family: monospace; overflow-wrap: anywhere; }
+#sr-note, #sr-title { margin: 0; }
+#sr-list { list-style: none; margin: 0; padding: .25rem .4rem; overflow: auto; border: 1px solid var(--line); border-radius: 3px; font-family: monospace; }
+#sr-list li { display: flex; gap: .6rem; }
+#sr-list li > :first-child { flex: none; min-width: 13ch; white-space: pre; }
+#sr-list li > :last-child { overflow-wrap: anywhere; }
+#sr-copy { align-self: flex-start; }
+/* In the side panel the list is as long as its registers. Only where the panel has no room for them does it
+   take what is left (at least a few lines) and scroll, so what is below it stays in view. */
+@media (min-width: 720px) {
+  .web #tab-stackfiles.active:has(#stack-regs:not([hidden])) { flex: 1 1 0; min-height: 0; }
+  .web #tab-stackfiles:has(#stack-regs:not([hidden])) > * { flex: none; }
+  .web #tab-stackfiles > #stack-block:has(#stack-regs:not([hidden])) { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; }
+  .web #stack-block > #stack-regs:not([hidden]) { flex: 0 1 auto; min-height: 0; }
+  #stack-regs > * { flex: none; }
+  #stack-regs > #sr-list { flex: 0 1 auto; min-height: 9em; }
+}
