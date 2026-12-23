@@ -1,0 +1,462 @@
+// Exercise the actual UI functions with delayed files/storage, without WASM.
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const fs = require('node:fs');
+const path = require('node:path');
+function fixture() {
+  let source = fs.readFileSync(path.join(__dirname, '../web/app.js'), 'utf8');
+  // Excise only the boot IIFE (it would start page work); everything else —
+  // helpers like esc() that live between boot and runtimeReady — stays, so
+  // the sandbox sees the production definitions it calls.
+  const bootAt = source.indexOf('(async function boot()');
+  const bootEnd = source.indexOf('})();', bootAt);
+  assert.ok(bootAt > 0 && bootEnd > bootAt, 'boot IIFE not found');
+  source = source.slice(0, bootAt) + source.slice(bootEnd + 5);
+  const nodes = new Map();
+  const files = new Map();
+  const events = new Map(), forwarded = [];
+  const node = () => ({getContext: () => ({}), disabled: true, textContent: '', dataset: {},
+    style: {setProperty() {}, removeProperty() {}},
+    options: [], value: '', checked: false, hidden: false, title: '',
+    classList: {add() {}, remove() {}, toggle() {}, contains: () => true}, querySelector: selector => selector === "form" ? node() : null,
+    setAttribute() {}, toggleAttribute() {}, getAttribute: () => null, hasAttribute: () => false,
+    append(o) {this.options.push(o);}, prepend() {}, after() {}, closest: () => null, appendChild(o) {this.options.push(o);}, addEventListener() {}});
+  const printerTab = node();
+  const document = {createElement: node, documentElement: node(), querySelector(selector) {
+    if (selector === "main" || selector === "header") return node();
+    if (selector === '[data-tab="printer"]') return printerTab;
+    // The top bar's own buttons and their icons.
+    if (selector.startsWith('#tabs button[data-tab=')) {
+      const button = node(); button.querySelector = () => node(); return button;
+    }
+    return null;
+  }, querySelectorAll: () => [],
+    // Menus and Escape listen on the document: keep the calculator's window listeners.
+    addEventListener(name, fn) {if (!events.has(name)) events.set(name, fn);},
+    getElementById(id) {
+      if (!nodes.has(id)) nodes.set(id, node());
+      return nodes.get(id);
+    }};
+  const served = new Map(), fetched = [];
+  const context = vm.createContext({document,
+    // Defined in index.html, beside the loading ring.
+    faceFailed() {}, faceRecovered() {},
+    // Pin the family: these tests stage emu42 assets, and the first-visit
+    // default family is a product decision that must not change them.
+    location: {pathname: '/', search: '?emu=emu42', href: 'http://localhost/?emu=emu42'}, URL, URLSearchParams,
+    history: {replaceState() {}}, Blob,
+    console: {warn() {}}, setTimeout, clearTimeout, setInterval: () => 1, Uint8Array, Set, crypto: require('node:crypto').webcrypto,
+    // A stub, not Node's real MessageChannel: real ports keep the event
+    // loop (and so node --test) alive for the whole run.
+    MessageChannel: class { constructor() {
+      this.port1 = {onmessage: null};
+      this.port2 = {postMessage() {}};
+    } },
+    requestAnimationFrame: () => {},
+    ResizeObserver: class { observe() {} },
+    MutationObserver: class { observe() {} },
+    encodeURIComponent,
+    Printer82240: class {},
+    window: {addEventListener(name, fn) {events.set(name, fn);}, isSecureContext: false, matchMedia: () => ({matches: false})},
+    // As a static host: the release (?v=) and content (?sha=) stamps of
+    // fetchVersioned select nothing; responses can be cloned as the page does.
+    fetch(url) {
+      if (!String(url).startsWith('bundled-roms/')) throw Error('unexpected fetch');
+      const file = String(url).split('?')[0];
+      fetched.push(file);
+      const body = served.get(file);
+      const response = r => Object.assign(r, {clone: () => response({...r})});
+      if (body === undefined) return Promise.resolve(response({ok: false, status: 404}));
+      return Promise.resolve(typeof body === 'function' ? body() : body).then(b => response({ok: true, status: 200,
+        json: async () => b, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)}));
+    }});
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../web/sha256.js'), 'utf8'), context);
+  vm.runInContext(source, context);
+  const api = vm.runInContext(`({uploadState, rehydratePersisted, persistBytes, restartCalculator, sessionPath,
+    status: () => $('status').textContent,
+    install: m => {Mod = m;}, supersede: () => ++loadGen,
+    touched: name => uploadedRoms.add(name),
+    configureEngine, bundledRomIndex, onPrune: fn => {assetStore.prune = fn;},
+    open: fn => {openStatePath = fn;}, skinButtonMap,
+    wire: (codes = [49, 17]) => {kmiScancodes = new Set(codes); wireUI();},
+    held: () => heldKeys.size,
+    readSkin, kbdScriptLines, kbdParse, kbdRun,
+    newModel, startModel, saveSession, openStatePath, importCustomKml,
+    persistDrives, driveImage: stat => {
+      configureEngine('emu71');
+      Mod._emuDriveFlush = () => {};
+      Mod.FS.readdir = () => ['disk.DAT'];
+      Mod.FS.stat = () => stat;
+    },
+    storage: sync => {storageReady = true; Mod.FS.syncfs = sync; Mod._emuHasLcdDelay = () => 0;},
+    deferRead: filename => {
+      const read=fetchKmlText; let release, notify;
+      const gate=new Promise(resolve=>release=resolve);
+      const entered=new Promise(resolve=>notify=resolve);
+      fetchKmlText=async name=>{if(name===filename){notify();await gate;}return read(name);};
+      return {release, entered};
+    },
+    configure: (entries, active) => {catalog=entries; currentModel=active;
+      $('skin').options=entries.map(m => ({value:m.kml})); $('skin').value=active?.kml || '';},
+    select: kml => {$('skin').value=kml;},
+    native: (name, fn) => {C[name]=fn;},
+    exports: (kml, folder) => {Mod._getCurrentKml=()=>kml; Mod._getEmuDirectory=()=>folder; Mod._getCurrentModel=()=>79;},
+    identity: () => ({kml:currentModel.kml, selected:$('skin').value, keys:[...(kmiScancodes || [])]})})`, context);
+  vm.runInContext('configureEngine("emu42")', context);
+  let syncCallback;
+  api.install({ccall: (...args) => forwarded.push([args[0], args[3]]), FS: {
+    mkdirTree() {}, mount() {},
+    syncfs(populate, cb) {syncCallback = cb;},
+    analyzePath: name => ({exists: files.has(name)}),
+    writeFile: (name, bytes) => files.set(name, bytes),
+    utime() {},
+    readFile: name => {if (!files.has(name)) throw Error('missing'); return files.get(name);},
+    readdir: () => ['.', '..', 'HP28S.ROM'],
+    rename(from, to) { assert.ok(files.has(from)); files.set(to, files.get(from)); files.delete(from); },
+    unlink: name => files.delete(name)
+  }, _getCurrentFilename: () => '', _isDocumentAvailable: () => 0, _emuPrinterDrain: () => 0, UTF8ToString: x => x});
+  return {api, files, events, forwarded, served, fetched, nodes, document, sync: err => syncCallback(err),
+    run: code => vm.runInContext(code, context)};
+}
+const delayed = name => {
+  let resolve;
+  return {name, size: 10, arrayBuffer: () => new Promise(r => {resolve = r;}),
+    finish: value => resolve(new Uint8Array([value]).buffer)};
+};
+test('later upload wins; stale reads never stage bytes or open a document', async () => {
+  const {api, files} = fixture();
+  const opened = [];
+  api.open(async (name, label) => opened.push([name, label]));
+  const old = delayed('old.e42'), latest = delayed('latest.e42');
+  const a = api.uploadState(old), b = api.uploadState(latest);
+  latest.finish(2); await b; old.finish(1); await a;
+  assert.equal(opened.length, 1); assert.equal(opened[0][1], 'latest.e42');
+  assert.equal(files.size, 0, 'non-active staging is removed');
+});
+test('model switch during file read cancels upload; read errors reach status', async () => {
+  const {api, files} = fixture();
+  api.open(async () => assert.fail('stale file opened'));
+  const file = delayed('old.e42'); const pending = api.uploadState(file);
+  api.supersede(); file.finish(1); await pending;
+  assert.equal(files.size, 0);
+  await api.uploadState({name: 'bad.e42', size: 10, arrayBuffer: async () => {throw Error('read denied');}});
+  assert.match(api.status(), /read denied/);
+});
+test('late IDB population preserves newly uploaded ROM and blocks racing writes', async () => {
+  const {api, files, sync} = fixture();
+  const restoring = api.rehydratePersisted();
+  assert.equal(await api.persistBytes('roms/HP28S.ROM', new Uint8Array([9])), false);
+  assert.equal(files.size, 0);
+  files.set('/persist/roms/HP28S.ROM', new Uint8Array([1]));
+  files.set('/assets/calculators/HP28S.ROM', new Uint8Array([9]));
+  api.touched('HP28S.ROM'); sync(null); await restoring;
+  assert.deepEqual([...files.get('/assets/calculators/HP28S.ROM')], [9]);
+});
+test('button include traversal is cycle safe and subtracts background crop once', async () => {
+  const {api, files} = fixture();
+  files.set('/assets/calculators/test.kml', 'Background\n Offset 24 124\nEnd\nInclude "keys.kmi"\nInclude "keys.kmi"\n');
+  files.set('/assets/calculators/keys.kmi', 'Button 53\n Offset 570 491\n Size 36 31\nEnd\nInclude "test.kml"\n');
+  const map = await api.skinButtonMap('test.kml');
+  assert.deepEqual(JSON.parse(JSON.stringify(map.byId)), {53: {x: 564, y: 382}});
+});
+
+test('production keyboard forwards raw codes once and releases on blur or focus change', () => {
+  const {api, events, forwarded} = fixture(); api.wire();
+  const event = {keyCode: 49, target: {}, getModifierState: () => false, preventDefault() {}};
+  events.get('keydown')(event); events.get('keydown')(event);
+  assert.equal(api.held(), 1);
+  events.get('blur')(); assert.equal(api.held(), 0);
+  assert.deepEqual(JSON.parse(JSON.stringify(forwarded)), [['emuKeyDown', [49]], ['emuKeyUp', [49]]]);
+  events.get('keydown')(event);
+  events.get('keyup')({...event, target: {tagName: 'INPUT'}});
+  assert.equal(api.held(), 0, 'keyup releases despite focus moving to an input');
+  events.get('keydown')({...event, target: {isContentEditable: true}});
+  assert.equal(api.held(), 0);
+  for (const tagName of ['INPUT','TEXTAREA','SELECT','BUTTON']) {
+    events.get('keydown')({...event, target:{tagName}});
+    assert.equal(api.held(),0,tagName+' must retain its own keyboard input');
+  }
+});
+
+test('typed KMI aliases follow AltGr and release the original code after modifiers change', () => {
+  const {api, events, forwarded} = fixture(); api.wire([49, 184]);
+  const down = {key: "[", code: "Digit8", keyCode: 56, altKey: true, ctrlKey: true,
+    getModifierState: name => name === "AltGraph", target: {}, preventDefault() {}};
+  events.get('keydown')(down);
+  events.get('keydown')({...down, repeat: true});
+  events.get('keyup')({...down, key: "8", altKey: false, ctrlKey: false});
+  events.get('keydown')({...down, getModifierState: () => false});
+  assert.equal(api.held(), 0);
+  assert.deepEqual(JSON.parse(JSON.stringify(forwarded)), [['emuKeyDown', [184]], ['emuKeyUp', [184]]]);
+});
+
+test('a hidden tab releases a held calculator key', () => {
+  const {api, document, events, forwarded} = fixture(); api.wire();
+  const event = {keyCode: 49, code: "Digit1", getModifierState: () => false, target: {}, preventDefault() {}};
+  events.get('keydown')(event);
+  document.hidden = true;
+  events.get('visibilitychange')();
+  events.get('keyup')(event);
+  assert.equal(api.held(), 0);
+  assert.deepEqual(JSON.parse(JSON.stringify(forwarded)), [['emuKeyDown', [49]], ['emuKeyUp', [49]]]);
+});
+
+test('state open uses exact alternate KML and its production allowlist', async () => {
+  const {api, files} = fixture();
+  const first={kml:'first.kml',model:'O'}, alternate={kml:'alternate.kml',model:'O'};
+  api.configure([first,alternate],first);
+  files.set('/assets/calculators/first.kml','Scancode 49\nEnd');
+  files.set('/assets/calculators/alternate.kml','Scancode 50\nEnd');
+  api.native('fileOpen',()=>1);api.exports('alternate.kml','assets/calculators/');
+  assert.equal(await api.openStatePath('/tmp/test.e42','alternate'),true);
+  assert.deepEqual(JSON.parse(JSON.stringify(api.identity())),
+    {kml:'alternate.kml',selected:'alternate.kml',keys:[50]});
+});
+test('custom state identity preserves folder for nested keyboard includes', async () => {
+  const {api, files} = fixture();api.configure([],null);
+  files.set('/assets/calculators/custom-a/custom.kml','Include "keys.kmi"');
+  files.set('/assets/calculators/custom-a/keys.kmi','Scancode 90\nEnd');
+  api.native('fileOpen',()=>1);
+  api.exports('document:/assets/calculators/custom-a|/assets/calculators/custom-a/custom.kml','/assets/calculators/custom-a');
+  await api.openStatePath('/tmp/custom.e42','custom');
+  assert.deepEqual(JSON.parse(JSON.stringify(api.identity())),
+    {kml:'custom-a/custom.kml',selected:'custom-a/custom.kml',keys:[90]});
+});
+test('custom import releases keys acquired during upload before native replacement', async () => {
+  const {api, files, events, forwarded} = fixture();api.configure([],null);api.wire();
+  const upload=delayed('custom.kml'); const pending=api.importCustomKml([upload]);
+  events.get('keydown')({keyCode:49,target:{},getModifierState:()=>false,preventDefault(){}});
+  api.native('fileNew',(kml,folder)=>{
+    assert.equal(api.held(),0);assert.equal(forwarded.at(-1)[0],'emuKeyUp');
+    assert.match(kml,/^document:/);api.exports(kml,folder);
+    files.set(folder+'/custom.kml','Scancode 90\nEnd');return 1;
+  });
+  upload.finish(1);await pending;
+  assert.deepEqual(JSON.parse(JSON.stringify(api.identity().keys)),[90]);
+});
+test('missing ROM and rejected native New restore the running selection and allowlist', async () => {
+  const {api,files}=fixture();
+  const old={kml:'old.kml',rom:'old.rom',model:'O'}, bad={kml:'bad.kml',rom:'bad.rom',model:'O'};
+  api.configure([old,bad],old);api.wire();api.select(bad.kml);
+  await api.newModel(bad.kml);
+  assert.equal(api.identity().selected,old.kml);
+  files.set('/assets/calculators/bad.rom',new Uint8Array([0]));
+  api.native('fileNew',()=>0);api.select(bad.kml);await api.newModel(bad.kml);
+  assert.deepEqual(JSON.parse(JSON.stringify(api.identity())),{kml:old.kml,selected:old.kml,keys:[49,17]});
+});
+
+test('pending committed skin map survives failed New/Open and only a new identity supersedes it', async () => {
+  const {api,files}=fixture();
+  const old={kml:'old.kml',rom:'rom',model:'O'};
+  const next={kml:'next.kml',rom:'rom',model:'O'};
+  const missing={kml:'missing.kml',rom:'absent',model:'O'};
+  const newer={kml:'newer.kml',rom:'rom',model:'O'};
+  api.configure([old,next,missing,newer],old);
+  files.set('/assets/calculators/rom',new Uint8Array([0]));
+  files.set('/assets/calculators/next.kml','Include "slow.kmi"');
+  files.set('/assets/calculators/slow.kmi','Scancode 90\nEnd');
+  files.set('/assets/calculators/newer.kml','Scancode 51\nEnd');
+  api.native('fileNew',()=>1); api.native('fileOpen',()=>0);
+  const delay=api.deferRead('slow.kmi');
+  const pending=api.newModel(next.kml); await delay.entered;
+  await api.newModel(missing.kml); await api.openStatePath('/tmp/bad.e42','bad');
+  delay.release();await pending;
+  assert.deepEqual(JSON.parse(JSON.stringify(api.identity())),{kml:next.kml,selected:next.kml,keys:[90]});
+  const second=api.deferRead('slow.kmi');
+  const stale=api.newModel(next.kml);await second.entered;
+  await api.newModel(newer.kml);second.release();await stale;
+  assert.deepEqual(JSON.parse(JSON.stringify(api.identity())),{kml:newer.kml,selected:newer.kml,keys:[51]});
+});
+
+// ---- bundled ROMs ---------------------------------------------------------
+const sha256 = bytes => require('node:crypto').createHash('sha256').update(bytes).digest('hex');
+function bundledFixture(bytes, indexBytes = bytes) {
+  const f = fixture();
+  const entry = {kml: 'a.kml', rom: 'HP.ROM', model: 'O', title: 'A'};
+  f.api.configure([entry], null);
+  f.files.set('/assets/calculators/a.kml', 'Scancode 49\nEnd');
+  f.served.set('bundled-roms/emu42/index.json', {roms: {'HP.ROM': {bytes: indexBytes.length, sha256: sha256(indexBytes)}}});
+  f.served.set('bundled-roms/emu42/HP.ROM', bytes);
+  f.api.native('fileNew', () => 1);
+  f.api.exports('a.kml', '');
+  return {...f, entry};
+}
+
+test('bundled ROM is verified and staged only when the user has none', async () => {
+  const bundled = new Uint8Array([1, 2, 3]);
+  const {api, files, fetched, nodes, entry} = bundledFixture(bundled);
+  await api.newModel(entry.kml);
+  assert.deepEqual([...files.get('/assets/calculators/HP.ROM')], [1, 2, 3]);
+  assert.equal(nodes.get('status').dataset.romSource, 'bundled');
+  assert.ok(fetched.includes('bundled-roms/emu42/HP.ROM'));
+});
+
+test('a user ROM always wins: the bundled copy is never fetched over it', async () => {
+  const {api, files, fetched, entry} = bundledFixture(new Uint8Array([1, 2, 3]));
+  files.set('/assets/calculators/HP.ROM', new Uint8Array([9]));
+  await api.newModel(entry.kml);
+  assert.deepEqual([...files.get('/assets/calculators/HP.ROM')], [9]);
+  assert.ok(!fetched.includes('bundled-roms/emu42/HP.ROM'));
+});
+
+test('a bundled ROM that fails its hash is refused and the model does not start', async () => {
+  const {api, files, entry} = bundledFixture(new Uint8Array([1, 2, 4]), new Uint8Array([1, 2, 3]));
+  let started = false;
+  api.native('fileNew', () => { started = true; return 1; });
+  await api.newModel(entry.kml);
+  assert.equal(files.has('/assets/calculators/HP.ROM'), false);
+  assert.equal(started, false);
+  assert.match(api.status(), /integrity check/);
+});
+
+test('a ROM uploaded while the bundled one downloads is kept', async () => {
+  let release;
+  const gate = new Promise(r => { release = r; });
+  const bundled = new Uint8Array([1, 2, 3]);
+  const {api, files, served, entry} = bundledFixture(bundled);
+  served.set('bundled-roms/emu42/HP.ROM', () => gate.then(() => bundled));
+  const pending = api.newModel(entry.kml);
+  await new Promise(r => setTimeout(r, 0));
+  files.set('/assets/calculators/HP.ROM', new Uint8Array([7]));   // what addRomFiles writes
+  release();
+  await pending;
+  assert.deepEqual([...files.get('/assets/calculators/HP.ROM')], [7]);
+});
+
+test('refused and superseded New preserve the saved model, successful New removes it', async () => {
+  const {api, files, sync} = fixture();
+  const entry = {kml: 'new.kml', modelId: '42S', title: '42S'};
+  const saved = api.sessionPath(entry.modelId);
+  const snapshot = new Uint8Array([12, 34]);
+  api.configure([entry], entry);
+  files.set(saved, snapshot);
+  // An unavailable dependency fails before native New.
+  assert.equal(await api.restartCalculator(entry), false);
+  assert.equal(files.get(saved), snapshot);
+  files.set('/assets/calculators/new.kml', 'Include "slow.kmi"');
+  files.set('/assets/calculators/slow.kmi', 'Scancode 49\nEnd');
+  api.native('fileNew', () => 0);
+  assert.equal(await api.restartCalculator(entry), false);
+  assert.equal(files.get(saved), snapshot);
+  api.native('fileNew', () => 1);
+  const delay = api.deferRead('slow.kmi');
+  const superseded = api.restartCalculator(entry);
+  await delay.entered;
+  api.supersede();
+  delay.release();
+  assert.equal(await superseded, false);
+  assert.equal(files.get(saved), snapshot);
+
+  const success = api.restartCalculator(entry);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(files.has(saved), false);
+  sync(null);
+  assert.equal(await success, true);
+});
+
+test('a failed resume keeps the old session safe from autosave, even if backup fails', async () => {
+  for (const error of [null, Error('quota')]) {
+    const {api, files} = fixture();
+    const model = {modelId: '42S', kml: '42.kml', title: 'HP-42S'};
+    const saved = api.sessionPath(model.modelId);
+    const backup = saved.replace('.e42', '.set-aside.e42');
+    const original = new Uint8Array([42]);
+    files.set(saved, original);
+    files.set('/assets/calculators/42.kml', 'Scancode 49\nEnd');
+    api.configure([model], null);
+    api.storage((populate, done) => done(error));
+    api.native('fileOpen', () => 0);
+    api.native('docAvail', () => true);
+    api.native('fileNew', () => { assert.equal(error, null); return 1; });
+    api.native('fileSaveAs', file => { files.set(file, new Uint8Array([99])); return 1; });
+    assert.equal(await api.startModel(model), !error);
+    if (error) {
+      assert.equal(files.get(saved), original);
+      assert.equal(files.has(backup), false);
+    } else {
+      assert.equal(await api.saveSession(), true);
+      assert.equal(files.get(saved)[0], 99);
+      assert.equal(files.get(backup), original);
+    }
+  }
+});
+
+test('a custom skin cannot replace a running calculator when its checkpoint fails', async () => {
+  const {api, files} = fixture();
+  const active = {modelId: '42S', kml: '42.kml'};
+  api.configure([active], active);
+  api.storage((populate, done) => done(Error('quota')));
+  api.native('docAvail', () => true);
+  api.native('fileSaveAs', file => { files.set(file, new Uint8Array([7])); return 1; });
+  api.native('fileNew', () => assert.fail('replaced unsaved calculator'));
+  const upload = delayed('custom.kml');
+  const pending = api.importCustomKml([upload]);
+  upload.finish(1);
+  await pending;
+  assert.match(api.status(), /could not save/);
+  assert.equal(api.identity().kml, active.kml);
+});
+
+test('HP-IL retries an unchanged image after a failed sync and skips it after success', async () => {
+  const {api} = fixture();
+  api.driveImage({size: 1024, mtime: new Date(123)});
+  let attempts = 0;
+  api.storage((populate, done) => done(++attempts === 1 ? Error('quota') : null));
+  await api.persistDrives();
+  await api.persistDrives();
+  await api.persistDrives();
+  assert.equal(attempts, 2);
+});
+
+test('a missing bundled ROM index can be retried without switching models', async () => {
+  const {api, served, fetched} = fixture();
+  const path = 'bundled-roms/emu42/index.json';
+  assert.equal(Object.keys(await api.bundledRomIndex()).length, 0);
+  const roms = {'HP42S.ROM': {sha256: 'abc'}};
+  served.set(path, {roms});
+  assert.deepEqual(await api.bundledRomIndex(), roms);
+  assert.deepEqual(fetched, [path, path]);
+});
+
+test('a late ROM index prunes only the family that requested it', async () => {
+  const {api, served} = fixture();
+  const pruned = [];
+  api.onPrune(prefix => pruned.push(prefix));
+  let release;
+  served.set('bundled-roms/emu42/index.json', () => new Promise(done => { release = done; }));
+  const pending = api.bundledRomIndex();
+  await new Promise(done => setImmediate(done));
+  api.configureEngine('emu71');
+  release({roms: {'HP42S.ROM': {sha256: 'abc'}}});
+  await pending;
+  assert.deepEqual(pruned, ['bundled-roms/emu42/']);
+  assert.equal(Object.keys(await api.bundledRomIndex()).length, 0);
+});
+
+test('HP-28C selects the default keyboard and distinguishes equals from plus', async () => {
+  const {api, files} = fixture();
+  for (const name of ['keyb28.kmi', 'kb28-us.kmi']) {
+    const kmi = fs.readFileSync(path.join(__dirname, '../web/calculators/emu28', name), 'latin1');
+    files.set(`/assets/calculators/${name}`, kmi);
+  }
+  files.set('/assets/calculators/kb28-gr.kmi', 'Scancode 208\n Map 208 10\nEnd');
+  const script = api.kbdParse(await api.kbdScriptLines('keyb28.kmi'));
+  assert.deepEqual([...api.kbdRun(script, 8, [])], [35]);
+  assert.deepEqual([...api.kbdRun(script, 9, [])], [21]);
+  assert.deepEqual([...api.kbdRun(script, 187, [])], [163]);
+  assert.deepEqual([...api.kbdRun(script, 187, [16])], [75]);
+  assert.deepEqual([...api.kbdRun(script, 16, [])], []);
+  const {codes} = await api.readSkin('keyb28.kmi');
+  assert.equal(codes.has(9), true);
+  assert.equal(codes.has(208), false);
+});
+
+test('Firefox numbers ;, = and - like the other browsers', () => {
+  const {run} = fixture();
+  // Firefox's keyCode for the key, and the one the skins' tables use.
+  for (const [firefox, table, key] of [[59, 186, ';'], [61, 187, '='], [171, 187, '+'], [173, 189, '-']]) {
+    const event = `({keyCode: ${firefox}, key: ${JSON.stringify(key)}, ctrlKey: false, altKey: false, getModifierState: () => false})`;
+    assert.equal(run(`kmiScancodes = new Set([186, 187, 189]); calculatorKeyCode(${event})`), table, key);
+  }
+});
