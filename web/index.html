@@ -1,0 +1,796 @@
+<!doctype html>
+<html lang="en" class="web">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="emu-web-build" content="">
+<title>emu-web — HP calculator emulators</title>
+<script>
+  // The ring must not turn for ever. This stands before the stylesheet, because Chromium runs no
+  // script behind it while it is missing. Before the script beside the ring is there, 20 seconds in
+  // which the page does not grow are a broken connection; when a file stands still, the stylesheet
+  // or a later one, 60 seconds in which no download has ended. That can also be a large file on a slow
+  // line, so the ring then turns on beside the message. What still comes takes the message back.
+  {
+    const TOO_LONG = "Loading takes unusually long. If the connection is only slow, it goes on by itself.";
+    let files = 0, last = "", still = 0, box = null, noStyle = false, dismissed = false;
+    new PerformanceObserver((list) => { files += list.getEntries().length; }).observe({ type: "resource", buffered: true });
+    addEventListener("error", (event) => { if (event.target.rel === "stylesheet") noStyle = true; }, true);
+    const close = () => {
+      if (!box) return;
+      box.remove();
+      box = null;
+      const ring = document.getElementById("face-loading");
+      if (ring) ring.style.display = "";
+    };
+    const button = (label, action) => {
+      const element = document.createElement("button");
+      element.type = "button";
+      element.textContent = label;
+      element.style.margin = "0 .2rem";
+      element.onclick = action;
+      box.append(element);
+    };
+    const show = (message, running) => {
+      const ring = document.getElementById("face-loading"), goesOn = message === TOO_LONG;
+      box = document.createElement("div");
+      box.id = "page-failed";
+      box.setAttribute("role", "alert");
+      box.style.cssText = "position:fixed;z-index:3;inset:" + (ring && goesOn ? "auto 0 8vh" : 0) +
+        ";margin:auto;box-sizing:border-box;width:max-content;" +
+        "height:max-content;max-width:min(24rem,calc(100vw - 2rem));padding:1rem;border:1px solid;border-radius:.4rem;" +
+        "background:var(--panel,Canvas);color:var(--text,CanvasText);line-height:1.35;text-align:center";
+      const text = document.createElement("p");
+      text.style.margin = "0 0 .8rem";
+      text.textContent = message;
+      box.append(text);
+      button("Try again", () => location.reload());
+      if (running) button("Dismiss", () => { dismissed = true; close(); });
+      document.body.append(box);
+      if (ring && !goesOn) ring.style.display = "none";
+    };
+    setInterval(() => {
+      const ring = document.getElementById("face-loading"), taken = typeof faceFailed === "function";
+      if (taken && (!ring || ring.hidden)) {   // nothing is on its way
+        close();
+        still = 0;
+        dismissed = false;
+        return;
+      }
+      const link = document.querySelector('link[rel="stylesheet"]');
+      const file = taken || (link && !link.sheet && !noStyle);   // or the page itself
+      const now = [files, taken, file, taken || document.querySelectorAll("*:not(#page-failed, #page-failed *)").length].join();
+      still = now === last && !document.querySelector("dialog[open]") ? still + 1 : 0;
+      last = now;
+      if (!still) close();
+      else if (still >= (file ? 120 : 40) && !box && !dismissed && document.body)
+        show(file ? TOO_LONG : "The page is incomplete: the connection was interrupted.",
+          taken && !document.getElementById("face-frame").hasAttribute("data-loading"));
+    }, 500);
+  }
+</script>
+<script>
+  // The saved theme and top bar, before first paint.
+  try {
+    const theme = localStorage.getItem("emu-web:theme");
+    if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+    if (localStorage.getItem("emu-web:hideHeader") === "1") document.documentElement.dataset.header = "hidden";
+  } catch { /* storage is optional */ }
+</script>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="calculators/emu48/48gx.ico">
+<style id="face-loading-style">
+  #face-loading:not([hidden]) {
+    position: absolute; z-index: 2; inset: 0; display: grid; place-items: center; pointer-events: none;
+    /* A quick load shows no ring at all. */
+    animation: face-loading-wait .3s step-end;
+  }
+  @keyframes face-loading-wait { from { visibility: hidden; } }
+  #face-loading .loading-arc {
+    transform-box: view-box; transform-origin: center;
+    animation: face-loading-spin .8s linear infinite;
+  }
+  #face-loading span {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+  @keyframes face-loading-spin { to { transform: rotate(1turn); } }
+  @media (prefers-reduced-motion: reduce) {
+    #face-loading .loading-arc { animation: none; }
+    #face-loading span {
+      inset: calc(50% + 36px) 0 auto; width: auto; height: auto;
+      overflow: visible; clip-path: none; text-align: center; line-height: 1.25;
+    }
+  }
+  #face-frame:is([data-loading], [data-failed]) > :is(canvas, .resize-handle) { visibility: hidden; }
+  /* Over a calculator that still runs, the ring needs a ground of its own. */
+  #face-frame:not([data-loading]) #face-loading svg {
+    border-radius: 50%; background: var(--page); box-shadow: 0 0 0 14px var(--page);
+  }
+  #face-failed:not([hidden]) {
+    position: absolute; z-index: 2; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    box-sizing: border-box; width: max-content; max-width: min(24rem, calc(100vw - 2rem)); padding: 1rem;
+    border: 1px solid var(--border); border-radius: .4rem; background: var(--panel); color: var(--text);
+    line-height: 1.35; text-align: center; overflow-wrap: anywhere;
+  }
+  #face-failed p { margin: 0 0 .8rem; }
+</style>
+</head>
+<body>
+<div id="memory-recovery-toast" role="status"></div>
+<header id="topbar">
+<!-- BEGIN HOSTED ONLY -->
+  <button id="b-collapse" class="tool" type="button" aria-label="Collapse header" title="Collapse header"></button>
+  <a id="b-home" href="../" title="All emulators" hidden></a>
+<!-- END HOSTED ONLY -->
+<!-- BEGIN HOSTED ONLY -->
+  <span class="model-box"><span id="model-short" aria-hidden="true">HP</span>
+<!-- END HOSTED ONLY -->
+  <select id="calc" aria-label="Calculator model" title="Calculator model (another family's model loads its engine)" disabled></select>
+<!-- BEGIN HOSTED ONLY -->
+  </span>
+<!-- END HOSTED ONLY -->
+<!-- BEGIN HOSTED ONLY -->
+    <button id="b-appearance" class="tool" type="button" aria-label="Appearance" title="Appearance" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.5-2s0-2 1.5-2h2.5c2 0 3.5-1.5 3.5-4 0-5.5-4-10-9-10Z"/><path d="M7.5 11v.1M10 7.5v.1M14.5 7.5v.1M17 11v.1"/></svg></button>
+<!-- END HOSTED ONLY -->
+  <button id="b-rotate" class="tool" type="button" aria-label="Rotate" title="Rotate" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="9" width="10" height="12" rx="1.5"/><path d="M9 4h5a6 6 0 0 1 6 6v3m-2.5-2.5L20 13l2.5-2.5"/></svg></button>
+  <label class="zoom-box"><span class="visually-hidden">zoom</span>
+      <select id="zoom" aria-label="Zoom" title="Faceplate size; Fit follows the window, Fit (Smart) only at sizes that keep the screen's dots whole pixels. The fractions suit this skin's zoom">
+        <option value="smart">Fit (Smart)</option>
+        <option value="fit" selected>Fit</option>
+      </select>
+  </label>
+  <nav id="tabs" aria-label="Tools">
+    <button data-tab="hpil" class="tool" type="button" aria-label="Modules" title="Modules" aria-expanded="false" aria-controls="side-pane" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10l2 3v10H5V6l2-3Zm0 13v5m5-5v5m5-5v5M9 8h6"/></svg></button>
+<!-- BEGIN HOSTED ONLY -->
+    <button data-tab="modules" class="tool" type="button" aria-label="Modules" title="Modules" aria-expanded="false" aria-controls="side-pane" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10l2 3v10H5V6l2-3Zm0 13v5m5-5v5m5-5v5M9 8h6"/></svg></button>
+<!-- END HOSTED ONLY -->
+    <button data-tab="stackfiles" class="tool active" type="button" aria-label="Stack" title="Stack" aria-expanded="false" aria-controls="side-pane"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="12" height="4" rx="1"/><rect x="4" y="10" width="16" height="4" rx="1"/><rect x="2" y="17" width="20" height="4" rx="1"/></svg></button>
+    <button data-tab="largescreen" class="tool" type="button" aria-label="Large Screen" title="Large Screen" aria-expanded="false" aria-controls="side-pane" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></svg></button>
+    <button data-tab="printer" class="tool" type="button" aria-label="Printer" title="Printer" aria-expanded="false" aria-controls="side-pane" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3h10v5M7 17H4v-7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v7h-3M7 14h10v7H7Z"/></svg></button>
+<!-- BEGIN HOSTED ONLY -->
+    <button id="b-theme" class="tool" type="button" aria-label="Theme: Auto" title="Theme: Auto">
+      <svg viewBox="0 0 24 24" data-icon="auto" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>
+      <svg viewBox="0 0 24 24" data-icon="light" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+      <svg viewBox="0 0 24 24" data-icon="dark" aria-hidden="true"><path d="M20.8 15A9 9 0 0 1 9 3.2 9 9 0 1 0 20.8 15z"/></svg>
+    </button>
+<!-- END HOSTED ONLY -->
+    <button data-tab="keyboard" class="tool" type="button" aria-label="Keyboard labels" title="Keyboard labels" aria-expanded="false" aria-controls="side-pane"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5.5" width="19" height="13" rx="2"/><path d="M6.5 9.5h1m4 0h1m4 0h1m-11 4h1m3.5 0h6.5"/></svg></button>
+<!-- BEGIN HOSTED ONLY -->
+    <button id="b-reset" class="tool" type="button" aria-label="Reset" title="Reset" aria-haspopup="dialog" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8M20 3v5h-5"/></svg></button>
+<!-- END HOSTED ONLY -->
+    <button data-tab="debugger" class="tool" type="button" aria-label="Internal debugger" title="Internal debugger" aria-expanded="false" aria-controls="side-pane"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9h8v6a4 4 0 0 1-8 0Zm1 0a3 3 0 0 1 6 0M12 12v7M3 13h5m8 0h5M4 8l4 3m12-3-4 3M5 20l4-3m10 3-4-3"/></svg></button>
+<!-- BEGIN HOSTED ONLY -->
+    <button id="b-settings" class="tool" type="button" aria-label="Settings" title="Settings" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3h4l.6 2.5 1.7 1 2.5-.8 2 3.5-1.9 1.7v2.1l1.9 1.8-2 3.5-2.5-.8-1.7 1-.6 2.5h-4l-.6-2.5-1.7-1-2.5.8-2-3.5 1.9-1.8v-2.1L3.2 9.2l2-3.5 2.5.8 1.7-1z"/> <circle cx="12" cy="12" r="3"/></svg></button>
+<!-- END HOSTED ONLY -->
+    <span class="menu-box">
+<!-- BEGIN HOSTED ONLY -->
+    <button id="b-help" class="tool" type="button" aria-label="Help" title="Help" aria-haspopup="true" aria-expanded="false" aria-controls="help-menu"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7m0 3v.1"/></svg></button>
+<!-- END HOSTED ONLY -->
+      <div id="help-menu" hidden>
+        <div id="help-manuals"></div>
+        <button data-tab="kmllog" type="button">KML log</button>
+        <button data-tab="about" type="button">About</button>
+      </div>
+    </span>
+  </nav>
+</header>
+<!-- BEGIN HOSTED ONLY -->
+<button id="b-expand" class="tool" type="button" aria-label="Restore header" title="Restore header" hidden></button>
+<!-- END HOSTED ONLY -->
+<main>
+  <section id="calc-pane">
+    <!-- BEGIN FACE FRAME -->
+    <div id="face-frame" data-loading>
+      <div id="face-loading" role="status">
+        <svg width="56" height="56" viewBox="0 0 56 56" fill="none" stroke="currentColor" stroke-width="5" aria-hidden="true">
+          <circle cx="28" cy="28" r="25.5" opacity="0.2"/>
+          <path class="loading-arc" d="M 28 2.5 A 25.5 25.5 0 0 1 53.5 28"/>
+        </svg>
+        <span>Loading...</span>
+      </div>
+      <div id="face-failed" role="alert" hidden>
+        <p></p>
+        <button type="button">Try again</button>
+        <button type="button">Dismiss</button>
+      </div>
+      <script id="face-failed-script">
+        // A failed download is reported where the ring turned. Without a retry
+        // of its own, Try again loads the page again; null offers no retry. A
+        // calculator that still runs can be gone back to with Dismiss.
+        function faceFailed(message, retry, running) {
+          const frame = document.getElementById("face-frame"), box = document.getElementById("face-failed");
+          const [again, dismiss] = box.querySelectorAll("button");
+          document.getElementById("face-loading").hidden = true;
+          frame.removeAttribute("data-loading");
+          frame.toggleAttribute("data-failed", !running);
+          box.querySelector("p").textContent = message;
+          again.hidden = retry === null;
+          dismiss.hidden = !running;
+          const close = () => { faceRecovered(); document.getElementById("screen").focus(); };
+          again.onclick = retry ? () => { close(); retry(); } : () => location.reload();
+          dismiss.onclick = close;
+          box.hidden = false;
+        }
+        function faceRecovered() {
+          document.getElementById("face-failed").hidden = true;
+          document.getElementById("face-frame").removeAttribute("data-failed");
+        }
+        // The connection can break in the middle of the page itself. Firefox then ends the
+        // page; Chromium says nothing at all, so 20 seconds in which nothing arrives count
+        // as well. Should the rest still come, the message goes and the ring turns again.
+        {
+          const message = "The page is incomplete: the connection was interrupted.";
+          const arrived = () => document.getElementById("page-end");
+          const interrupted = () => faceFailed(message);
+          const goesOn = () => {
+            const box = document.getElementById("face-failed");
+            if (box.hidden || box.querySelector("p").textContent !== message) return;
+            faceRecovered();
+            document.getElementById("face-frame").setAttribute("data-loading", "");
+            document.getElementById("face-loading").hidden = false;
+          };
+          let last = 0, still = 0;
+          const watch = setInterval(() => {
+            const now = document.getElementsByTagName("*").length + [...document.scripts].at(-1).text.length;
+            still = now === last ? still + 1 : 0;
+            last = now;
+            if (arrived()) clearInterval(watch);
+            if (arrived() || !still) goesOn();
+            else if (still === 40) interrupted();
+          }, 500);
+          addEventListener("DOMContentLoaded", () => {
+            clearInterval(watch);
+            if (arrived()) goesOn();
+            else interrupted();
+          });
+        }
+      </script>
+<!-- BEGIN HOSTED ONLY -->
+      <img id="face-shadow" alt="" hidden>
+<!-- END HOSTED ONLY -->
+      <canvas id="screen" width="4" height="4" tabindex="0" aria-label="Calculator keypad and display"
+        aria-description="Tab stays on the keypad. Control+Shift+Left Arrow returns to the toolbar."
+        aria-keyshortcuts="Control+Shift+ArrowLeft"></canvas>
+      <canvas id="screen-lcd" aria-hidden="true" hidden></canvas>
+      <div id="face-resize" class="resize-handle" role="slider" tabindex="0" aria-label="Calculator scale"
+        aria-valuemin="0.25" aria-valuenow="1"
+        title="Drag to resize the calculator, with Ctrl to any shape; double-click to fit it to the window"></div>
+<!-- BEGIN HOSTED ONLY -->
+      <div id="key-labels" aria-hidden="true"></div>
+<!-- END HOSTED ONLY -->
+      <div id="drop">drop a ROM image, state file, or KML skin bundle</div>
+    </div>
+    <!-- END FACE FRAME -->
+    <div id="status-line"><span id="status" role="status"></span></div>
+
+  </section>
+  <section id="coi-help" hidden aria-live="polite"></section>
+  <section id="side-pane" class="collapsed" aria-label="Tool panel">
+    <button id="side-toggle" type="button">Close</button>
+
+    <div id="tab-stackfiles" class="tab active">
+      <div id="stack-block">
+        <h3>Stack</h3>
+        <div class="row">
+          <button id="b-copy" disabled>Copy stack</button>
+          <button id="b-paste" disabled>Paste…</button>
+        </div>
+        <div id="stack-regs" hidden aria-label="Stack and registers">
+          <dl id="sr-stack"></dl>
+          <p id="sr-note" hidden></p>
+          <h4 id="sr-title">Registers</h4>
+          <ul id="sr-list" class="scroll" aria-labelledby="sr-title"></ul>
+          <button id="sr-copy" type="button">Copy to clipboard</button>
+        </div>
+      </div>
+      <div id="obj-block" hidden>
+        <h3>Objects</h3>
+        <div class="row">
+          <button id="b-obj-load" disabled hidden title="Put an object file (HP binary or text) on the stack">Load object…</button>
+          <button id="b-obj-save" disabled hidden title="Save the object in stack level 1 to a file">Save object</button>
+          <button id="b-cards" disabled hidden title="Manage RAM cards in ports 1 and 2">Cards…</button>
+          <button id="b-sd" disabled hidden title="Manage the SD card in port 3">SD card…</button>
+        </div>
+      </div>
+      <div id="lif-block" hidden>
+        <h3>HP-71B files and ports</h3>
+        <div class="row">
+          <button id="b-load" disabled hidden title="Load HP-71B Files (*.dat;*.lif;*.bin;*.b71;*.lex;*.txt): a program, a LIF volume, a transfer file, a hex dump, BASIC text or a module image, into the HP-71B (or drop the files on the calculator). A LIF disk of one file goes into RAM; a disk of several files goes into an HP-IL drive (:HDRIVE1 or :HDRIVE2), from which COPY name:HDRIVE1 copies a file.">Load program (LIF, LEX, BIN, BASIC, hex)…</button>
+          <button id="b-lif-out" disabled hidden>Export LIF…</button>
+          <button id="b-ports" disabled hidden>Ports…</button>
+        </div>
+        <div class="row">
+          <button id="b-moddiag" hidden title="A plug-in module was not active after a state was opened or ports changed: save the details for a bug report">Module report</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="tab-largescreen" class="tab">
+      <h3>Large Screen</h3>
+      <p class="hint">The glass shows the HP-IL video device: select it on the calculator
+        with <code>DISPLAY IS DISPLAY</code>.</p>
+      <div class="row"><label><input type="checkbox" id="ls-internal" checked> Show internal screen</label></div>
+      <p class="hint" id="ls-internal-note">The last row of the screen shows the display line of the
+        HP-71B in a color of its own, as Emu71/DOS does; the HP-IL display has the rows above it.</p>
+      <div class="row">
+        <label for="ls-size">Screen size</label>
+        <select id="ls-size"></select>
+      </div>
+      <div class="row">
+        <label for="ls-keyboard">Keyboard</label>
+        <select id="ls-keyboard">
+          <option value="0">Full</option>
+          <option value="1">Partially collapsed</option>
+          <option value="2">Collapsed</option>
+        </select>
+      </div>
+      <div class="row"><label><input type="checkbox" id="ls-dos"> Emu71/DOS keyboard</label></div>
+      <div class="row"><label><input type="checkbox" id="ls-hints"> Show key hints</label></div>
+      <div class="row">
+        <label for="ls-font">Font</label>
+        <select id="ls-font"></select>
+        <button id="ls-font-file" type="button" hidden>Choose file…</button>
+      </div>
+      <div class="row">
+        <label for="ls-order">HP-IL display order</label>
+        <select id="ls-order">
+          <option value="1">Internal display first</option>
+          <option value="2">TCP/IP displays first</option>
+          <option value="0">Internal display off</option>
+        </select>
+      </div>
+      <p class="hint" id="ls-note">Change the display order between transfers, then run
+        <code>RESET HPIL</code> followed by <code>DISPLAY IS DISPLAY</code>.</p>
+      <div class="row"><button id="ls-copy" type="button">Copy screen text</button></div>
+    </div>
+
+    <div id="tab-hpil" class="tab">
+      <h3>HP-IL drives</h3>
+      <p class="hint">LIF images on the loop as <code>:HDRIVE1</code> and <code>:HDRIVE2</code>
+        (<code>CAT :HDRIVE1</code>, <code>COPY</code>, <code>INITIALIZE</code>). Images are kept in this
+        browser. The HP-IL interface module must be in a port (the Large Screen calculator has it).
+        The calculator addresses the loop again by itself after a drive changes: no <code>RESET HPIL</code> is needed.</p>
+      <div id="hpil-drives"></div>
+      <h3>Doslink</h3>
+      <p class="hint">Host-file transfer in and out of the HP-71B, as with Doslink on the Windows
+        loop: <code>COPY :DOSLINK TO name</code> reads the input file,
+        <code>COPY name TO :DOSLINK</code> fills the output file.</p>
+      <div class="row"><label><input type="checkbox" id="dl-on"> Doslink on the loop</label></div>
+      <div class="row">
+        <button id="dl-in-choose" type="button">Input file…</button>
+        <button id="dl-in-clear" type="button" disabled title="Take the input file off Doslink: COPY :DOSLINK then finds no input. Choose the same file again to send it once more.">Clear input</button>
+        <span id="dl-in-info" class="hint">no input file</span>
+      </div>
+      <div class="row">
+        <button id="dl-out-get" type="button" disabled>Download output</button>
+        <button id="dl-out-clear" type="button" disabled>Clear output</button>
+        <span id="dl-out-info" class="hint">no output yet</span>
+      </div>
+      <div class="row">
+        <button id="dl-clear-pointer" type="button" title="As the C button of ILDoslink, or CLEAR :DOSLINK on the calculator: the next read starts the input file from its beginning again, and the next write starts the output file over. Both files stay chosen.">Clear pointer</button>
+        <span class="hint">read the input file again from its start; the next output replaces the output file</span>
+      </div>
+      <p class="hint">Switching Doslink on or off changes the loop; the calculator addresses it again by itself.</p>
+    </div>
+
+    <div id="tab-printer" class="tab">
+      <div class="row">
+        <button type="button" id="paper-advance">Paper advance</button>
+        <button type="button" id="paper-save">Save PNG</button>
+        <div class="printer-modes">
+          <select id="printer-mode" aria-label="Printer character set" title="Printer character set">
+            <option value="auto">Auto</option>
+            <option value="authentic">Authentic</option>
+            <option value="a">Always 82240A</option>
+            <option value="b">Always 82240B</option>
+          </select>
+          <label class="check"><input type="checkbox" id="real-printer" checked>Real printer</label>
+        </div>
+      </div>
+      <p id="printer-ir-help" class="hint" hidden>
+        On the calculator, open APPS › I/O functions › Print and set Port to Infrared.
+        In RPN mode, run <code>-34 CF</code>.
+      </p>
+      <div id="printer-photo-holder">
+        <div id="printer-photo-frame">
+          <img id="printer-photo" alt="HP 82240B infrared printer" width="800" height="1644" loading="lazy" draggable="false">
+          <canvas id="printer-vector" aria-label="HP 82240B infrared printer" hidden></canvas>
+          <img id="printer-switch-off" class="printer-off-overlay" alt="" hidden draggable="false">
+          <img id="printer-light-off" class="printer-off-overlay" alt="" hidden draggable="false">
+          <canvas id="printer-paper" width="512" height="680" aria-label="Visible printer paper"></canvas>
+          <canvas id="printer-paper-scaled" aria-label="Visible printer paper" hidden></canvas>
+          <button type="button" id="paper-tear" title="Tear off the paper" aria-label="Tear off the paper" hidden></button>
+          <button type="button" id="printer-power" aria-label="Printer power" aria-pressed="true" title="Printer power"></button>
+          <button type="button" id="paper-feed" aria-label="Feed paper" title="Feed paper"></button>
+          <div id="printer-resize" class="resize-handle" role="slider" tabindex="0"
+               aria-label="Printer scale" aria-valuemin="0.1"
+               title="Drag to resize, double-click to fit"></div>
+        </div>
+      </div>
+      <div id="paper-holder" hidden>
+        <canvas id="paper-bitmap" role="button" tabindex="0" title="Tear off the paper" aria-label="Tear off the paper" width="166" height="64"></canvas>
+        <pre id="paper-text"></pre>
+      </div>
+      <p id="paper-status" class="hint"></p>
+    </div>
+
+    <!-- BEGIN HOSTED ONLY -->
+    <div id="tab-modules" class="tab">
+      <ul id="module-summary"></ul>
+      <div class="row" id="module-actions"></div>
+    </div>
+
+    <div id="tab-debugger" class="tab">
+      <h3>Debugger</h3>
+      <div class="row">
+        <button id="dbg-run" title="Pause, or resume the calculator (the Windows debugger's F11/F5)">Pause</button>
+        <button id="dbg-step" title="Execute one instruction (F7)">Step</button>
+        <button id="dbg-over" title="Step over a GOSUB/GOSUBL/GOSBVL (F8)">Over</button>
+        <button id="dbg-out" title="Run until the current subroutine returns (F9)">Out</button>
+        <label class="check"><input type="checkbox" id="dbg-live" checked>live</label>
+      </div>
+      <div class="row">
+        <input id="bp-add-text" placeholder="address" inputmode="numeric" spellcheck="false"
+          title="Breakpoint address, 1-5 hex digits (as Emu48's debugger takes them)">
+        <select id="bp-add-type" title="Breakpoint type">
+          <option value="1">code</option>
+          <option value="8">RPL</option>
+          <option value="2">read</option>
+          <option value="4">write</option>
+          <option value="6">access</option>
+        </select>
+        <button id="bp-add">Set breakpoint</button>
+        <label class="check" id="bp-rpl-row" title="Stop when the calculator enters an RPL object"><input type="checkbox" id="bp-rpl">RPL=</label>
+        <button id="bp-clear">Clear all</button>
+      </div>
+      <pre id="bp-list" class="small"></pre>
+      <h3>Disassembly</h3>
+      <div class="row">
+        <label>mnemonics
+          <select id="dialect">
+            <option value="0">HP</option>
+            <option value="1">class</option>
+          </select>
+        </label>
+        <button id="disasm-pc" title="Show the instructions around the program counter">At PC</button>
+      </div>
+      <pre id="disassembly" class="scroll"></pre>
+      <h3>Registers</h3>
+      <div class="row">
+        <button id="register-copy">Copy registers</button>
+        <label>PC <input id="reg-pc" type="text" maxlength="5" spellcheck="false" style="width:6ch"></label>
+        <label>D0 <input id="reg-d0" type="text" maxlength="5" spellcheck="false" style="width:6ch"></label>
+        <label>D1 <input id="reg-d1" type="text" maxlength="5" spellcheck="false" style="width:6ch"></label>
+        <label>P <input id="reg-p" type="text" maxlength="1" spellcheck="false" style="width:3ch"></label>
+        <button id="register-apply">Apply</button>
+      </div>
+      <pre id="registers" class="scroll"></pre>
+    </div>
+
+    <div id="tab-memory" class="tab">
+      <h3>Raw memory</h3>
+      <div class="row">
+        <label>map
+          <select id="mem-map" title="Memory mapping, as in Emu48's debugger memory window"></select>
+        </label>
+        <span id="mem-size" class="hint"></span>
+      </div>
+      <div class="row">
+        <label>addr <input id="mem-addr" type="text" value="00000" maxlength="5" spellcheck="false" style="width:7ch"></label>
+        <label>nibbles <input id="mem-len" type="number" value="128" min="1" max="1024"></label>
+        <button id="mem-read">Read</button>
+        <button id="mem-pc" title="Dump at the program counter">At PC</button>
+        <label>write <input id="mem-write-text" type="text" placeholder="hex nibbles" spellcheck="false"></label>
+        <button id="mem-write" title="Write through the MMU, as the CPU would (module views are read-only)">Write</button>
+      </div>
+      <pre id="mem-dump" class="scroll"></pre>
+      <p class="hint">The MMU view reads and writes what the CPU's MMU maps at each
+        address; the module views (as far as this model has them) show each chip
+        directly and are read-only. Nibbles are hexadecimal, as in Emu48.</p>
+    </div>
+
+    <!-- END HOSTED ONLY -->
+
+    <div id="tab-keyboard" class="tab">
+      <h3>Keyboard</h3>
+<!-- BEGIN HOSTED ONLY -->
+      <label class="check" id="keymap-labels-label"><input type="checkbox" id="keymap-labels" checked disabled>Show keyboard mappings on the keys</label>
+      <label class="field" id="kbd-map-label" hidden>Keyboard map <select id="kbd-map"><option value="0">Default</option><option value="1">Emu71/DOS</option></select></label>
+      <p class="hint" id="keymap-hint" hidden>Key names show on the Adaptive and Large Screen faces; choose one in Appearance.</p>
+<!-- END HOSTED ONLY -->
+      <p class="hint" id="kbd-source"></p>
+      <table id="kbd-table"></table>
+    </div>
+
+    <!-- BEGIN HOSTED ONLY -->
+    <div id="tab-kmllog" class="tab">
+      <pre id="logtext"></pre>
+    </div>
+
+    <!-- END HOSTED ONLY -->
+
+    <div id="tab-about" class="tab">
+      <p id="about-version">emu-web development version</p>
+      <p>Emu28+ 1.40.0.0 · Emu42+ 1.33.0.0 · Emu48+ 1.68.1.0 · Emu71+ 1.20.0.0</p>
+      <p id="about-model" hidden></p>
+      <p>WebAssembly ports by Eric Rechlin, of Christoph Gießelink's Emu28, Emu42,
+        Emu48 and Emu71 HP calculator emulators (Sébastien Carlier / Christoph
+        Gießelink), with the portability layer after Régis Cosnier's Android ports.
+        The Windows “+” cores run in WebAssembly.</p>
+      <p>GPL-2.0-or-later. <a href="LICENSES/index.html">Licenses and credits</a>.
+        KML skins and faceplates keep their authors' credits in-file
+        (ASSET-NOTES.txt per family). HP ROM images are HP's copyright and are
+        bundled on the basis recorded in BUNDLED-ROMS.txt; drop your own ROM on
+        the calculator to use it instead. HP-71B module images: from hpcalc.org,
+        from Sylvain Côté's HP-71 Compendium, and from J-F Garnier's site (the
+        JPC ROM, Joe Horn's Symbolix and Scott Adams's Pirate Adventure).</p>
+      <p>HP, Hewlett-Packard and their logos are trademarks of HP Inc or Hewlett Packard Enterprise Company.</p>
+      <p id="about-build" class="hint"></p>
+    </div>
+<!-- BEGIN HOSTED ONLY -->
+    </div>
+<!-- END HOSTED ONLY -->
+  </section>
+</main>
+<!-- BEGIN HOSTED ONLY -->
+<dialog id="appearancedlg" aria-labelledby="appearance-title">
+  <div class="title"><h3 id="appearance-title">Appearance</h3><form method="dialog"><button>Close</button></form></div>
+<!-- END HOSTED ONLY -->
+  <fieldset id="faceplate-group"><legend>Faceplate</legend><div id="faceplate-radios" class="radios"></div></fieldset>
+  <fieldset id="variant-group"><legend>Variant</legend><div id="variant-radios" class="radios"></div></fieldset>
+  <label class="check" id="compact-label" hidden><input type="checkbox" id="compact-mode"> Compact</label>
+<!-- END HOSTED ONLY -->
+  <label class="field skin-list">Faceplate
+    <select id="skin" title="Faceplate (KML script) for this model" disabled></select>
+  </label>
+<!-- BEGIN HOSTED ONLY -->
+  <label class="check" id="lock-label" hidden title="Keeps the calculator from turning when the corner is dragged past square"><input type="checkbox" id="lock-orientation"> Lock orientation</label>
+<!-- END HOSTED ONLY -->
+  <label class="check" id="lcd-delay-label" hidden
+    title="Emu48's virtual LCD delay: pixels fade like a real LCD (grayscale display)"><input type="checkbox" id="lcd-delay"> Virtual LCD delay</label>
+<!-- BEGIN HOSTED ONLY -->
+  <label class="check" id="snap-label" hidden title="Dragging the corner stops at the sizes where the display's pixels come out even; hold Ctrl to pass them"><input type="checkbox" id="snap-zoom" checked> Snap to preferred zoom levels</label>
+  <fieldset id="large-screen-group" hidden><legend>Large Screen</legend></fieldset>
+  <fieldset id="hpil-group" hidden><legend>HP-IL</legend></fieldset>
+  <div class="row own-files">
+    <button id="b-skin-load" type="button" title="A KML script with its images, chosen together">Load skin…</button>
+    <button id="b-rom-load" type="button" title="Use your own ROM image for this calculator">Load ROM…</button>
+    <button id="b-skin-remove" type="button" hidden>Remove skin</button>
+  </div>
+  <input type="file" id="f-skin" multiple hidden>
+</dialog>
+<dialog id="resetdlg" aria-labelledby="reset-title">
+  <div class="title"><h3 id="reset-title">Reset</h3><form method="dialog"><button>Close</button></form></div>
+  <p class="dialog-note">Reset presses the calculator's reset button and keeps its memory.
+    Factory reset starts it again with cleared memory.</p>
+  <div class="row">
+    <button id="b-soft-reset" type="button">Reset</button>
+<!-- END HOSTED ONLY -->
+    <button id="b-new" disabled>Factory reset</button>
+<!-- BEGIN HOSTED ONLY -->
+  </div>
+</dialog>
+<dialog id="settingsdlg" aria-labelledby="settings-web-title">
+  <div class="title"><h3 id="settings-web-title">Settings</h3><form method="dialog"><button>Close</button></form></div>
+  <label class="speed-control" for="speed-range">Speed
+    <input type="range" id="speed-range" min="0" max="3" step="1" value="0" title="Authentic runs at the real calculator's speed, 2× and 4× that many times as fast; Maximum runs as fast as this computer can">
+    <output id="speed-value" for="speed-range">Authentic</output></label>
+<!-- END HOSTED ONLY -->
+  <label class="field speed-list">speed
+    <select id="speed" title="Authentic runs at the real calculator's speed, 2× and 4× that many times as fast; Maximum runs as fast as this computer can">
+      <option value="1">Authentic</option>
+<!-- BEGIN HOSTED ONLY -->
+      <option value="2">2×</option>
+      <option value="4">4×</option>
+<!-- END HOSTED ONLY -->
+      <option value="0">Maximum</option>
+    </select>
+  </label>
+<!-- BEGIN HOSTED ONLY -->
+  <label class="check" title="A press in the gap between two keys reaches the nearer one"><input type="checkbox" id="expand-keys" checked> Expand key hit areas</label>
+  <label class="check" id="beep-label" hidden><input type="checkbox" id="b-sound"> Allow beep</label>
+<!-- END HOSTED ONLY -->
+  <div class="row">
+    <button id="b-save" disabled>Save state as</button>
+    <button id="b-open" disabled>Open state</button>
+    <button id="b-resume" disabled>Resume state</button>
+  </div>
+<!-- BEGIN HOSTED ONLY -->
+</dialog>
+<!-- END HOSTED ONLY -->
+<dialog id="lifdlg">
+  <h3 style="margin:4px 0 8px">Export MAIN files to LIF</h3>
+  <div id="lif-list"></div>
+  <form method="dialog" style="display:flex;gap:8px;margin-top:10px">
+    <button type="button" id="lif-ok" disabled>Export</button>
+    <button>Cancel</button>
+  </form>
+</dialog>
+<dialog id="portdlg">
+  <h3 style="margin:4px 0 8px">HP-71B plug-in modules</h3>
+  <p style="color:#9aa3b0;font-size:12px;margin:0 0 8px;max-width:60ch">Apply does what the Emu71
+    manual asks for: it switches the calculator off, changes the modules and switches it on
+    again (it may then show “Module Pulled”). The module setup is saved inside the calculator
+    state (Save state, Resume); uploaded module files are remembered by this browser.</p>
+  <p style="color:#9aa3b0;font-size:12px;margin:0 0 8px;max-width:60ch">As in the Port Configuration
+    of Emu71: RAM of a size from 512 bytes to 192K; an uploaded file as a ROM, or as a hard-wired
+    (HRD) ROM at 00000 or E0000; and the number of chips, Auto or 1 to 8. Remove takes an uploaded
+    file out of this browser.</p>
+  <table id="port-table" style="border-collapse:collapse"></table>
+  <div id="port-files" hidden></div>
+  <form method="dialog" style="display:flex;gap:8px;margin-top:10px">
+    <button type="button" id="port-upload">Upload module file…</button>
+    <button type="button" id="port-apply">Apply</button>
+    <button>Close</button>
+  </form>
+</dialog>
+<dialog id="cardsdlg" aria-labelledby="cards-title">
+  <h3 id="cards-title" style="margin:4px 0 8px">Memory cards</h3>
+  <p class="dialog-note">Cards are saved in this browser and shared by both ports. Create or
+    import a card, or pick a saved one, then use Apply to change the cards. Remove puts a
+    card back in the list, also for the other port. Save state includes both ports. The
+    calculator may ask to initialize a blank card.</p>
+  <fieldset><legend>Port 1</legend>
+    <div id="card1-current" class="dialog-note"></div>
+    <label><input type="checkbox" id="card1-write"> Write-enabled</label>
+    <div class="dialog-actions" style="justify-content:flex-start">
+      <select id="card1-size" aria-label="New card size for port 1"></select>
+      <button type="button" id="card1-new">New empty card…</button>
+      <button type="button" id="card1-plug">Import card…</button>
+      <select id="card1-saved" aria-label="Saved cards for port 1"></select>
+      <button type="button" id="card1-remove">Remove</button>
+      <button type="button" id="card1-download">Download</button>
+    </div>
+  </fieldset>
+  <fieldset><legend>Port 2</legend>
+    <div id="card2-current" class="dialog-note"></div>
+    <label><input type="checkbox" id="card2-write"> Write-enabled</label>
+    <div class="dialog-actions" style="justify-content:flex-start">
+      <select id="card2-size" aria-label="New card size for port 2"></select>
+      <button type="button" id="card2-new">New empty card…</button>
+      <button type="button" id="card2-plug">Import card…</button>
+      <select id="card2-saved" aria-label="Saved cards for port 2"></select>
+      <button type="button" id="card2-remove">Remove</button>
+      <button type="button" id="card2-download">Download</button>
+    </div>
+  </fieldset>
+  <fieldset><legend>Saved cards</legend>
+    <div class="dialog-actions" style="justify-content:flex-start">
+      <select id="cards-library" aria-label="Saved cards in this browser"></select>
+      <button type="button" id="cards-rename">Rename…</button>
+    </div>
+  </fieldset>
+  <p id="cards-status" class="dialog-note" role="status"></p>
+  <form method="dialog" class="dialog-actions">
+    <button type="button" id="cards-apply">Apply</button>
+    <button>Close</button>
+  </form>
+</dialog>
+<dialog id="sddlg" aria-labelledby="sd-title">
+  <h3 id="sd-title">Memory settings</h3>
+  <fieldset>
+    <legend>Port 3: SD card</legend>
+    <div class="dialog-actions">
+      <label for="sd-image">Card image</label>
+      <select id="sd-image"></select>
+      <button type="button" id="sd-browse">Browse…</button>
+      <button type="button" id="sd-download">Download</button>
+    </div>
+    <div class="dialog-actions">
+      <label for="sd-size">New card size</label>
+      <select id="sd-size">
+        <option value="16">16 MiB</option>
+        <option value="32">32 MiB</option>
+        <option value="64">64 MiB</option>
+      </select>
+      <button type="button" id="sd-create">Create…</button>
+    </div>
+  </fieldset>
+  <p class="dialog-note">FAT16 images up to 64 MiB are saved in this browser.</p>
+  <p id="sd-status" class="dialog-note" role="status"></p>
+  <form method="dialog" class="dialog-actions">
+    <button type="button" id="sd-apply">Apply</button>
+    <button>Close</button>
+  </form>
+</dialog>
+<input type="file" id="f-sd" accept=".img,application/octet-stream" hidden>
+<input type="file" id="f-card1" accept=".bin,.BIN,application/octet-stream" hidden>
+<input type="file" id="f-card" accept=".bin,.BIN,application/octet-stream" hidden>
+<input type="file" id="f-state" hidden>
+<input type="file" id="f-rom" hidden>
+<input type="file" id="f-object" hidden>
+<input type="file" id="f-module" accept=".bin,.BIN,.rom,.ROM,application/octet-stream" hidden>
+<input type="file" id="f-load" multiple hidden accept=".dat,.lif,.bin,.b71,.lex,.txt" title="HP-71B Files (*.dat;*.lif;*.bin;*.b71;*.lex;*.txt)">
+<input type="file" id="f-drive" hidden>
+<input type="file" id="f-dl" hidden>
+<input type="file" id="f-font" accept=".ttf,.otf" hidden>
+<dialog id="loaddlg" aria-labelledby="load-title">
+  <h3 id="load-title" style="margin:4px 0 8px">Load program</h3>
+  <p id="load-name" class="dialog-note"></p>
+  <progress id="load-progress" max="1" value="0" style="width:100%"></progress>
+  <p id="load-question" class="dialog-note" hidden></p>
+  <pre id="load-report" class="dialog-note" style="white-space:pre-wrap;max-width:70ch" hidden></pre>
+  <form method="dialog" class="dialog-actions">
+    <button type="button" id="load-yes" hidden>Yes</button>
+    <button type="button" id="load-no" hidden>No</button>
+    <button type="button" id="load-cancel">Cancel</button>
+    <button id="load-ok" value="ok" hidden>OK</button>
+  </form>
+</dialog>
+<dialog id="confirmdlg" aria-labelledby="confirm-title">
+  <h3 id="confirm-title"></h3>
+  <p id="confirm-text" class="dialog-note"></p>
+  <input type="text" id="confirm-input" hidden aria-labelledby="confirm-title">
+  <form method="dialog" class="dialog-actions">
+    <button value="cancel" id="confirm-cancel">Cancel</button>
+    <button value="ok" id="confirm-ok" class="danger"></button>
+  </form>
+</dialog>
+<script>
+// Cross-origin isolation (SharedArrayBuffer for the WASM pthreads). A server
+// may send COOP/COEP itself (tools/serve.py, serve.py in the release,
+// .htaccess, _headers, web.config). Otherwise coi-sw.js adds them, which
+// needs one navigation after the service worker is active. Resolves to
+// {ok:true} or {ok:false, reason, detail}. Without isolation app.js runs the
+// cooperative single-thread build instead (build/<emu>/<emu>-coop.js).
+// The reload counter travels in the URL (?coi=N), so it works without
+// sessionStorage and can never loop: at most two automatic reloads.
+window.__emuwebIsolation = (function () {
+  var params = new URLSearchParams(location.search);
+  var tries = parseInt(params.get("coi") || "0", 10) || 0;
+  function result(ok, reason, detail) { return { ok: ok, reason: reason || "", detail: detail || "", tries: tries }; }
+  function stripCounter() {
+    if (!params.has("coi")) return;
+    params.delete("coi");
+    var q = params.toString();
+    try { history.replaceState(null, "", location.pathname + (q ? "?" + q : "") + location.hash); } catch (e) {}
+  }
+  function reloadWith(n) {
+    params.set("coi", String(n));
+    location.replace(location.pathname + "?" + params.toString() + location.hash);
+    return new Promise(function () {});            // the page is being replaced
+  }
+  function within(promise, ms, reason) {
+    return Promise.race([promise, new Promise(function (_, reject) {
+      setTimeout(function () { reject({ reason: reason }); }, ms);
+    })]);
+  }
+  if (window.crossOriginIsolated) { stripCounter(); return Promise.resolve(result(true)); }
+  stripCounter();
+  if (location.protocol === "file:") return Promise.resolve(result(false, "file"));
+  var framed = false;
+  try { framed = window.top !== window.self; } catch (e) { framed = true; }
+  if (framed) return Promise.resolve(result(false, "framed"));
+  if (!window.isSecureContext) return Promise.resolve(result(false, "insecure"));
+  if (!("serviceWorker" in navigator)) return Promise.resolve(result(false, "no-sw"));
+  return within(navigator.serviceWorker.register("coi-sw.js", { updateViaCache: "none" }), 10000, "sw-timeout").then(function (reg) {
+    if (navigator.serviceWorker.controller) {
+      // Controlled but not isolated: an older worker, or the browser ignores it.
+      if (tries >= 2) return result(false, "sw-no-effect");
+      return reg.update().catch(function () {}).then(function () { return reloadWith(tries + 1); });
+    }
+    // Not controlled yet: first visit, or a hard reload (Shift+Reload /
+    // Ctrl+F5) that bypassed the worker. A normal navigation fixes both.
+    if (tries >= 2) return result(false, "sw-not-controlling");
+    return within(navigator.serviceWorker.ready, 10000, "sw-timeout").then(function () {
+      return reloadWith(tries + 1);
+    });
+  }).catch(function (err) {
+    if (err && err.reason) return result(false, err.reason);
+    return result(false, "sw-register-failed", String((err && (err.message || err.name)) || err));
+  });
+})();
+</script>
+<script>
+  // Without its scripts the page cannot report anything itself.
+  function scriptFailed(script) {
+    faceFailed(`The page is incomplete: ${script.getAttribute("src")} could not be loaded.`);
+  }
+</script>
+<!-- defer: the page ends (page-end) without waiting for them. -->
+<script defer src="sha256.js" onerror="scriptFailed(this)"></script>
+<script defer src="printer82240.js" onerror="scriptFailed(this)"></script>
+<script defer src="app.js" onerror="scriptFailed(this)"></script>
+<template id="page-end"></template>
+</body>
+</html>
