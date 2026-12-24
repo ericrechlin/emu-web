@@ -664,7 +664,7 @@ function coopKick() {
 // older entry page. They are small; an unchanged one costs a 304.
 async function fetchJson(url) {
   const r = await fetch(url, { cache: "no-cache" });
-  if (!r.ok) throw new Error(`${url.split("?")[0]} could not be loaded (HTTP ${r.status})`);
+  if (!r.ok) throw Object.assign(new Error(`${url.split("?")[0]} could not be loaded (HTTP ${r.status})`), { status: r.status });
   return r.json();
 }
 
@@ -5640,7 +5640,7 @@ async function addModuleFile(f) {
   }
   const lower = f.name.toLowerCase();
   const reserved = (Mod.__assetManifest || []).concat(catalog.map((m) => m.rom || ""),
-                                                      Object.keys(await bundledRomIndex()));
+                                                      Object.keys(await bundledRomIndex().catch(() => ({}))));
   if (reserved.some((n) => n.toLowerCase() === lower)) {
     status(`module rejected: “${f.name}” is the name of an included file; rename it`, true); return false;
   }
@@ -5849,6 +5849,7 @@ async function addRomFiles(files) {
 // when a model needs it and is verified before the core sees it. A ROM the
 // user added (this session or remembered in IndexedDB) always wins.
 const bundledIndexes = new Map();
+// Rejects with a message for the user when the list did not come.
 function bundledRomIndex() {
   const family = EMU;
   if (!bundledIndexes.has(family)) {
@@ -5858,11 +5859,12 @@ function bundledRomIndex() {
         [prefix + encodeURIComponent(source), info.sha256]));
       if (expected.size) assetStore.prune(prefix, expected);
       return roms;
-    }).catch(() => {
-      // The index is optional on a local checkout. A later attempt may
-      // succeed after a network interruption or a ROM installation.
+    }).catch((error) => {
+      // A later attempt may succeed after a network interruption or a ROM
+      // installation. A local checkout may have no list, and so no ROMs.
       bundledIndexes.delete(family);
-      return {};
+      if (error.status === 404) return {};
+      throw new Error(`The list of ROM files could not be loaded${error.status ? ` (HTTP ${error.status})` : `: ${loadProblem(error)}`}`);
     });
     bundledIndexes.set(family, request);
   }
@@ -5877,10 +5879,11 @@ async function stageBundledRom(name, source = (EMU === "emu48" && name === "rom.
   const inPlace = () => userRoms.has(name) || stagedFirmware.get(name) === source ||
     (!stagedFirmware.has(name) && Mod.FS.analyzePath(path).exists);
   if (generation !== loadGen || inPlace()) return true;
-  const info = (await bundledRomIndex())[source];
+  let info, bytes;
+  try { info = (await bundledRomIndex())[source]; }
+  catch (err) { return generation !== loadGen || inPlace() ? true : err.message; }
   if (generation !== loadGen) return true;
   if (!info) return "";
-  let bytes;
   try {
     bytes = await fetchAsset(`bundled-roms/${EMU}/${encodeURIComponent(source)}`, info, `bundled ROM ${source}`);
   } catch (err) {
@@ -5918,7 +5921,7 @@ async function stageBundledRom(name, source = (EMU === "emu48" && name === "rom.
 }
 
 async function stageAllBundledRoms(generation) {
-  for (const name of Object.keys(await bundledRomIndex())) {
+  for (const name of Object.keys(await bundledRomIndex().catch(() => ({})))) {
     if (generation !== loadGen) return;
     await stageBundledRom(name, name, generation);
   }
