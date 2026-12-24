@@ -5,7 +5,7 @@ from disk in a modern browser. Each file contains that calculator's engine,
 firmware and default Real Adaptive face. Open `index.html` to choose a calculator.
 
 Build with the same Emscripten SDK and verified bundled firmware as emu-web.
-Build all 27 hosted calculator models with:
+Build all 30 pages, one for each of the 28 models of the site and for its 48S and 48G+ faceplates, with:
 
 ```sh
 make lite
