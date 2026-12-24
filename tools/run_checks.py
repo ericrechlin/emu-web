@@ -183,7 +183,8 @@ SECONDS = {"keyboard-symbols-graphing": 870, "keyboard-symbols-49": 275, "keyboa
            "real-printer": 65, "emu71": 60, "start-errors": 50, "model-urls": 35, "emu48-flash": 25, "page-error-guard": 25,
            "sound-output": 20, "shared-rom-sessions": 60, "business-sign-key": 20, "slow-computer-keys": 75, "slow-computer-keys-38g": 60, "slow-computer-keys-28c": 50, "program-reads-keys": 85, "sidepane": 20, "emu48-card-apply": 5,
            "ports": 165, "large-screen-zoom": 95, "family-switch": 35, "lite-notices": 445,
-           "loading-files": 360, "loading-files-firefox": 360}
+           "loading-files": 360, "loading-files-firefox": 360,
+           "keys-after-pause-71b": 300, "lite-keys-after-pause": 500, "reset-memory": 350}
 
 MANUAL = {
     "test_hosting.py": "needs --package DIR (an unpacked release); each hosting path, Chromium and Firefox",
