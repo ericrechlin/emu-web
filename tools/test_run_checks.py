@@ -93,6 +93,12 @@ class Runner(unittest.TestCase):
         for line in ("OK", "# skipped 0", "\u2139 skipped 0", "PASS a session skipped 1 save", "OK (failures=0)"):
             self.assertEqual(self.outcome({"node-unit": (0, line)})[0], 0, line)
 
+    def test_a_skip_is_noticed_although_the_check_ends_with_0(self):
+        code, out = self.outcome({"node-unit": (0, "PASS one\nSKIPPED two: no file\nOK (skipped=1)")})
+        self.assertEqual(code, run_checks.SKIPPED)
+        self.assertIn("not tested: node-unit: two: no file", out)
+        self.assertIn("not tested: node-unit: OK (skipped=1)", out)
+
     def test_all_is_not_complete_without_the_packages(self):
         out = io.StringIO()
         checks = [check for check in run_checks.CHECKS if check[0] == "node-unit"]

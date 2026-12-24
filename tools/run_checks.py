@@ -210,10 +210,10 @@ def skipped_parts(code, output):
     lines = output.splitlines()
     # A test framework that skips on its own still ends with 0.
     quiet = [line.strip() for line in lines if re.match(r"OK \(.*skipped=[1-9]|(#|ℹ) skipped [1-9]", line.strip())]
-    if code != SKIPPED and not (code == 0 and quiet):
-        return None
     named = [line.split("SKIPPED", 1)[1].strip(" :") for line in lines if line.startswith("SKIPPED")]
-    return named or quiet or ["no reason given"]
+    if code != SKIPPED and not (code == 0 and (named or quiet)):
+        return None
+    return named + quiet or ["no reason given"]
 
 
 def time_limit(name):
