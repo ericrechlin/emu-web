@@ -281,35 +281,54 @@ EMSCRIPTEN_KEEPALIVE void drawScreen(void) { emuComposeScreen(); }
 // run, so it sees the press and the release almost together and rejects the
 // press as a bounce ("GAMA" for "GAMMA", a missing parenthesis, an ENDLINE
 // that never arrives). emu71android waits for KEYSAV for Android IME taps
-// (keyboard.c, bSyntheticKeyTap). The browser does it for every edge the core
-// makes on its behalf, from the keyboard, the mouse or a key sequence a KMI
-// mapping or KML macro produces: while an input export runs, the core's
-// hold Sleep comes here (emuwebKeyHoldHook in the shim) and lasts until
-// KEYSAV shows the edge and the calculator has lived dwKeyMinDelay of its
-// own time since it. Calculator time is cycles run (at its authentic rate)
-// while the CPU runs, real time while it sleeps with nothing pending, and
+// (keyboard.c, bSyntheticKeyTap). The browser does it for every edge, wherever
+// it comes from: the linker sends each call of KeyboardEvent from the rest of
+// the program (KML buttons, the Emu71/DOS keyboard and key hints of the Large
+// Screen, Load Program, Paste) to __wrap_KeyboardEvent below. Inside it, the
+// core's hold Sleep comes to holdKeyEdge (emuwebKeyHoldHook in the shim) and
+// lasts until KEYSAV shows the edge and the calculator has lived dwKeyMinDelay
+// of its own time since it. Calculator time is cycles run (at its authentic
+// rate) while the CPU runs, real time while it sleeps with nothing pending, and
 // nothing while it is starved (a wake-up is pending but it has not run).
-// This applies only while the calculator is on and running. If KEYSAV does
-// not follow, a press is held up to 2 s of calculator time (the ROM has to
-// scan a key while it is down, and it can be busy for a few hundred ms, e.g.
-// right after a module change); a release only 250 ms (a release the ROM
-// has not scanned yet is still read correctly later, and ENDLINE may start a
-// long command). 5 s of real time is the last resort.
+// ON is not in KEYSAV: it is held until the ROM has read the input register
+// with ON as it is now (__wrap_ScanKeyboard).
+// This applies only while the calculator runs and, for all keys but ON, is on.
+// If the ROM does not follow, a press is held up to 2 s of calculator time (the
+// ROM has to scan a key while it is down, and it can be busy for a few hundred
+// ms, e.g. right after a module change); a release only 250 ms (ENDLINE may
+// start a long command). Calculator time alone would end at once at maximum
+// speed, but the ROM waits for 8 steps of its 512 Hz timer before it scans, and
+// that runs on real time: so the timer must have made TIMER_STEPS as well.
+// 5 s of real time is the last resort.
 extern VOID Npeek(BYTE *a, DWORD d, UINT s);
 extern DWORD dwSaturnCycles;                // CPU cycles per 1/16384 s at authentic speed
 extern DWORD dwKeyMinDelay;                 // keyboard.c: minimum key hold in ms
 extern BOOL (*emuwebKeyHoldHook)(int ms);
 static unsigned keyWaitStats[6];            // seen, rom busy, real-time cap, edges, max ms, last ms
+#define TIMER_STEPS 64                      // 125 ms when the timer is on time
 static int inputDepth;                      // > 0 while an input export runs
-static WORD heldRows[4];                    // key matrix after the previous hold
+// The edges now inside the core's KeyboardEvent, each on the stack of its
+// caller. The list is one per thread; the threads of the cooperative build are
+// fibers that share it, so an edge also knows its owner.
+typedef struct KeyEdge {
+	struct KeyEdge *next;
+	pthread_t owner;
+	BOOL on, press, held;                   // held: its hold has begun
+	unsigned reads;                         // onReads[press] before the change
+	double limit;                           // calculator ms to wait for the ROM
+} KeyEdge;
+static __thread KeyEdge *edges;
+static volatile unsigned onReads[2];        // the ROM read the input register with ON up, down
 // Trace of the last key edges (diagnostics; emuKeyTrace() returns JSON).
 typedef struct {
 	DWORD t, waited;                        // real ms: when the wait ended, how long it took
 	float lived;                            // calculator ms lived since the edge
-	char src, outcome;                      // src d/u = key down/up, b/B = button down/up;
+	char src, outcome;                      // src d/u = key down/up, b/B = button down/up, k/K = any other;
 	int key;                                // outcome S seen, B ROM busy, C cap, X stopped,
+	                                        // s/b the release before the same key: seen, not seen,
 	                                        // E export entered (lived = nState), N hold declined
 	BYTE shutdn, wake;                      // CPU asleep / wake pending when the wait ended
+	unsigned steps;                         // steps of the 512 Hz timer during the wait
 	BYTE hst;                               // Chipset.HST (bit 3 MP: module pulled)
 	WORD rows[4];                           // live key matrix (Keyboard_Row)
 	BYTE keysav[14];                        // KEYSAV nibbles after the wait
@@ -319,11 +338,12 @@ static unsigned keyTraceCount;
 static char traceSrc = '?';
 static int traceKey;
 
-static void traceEntry(char outcome, float lived, DWORD waited) {
+static void traceEntry(char outcome, float lived, DWORD waited, unsigned steps) {
 	KeyTraceEntry *e = &keyTrace[keyTraceCount++ % ARRAYSIZEOF(keyTrace)];
 	e->t = timeGetTime();
 	e->waited = waited;
 	e->lived = lived;
+	e->steps = steps;
 	e->src = traceSrc;
 	e->key = traceKey;
 	e->outcome = outcome;
@@ -334,7 +354,6 @@ static void traceEntry(char outcome, float lived, DWORD waited) {
 	for (UINT out = 0; out < 4; ++out) e->rows[out] = (WORD) Chipset.Keyboard_Row[out];
 	for (UINT col = 0; col < 14; ++col) { BYTE n; Npeek(&n, 0x2F46F - col, 1); e->keysav[col] = n & 0xF; }
 }
-static pthread_t inputThread;               // ... on this thread (the page's)
 
 static BOOL keysavMatchesMatrix(void) {
 	for (UINT col = 0; col < 14; ++col) {
@@ -348,66 +367,123 @@ static BOOL keysavMatchesMatrix(void) {
 	return TRUE;
 }
 
-static BOOL calculatorRunning(void) {
+static BOOL calculatorRunning(BOOL on) {
 	return nState == SM_RUN && bDocumentAvail
-	       && (Chipset.dd[MASTER].IORam[DD1CTL & 0xFF] & DON) != 0;
+	       && (on || (Chipset.dd[MASTER].IORam[DD1CTL & 0xFF] & DON) != 0);   // ON also switches it on
 }
 
-static BOOL holdKeyEdge(int ms) {
-	if (inputDepth <= 0 || !pthread_equal(pthread_self(), inputThread) || ms != (int) dwKeyMinDelay)
-		return FALSE;                       // any other Sleep: the shim's own
-	BOOL press = FALSE;                     // a key went down in this edge
-	BOOL on = FALSE;
-	for (UINT out = 0; out < 4; ++out) {
-		WORD row = (WORD) Chipset.Keyboard_Row[out];
-		if (row & ~heldRows[out]) press = TRUE;
-		if ((row ^ heldRows[out]) & 0x8000) on = TRUE;
-		heldRows[out] = (WORD) Chipset.Keyboard_Row[out];
-	}
-	if (on || !calculatorRunning()) {       // ON is handled outside the ROM scan
-		traceEntry('N', (float) nState, 0);
-		return FALSE;
-	}
-	BOOL (*hook)(int) = emuwebKeyHoldHook;
-	emuwebKeyHoldHook = NULL;               // our own Sleep(1) below is a plain one
+static BYTE timerNibble(void) { BYTE n; Npeek(&n, TIMER1, 1); return n & 0xF; }
+
+// Wait until the ROM has taken the keyboard as it is (ON: has read it), and
+// then until `ms` have passed. The edge's limit is calculator time, and the
+// timer has to make its steps too. Returns the calculator time of the wait.
+static double waitForRom(const KeyEdge *edge, int ms, char seenMark, char unseenMark) {
+	const BOOL on = edge->on;
 	const double cyclesPerMs = dwSaturnCycles * 16.384;
-	const double unseenLimit = press ? 2000 : 250;
 	DWORD started = timeGetTime(), last = started;
 	QWORD lastCycles = (QWORD) Chipset.cycles;
-	double lived = 0;                       // calculator ms since the edge
+	BYTE nibble = timerNibble();
+	unsigned steps = 0;
 	BOOL seen = FALSE;
-	++keyWaitStats[3];
-	for (;;) {
+	char outcome = 0;
+	double lived = 0, before = 0;           // calculator ms since the edge or since it was seen, and until then
+	while (!outcome) {
 		Sleep(1);
 		DWORD now = timeGetTime();
 		QWORD cycles = (QWORD) Chipset.cycles;
+		BYTE next = timerNibble();
+		steps += (nibble - next) & 0xF;     // it counts down
+		nibble = next;
 		if (cycles != lastCycles) lived += (double) (cycles - lastCycles) / cyclesPerMs;
 		else if (Chipset.Shutdn && !Chipset.bShutdnWake) lived += (double) (now - last);
 		lastCycles = cycles;
 		last = now;
-		if (!calculatorRunning()) break;
 		// Leave time for ROM debounce after the scan acknowledges this edge.
 		// Time spent waiting for the scan does not count towards the hold.
-		if (!seen && keysavMatchesMatrix()) {
+		if (!seen && (on ? onReads[edge->press] != edge->reads : keysavMatchesMatrix())) {
 			seen = TRUE;
+			before = lived;
 			lived = 0;
 		}
-		if (seen && lived >= ms && now - started >= (DWORD) ms) { ++keyWaitStats[0]; break; }
-		if (!seen && lived >= unseenLimit) { ++keyWaitStats[1]; break; }
-		if (now - started >= 5000) { ++keyWaitStats[2]; break; }
+		if (!calculatorRunning(on)) outcome = 'X';
+		else if (seen && lived >= ms && now - started >= (DWORD) ms) outcome = seenMark;
+		else if (!seen && lived >= edge->limit && steps >= TIMER_STEPS) outcome = unseenMark;
+		else if (now - started >= 5000) outcome = 'C';
 	}
-	keyWaitStats[5] = timeGetTime() - started;
-	if (keyWaitStats[5] > keyWaitStats[4]) keyWaitStats[4] = keyWaitStats[5];
-	traceEntry(!calculatorRunning() ? 'X' : (seen && lived >= ms && timeGetTime() - started >= (DWORD) ms) ? 'S' : !seen && lived >= unseenLimit ? 'B' : 'C',
-	           (float) lived, keyWaitStats[5]);
-	emuwebKeyHoldHook = hook;
+	DWORD took = timeGetTime() - started;
+	++keyWaitStats[3];
+	if (outcome == seenMark) ++keyWaitStats[0];
+	else if (outcome == unseenMark) ++keyWaitStats[1];
+	else if (outcome == 'C') ++keyWaitStats[2];
+	keyWaitStats[5] = took;
+	if (took > keyWaitStats[4]) keyWaitStats[4] = took;
+	traceEntry(outcome, (float) lived, took, steps);
+	return before + lived;
+}
+
+static BOOL holdKeyEdge(int ms) {
+	KeyEdge *edge = edges;
+	while (edge && !pthread_equal(edge->owner, pthread_self())) edge = edge->next;
+	if (!edge || edge->held || ms != (int) dwKeyMinDelay)
+		return FALSE;                       // any other Sleep: the shim's own
+	edge->held = TRUE;                      // the Sleep(1) of the wait is a plain one
+	if (!calculatorRunning(edge->on)) {
+		traceEntry('N', (float) nState, 0, 0);
+		return FALSE;
+	}
+	waitForRom(edge, ms, 'S', 'B');
 	return TRUE;
+}
+
+// Does KEYSAV still show this key, although it is up?
+static BOOL releaseUnseen(UINT out, UINT in) {
+	if (out >= ARRAYSIZEOF(Chipset.Keyboard_Row) || (Chipset.Keyboard_Row[out] & in)) return FALSE;
+	for (UINT col = 0; col < 14; ++col) {
+		BYTE saved;
+		Npeek(&saved, 0x2F46F - col, 1);
+		if ((in & (1u << col)) && (saved & (1u << out))) return TRUE;
+	}
+	return FALSE;
+}
+
+// Every key edge of the program passes here (linked with --wrap=KeyboardEvent).
+extern VOID __real_KeyboardEvent(BOOL bPress, UINT out, UINT in);
+VOID __wrap_KeyboardEvent(BOOL bPress, UINT out, UINT in) {
+	const BOOL on = (in & 0x8000) != 0, press = bPress != 0;
+	KeyEdge edge = { NULL, pthread_self(), on, press, FALSE, onReads[press], press ? 2000 : 250 };
+	if (!inputDepth) {                      // not from an input export
+		traceSrc = bPress ? 'k' : 'K';
+		traceKey = (int) (out << 16 | in);
+	}
+	// The same key again, and the ROM has not seen it let go: KEYSAV would show
+	// this press at once, and the ROM would never know that there were two. The
+	// release gets its time first, out of the time this press has.
+	if (press && !on && calculatorRunning(FALSE) && releaseUnseen(out, in)) {
+		edge.limit = 1000;
+		const double left = 2000 - waitForRom(&edge, 0, 's', 'b');
+		edge.limit = left > 1000 ? left : 1000;
+	}
+	edge.reads = onReads[press];            // before the change: any read that follows sees it
+	emuwebKeyHoldHook = holdKeyEdge;
+	edge.next = edges;
+	edges = &edge;
+	__real_KeyboardEvent(bPress, out, in);
+	KeyEdge **link = &edges;
+	while (*link != &edge) link = &(*link)->next;
+	*link = edge.next;
+}
+
+// The CPU reads the input register (A=IN, C=IN; linked with --wrap=ScanKeyboard).
+extern VOID __real_ScanKeyboard(BOOL bActive, BOOL bReset);
+VOID __wrap_ScanKeyboard(BOOL bActive, BOOL bReset) {
+	__real_ScanKeyboard(bActive, bReset);
+	if (bActive && !bReset && Chipset.out != 0) ++onReads[(Chipset.in & 0x8000) != 0];
 }
 
 EMSCRIPTEN_KEEPALIVE unsigned emuKeyWaitStat(int i) { return i >= 0 && i < 6 ? keyWaitStats[i] : 0; }
 
 EMSCRIPTEN_KEEPALIVE const char *emuKeyTrace(void) {
-	static char buf[128 * 160 + 16];
+	static char buf[128 * 180 + 16];
 	char *p = buf, *end = buf + sizeof buf;
 	unsigned n = keyTraceCount < ARRAYSIZEOF(keyTrace) ? keyTraceCount : ARRAYSIZEOF(keyTrace);
 	p += snprintf(p, end - p, "[");
@@ -417,8 +493,8 @@ EMSCRIPTEN_KEEPALIVE const char *emuKeyTrace(void) {
 		for (UINT col = 0; col < 14; ++col) ks[col] = "0123456789ABCDEF"[e->keysav[col]];
 		ks[14] = 0;
 		p += snprintf(p, end - p, "%s{\"t\":%u,\"src\":\"%c\",\"key\":%d,\"out\":\"%c\",\"lived\":%.1f,"
-		              "\"waited\":%u,\"sd\":%u,\"wk\":%u,\"hst\":%u,\"rows\":\"%04X %04X %04X %04X\",\"keysav\":\"%s\"}",
-		              i ? "," : "", e->t, e->src, e->key, e->outcome, e->lived, e->waited, e->shutdn, e->wake, e->hst,
+		              "\"waited\":%u,\"steps\":%u,\"sd\":%u,\"wk\":%u,\"hst\":%u,\"rows\":\"%04X %04X %04X %04X\",\"keysav\":\"%s\"}",
+		              i ? "," : "", e->t, e->src, e->key, e->outcome, e->lived, e->waited, e->steps, e->shutdn, e->wake, e->hst,
 		              e->rows[0], e->rows[1], e->rows[2], e->rows[3], ks);
 		if (end - p < 200) break;
 	}
@@ -426,8 +502,8 @@ EMSCRIPTEN_KEEPALIVE const char *emuKeyTrace(void) {
 	return buf;
 }
 
-#define INPUT(src, key, stmt) do { emuwebKeyHoldHook = holdKeyEdge; inputThread = pthread_self(); \
-	traceSrc = (src); traceKey = (key); traceEntry('E', (float) nState, 0); \
+#define INPUT(src, key, stmt) do { \
+	traceSrc = (src); traceKey = (key); traceEntry('E', (float) nState, 0, 0); \
 	++inputDepth; stmt; --inputDepth; } while (0)
 
 EMSCRIPTEN_KEEPALIVE int  emuButtonDown(int x, int y) { BOOL hit = FALSE; INPUT('b', x * 10000 + y, hit = buttonDown(x, y)); return hit ? 1 : 0; }

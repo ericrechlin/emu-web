@@ -27,6 +27,8 @@ SHIM_SRC := shim/emscripten/web-kml.c shim/emscripten/web-window.c shim/emscript
 emu42_EXTRA_EXPORTS := ,_emuObjectLoad,_emuObjectSave,_emuKeyHoldStat,_emuRegistersText,_emuRegistersShown
 emu28_EXTRA_EXPORTS := ,_emuObjectLoad,_emuObjectSave,_emuKeyHoldStat
 emu48_EXTRA_EXPORTS := ,_emuObjectLoad,_emuObjectSave,_emuCardsDescribe,_emuSetPort1,_emuSetPort2,_emuCardsFlush,_emuPort1Export,_emuPort1Attach,_emuCardsRename,_emuSdCardImage,_emuSdCardWrites,_emuSdCardCreate,_emuSdCardSelect,_emuKeyHoldStat
+# Every key edge and every read of the keyboard passes targets/emu71/emu-web-bridge.c.
+emu71_LINK := -Wl,--wrap=KeyboardEvent,--wrap=ScanKeyboard
 emu71_EXTRA_EXPORTS := ,_emuPortDescribe,_emuPortSet,_emuDisplayOn,_emuViewReset,_emuSetRealSpeed,_emuLifSnapshot,_emuLifLabel,_emuLifExport,_malloc,_free,_emuKeyWaitStat,_emuKeyTrace,_emuPortDiag,_emuModuleCheck,_emuPeekHex,_emuTerminalPollFrame,_emuTerminalFit,_emuTerminalZoom,_emuTerminalState,_emuTerminalCommand,_emuTerminalDosKeyboard,_emuTerminalKeyDown,_emuTerminalKeyUp,_emuTerminalReleaseKeys,_emuTerminalHintDown,_emuTerminalHintUp,_emuTerminalHintAt,_emuTerminalDosMap,_emuTerminalText,_emuDriveSizes,_emuDriveStatus,_emuDriveJson,_emuDriveError,_emuDriveAttach,_emuDriveCreate,_emuDriveDetach,_emuDriveSetSize,_emuDriveFlush,_emuLoadStart,_emuLoadAnswer,_emuLoadCancel,_emuLoadPoll,_emuLoadDone,_emuSettingsDump,_emuSettingsLoad,_emuDoslinkEnable,_emuDoslinkEnabled,_emuDoslinkSetIn,_emuDoslinkSetOut,_emuDoslinkFlush,_emuDoslinkClear
 # KML skin setup and the font rasterizer can share the main C stack.
 WEB_STACK := -sSTACK_SIZE=256KB
@@ -84,7 +86,7 @@ build/$(1)/$(1).js: $$($(1)_SRC) $$($(1)_CXX_MT) $(SHIM_DEPS) $$($(1)_HEADERS) M
 		-sEXPORTED_RUNTIME_METHODS=$(RUNTIME_METHODS) \
 		-lidbfs.js -sEXPORTED_FUNCTIONS=$(EXPORTS)$$($(1)_EXTRA_EXPORTS) \
 		-Wno-everything -O2 $(WEB_MODULE) \
-		$$($(1)_SRC) $$($(1)_CXX_MT) -o build/$(1)/$(1).js
+		$$($(1)_LINK) $$($(1)_SRC) $$($(1)_CXX_MT) -o build/$(1)/$(1).js
 
 build/$(1)/$(1)-node.js: $$($(1)_SRC) $$($(1)_CXX_MT) $(SHIM_DEPS) $$($(1)_HEADERS) Makefile
 	@mkdir -p build/$(1)
@@ -95,7 +97,7 @@ build/$(1)/$(1)-node.js: $$($(1)_SRC) $$($(1)_CXX_MT) $(SHIM_DEPS) $$($(1)_HEADE
 		-sEXPORTED_RUNTIME_METHODS=$(RUNTIME_METHODS) \
 		-lidbfs.js -sEXPORTED_FUNCTIONS=$(EXPORTS)$$($(1)_EXTRA_EXPORTS) \
 		-Wno-everything -O2 -sMODULARIZE=1 -sEXPORT_NAME=makeEmu -sENVIRONMENT=node \
-		$$($(1)_SRC) $$($(1)_CXX_MT) -o build/$(1)/$(1)-node.js
+		$$($(1)_LINK) $$($(1)_SRC) $$($(1)_CXX_MT) -o build/$(1)/$(1)-node.js
 
 # Cooperative variant (no SharedArrayBuffer, no cross-origin isolation): the
 # same sources with Win32 threads run as fibers on the browser main thread
@@ -122,7 +124,7 @@ build/$(1)/$(1)-coop.js build/$(1)/$(1)-lite.js: $$($(1)_SRC) $$($(1)_CXX_COOP) 
 		-sEXPORTED_RUNTIME_METHODS=$(RUNTIME_METHODS) \
 		-lidbfs.js -sEXPORTED_FUNCTIONS=$$(COOP_MODE_EXPORTS)$$($(1)_EXTRA_EXPORTS),$(COOP_EXPORTS) \
 		-Wno-everything -O2 $(WEB_MODULE) \
-		$$($$(COOP_MODE_SRC)) $$($(1)_CXX_COOP) -o $$@
+		$$($(1)_LINK) $$($$(COOP_MODE_SRC)) $$($(1)_CXX_COOP) -o $$@
 
 .PHONY: $(1) $(1)-coop
 $(1): build/$(1)/$(1).js
