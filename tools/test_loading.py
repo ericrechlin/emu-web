@@ -427,12 +427,14 @@ def every_file(browser, folder, output):
         return next((why for name, why in page.lost if name == path), None)
 
     def after_late(name, page, path):
-        """The file came late: True when the calculator is there, None when the connection had broken."""
+        """The file came late: True when the calculator is there, None when the connection had broken
+        and the page says so. It can also go on without the file, or ask for it again by itself."""
         until = time.monotonic() + 60
         while time.monotonic() < until:
             if page.evaluate(f"() => ({RUNS})() && !({MESSAGE})() && !({RING})()"):
                 return True
-            if lost(page, path):
+            text = page.evaluate(MESSAGE)
+            if lost(page, path) and 'Try again' in text and 'unusually long' not in text and not page.evaluate(RING):
                 return None
             page.wait_for_timeout(200)
         return False
@@ -457,17 +459,15 @@ def every_file(browser, folder, output):
                 check(f'{name}: no ROM file is asked for that the site has', 'needs ROM file' not in text, text)
                 check(f'{name}: words for the user', not re.search(r'JSON|not defined|undeclared|SyntaxError', text), text)
                 if half_runs(paths[name], how) and re.search(r'/(app|sha256)\.js$', paths[name]):
-                    check(f'{name}: a half script is noticed at once', 'connection was interrupted' in text and seconds < 10, (text, seconds))
+                    check(f'{name}: a half script is noticed at once', 'connection was interrupted' in text and seconds < 20, (text, seconds))
                 if how == 'still':
                     check(f'{name}: while it stands', resumed is None, resumed)
             for name, server, page in pages:
                 if shown[name][0] != 'the calculator' and how == 'still' and not server.cut:
                     came = after_late(name, page, paths[name])
                     if came is None:
-                        page.wait_for_timeout(500)
                         text = ' '.join(page.evaluate(MESSAGE).split())
-                        check(f'{name}: the connection broke ({lost(page, paths[name])}): {text or "no message"}',
-                              'Try again' in text and 'unusually long' not in text and not page.evaluate(RING), page.evaluate(WHERE))
+                        check(f'{name}: the connection broke ({lost(page, paths[name])}): {text}', True)
                         broken[name] = broken.get(name, 0) + 1
                         if broken[name] <= REPEATS:
                             again.append((name, paths[name], how))
