@@ -455,6 +455,9 @@ def every_file(browser, folder, output):
                 right = page.evaluate(RING) == ('unusually long' in text) or 'style.css' in name
                 check(f'{name}: {text} ({seconds:.0f} s)', not message or 'Try again' in text and right, text)
                 check(f'{name}: no ROM file is asked for that the site has', 'needs ROM file' not in text, text)
+                check(f'{name}: words for the user', not re.search(r'JSON|not defined|undeclared|SyntaxError', text), text)
+                if half_runs(paths[name], how) and re.search(r'/(app|sha256)\.js$', paths[name]):
+                    check(f'{name}: a half script is noticed at once', 'connection was interrupted' in text and seconds < 10, (text, seconds))
                 if how == 'still':
                     check(f'{name}: while it stands', resumed is None, resumed)
             for name, server, page in pages:

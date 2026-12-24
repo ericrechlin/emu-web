@@ -349,6 +349,7 @@ function loadFailed(message, retry) {
 (async function boot() {
   let iso = await (LITE ? { ok: false, reason: "offline" }
     : globalThis.__emuwebIsolation || Promise.resolve(globalThis.crossOriginIsolated));
+  if (!globalThis.__emuwebWhole) return;   // half a script: index.html says so
   if (typeof iso !== "object" || iso === null) iso = { ok: !!iso, reason: iso ? "" : "unknown" };
   if (iso.ok && typeof SharedArrayBuffer === "undefined") iso = { ok: false, reason: "no-sab" };
   const forced = new URLSearchParams(location.search).get("build");
@@ -665,7 +666,8 @@ function coopKick() {
 async function fetchJson(url) {
   const r = await fetch(url, { cache: "no-cache" });
   if (!r.ok) throw Object.assign(new Error(`${url.split("?")[0]} could not be loaded (HTTP ${r.status})`), { status: r.status });
-  return r.json();
+  // Firefox hands over the half of a file whose connection broke.
+  return r.json().catch((error) => { throw error instanceof SyntaxError ? new Error("the connection was interrupted") : error; });
 }
 
 // ---- asset cache ---------------------------------------------------------
@@ -7697,3 +7699,6 @@ function wireEmu71Web() {
       if (![...document.querySelectorAll("dialog")].some(d => d.open)) canvas.focus({ preventScroll: true });
     });
 }
+
+// Firefox runs the half of a script whose connection broke (index.html).
+globalThis.__emuwebWhole = !!LITE || typeof sha256Hex === "function";
