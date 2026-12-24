@@ -1,0 +1,29 @@
+diff --git a/core/face.c b/core/face.c
+index 391c748..799eda8 100644
+--- a/core/face.c
++++ b/core/face.c
+@@ -20,10 +20,10 @@
+ #include <string.h>
+ 
+ #include "FACE.H"
+-#include "TERMFONT.H"							// the font of the screen of the HP-IL video device
++#include "termfont.h"							// the font of the screen of the HP-IL video device
+ #include "face/face_raster.h"
+ #include "third_party/terminus/TERMINUS.H"
+-#include "TERMKEY.H"
++#include "termkey.h"
+ 
+ 
+ //################
+@@ -121,7 +121,11 @@ static int FaceFrameResize(FaceFrame *ff, int w, int h)
+ 		np_face_layout_free(&layout);
+ 		return 0;
+ 	}
++#ifdef EMUPLUS_PORT_WEB
++	(void) i;								// the page needs the alpha outside the rounded case
++#else
+ 	for (i = 0; i < n; ++i) pix[i] &= 0xFFFFFF;	// opaque, as a pixel of a 32 bit DIB
++#endif
+ 	FaceFrameInvalidate(ff);
+ 	ff->layout = layout;
+ 	ff->pix = pix;
