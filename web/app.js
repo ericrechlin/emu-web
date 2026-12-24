@@ -7690,4 +7690,4 @@ function wireEmu71Web() {
 }
 
 // Firefox runs the half of a script whose connection broke (index.html).
-globalThis.__emuwebWhole = !!LITE || typeof sha256Hex === "function";
+globalThis.__emuwebWhole = !!LITE || typeof sha256HexSync === "function";   // the last of sha256.js

@@ -789,7 +789,7 @@ window.__emuwebIsolation = (function () {
   // Firefox runs the half of a script whose connection broke, or drops it without a word.
   addEventListener("DOMContentLoaded", () => {
     if (!globalThis.__emuwebWhole && document.getElementById("face-failed").hidden)
-      faceFailed("The page is incomplete: the connection was interrupted.");
+      faceFailed("The page is incomplete: the connection was interrupted, or this browser is too old.");
   });
 </script>
 <!-- defer: the page ends (page-end) without waiting for them. -->
