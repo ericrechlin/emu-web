@@ -339,7 +339,8 @@ typedef struct {
 	char src, outcome;                      // src d/u = key down/up, b/B = button down/up, k/K = any other;
 	int key;                                // outcome S seen, B ROM busy, C cap, X stopped,
 	                                        // s/b the release before the same key: seen, not seen,
-	                                        // E export entered (lived = nState), N hold declined
+	                                        // E export entered (lived = nState), N hold declined,
+	                                        // F first ON of a new calculator, before it goes down
 	BYTE shutdn, wake;                      // CPU asleep / wake pending when the wait ended
 	unsigned steps;                         // steps of the 512 Hz timer during the wait
 	BYTE hst;                               // Chipset.HST (bit 3 MP: module pulled)
@@ -476,10 +477,25 @@ static BOOL releaseUnseen(UINT out, UINT in) {
 	return FALSE;
 }
 
+// A new calculator starts by itself, for up to a second, and then its CPU
+// sleeps. After an ON pressed before that, letters typed right behind it were
+// lost. So the first ON of a new calculator waits until the CPU sleeps, at most
+// 5 s. The page gets no event while a call is running: the keys that follow
+// come after it, in order.
+static BOOL firstStart;                     // no ON yet since File New
+
+static void waitForFirstStart(void) {
+	const DWORD started = timeGetTime();
+	firstStart = FALSE;
+	while (nState == SM_RUN && !cpuRests() && timeGetTime() - started < 5000) Sleep(1);
+	traceEntry('F', 0, timeGetTime() - started, 0);
+}
+
 // Every key edge of the program passes here (linked with --wrap=KeyboardEvent).
 extern VOID __real_KeyboardEvent(BOOL bPress, UINT out, UINT in);
 VOID __wrap_KeyboardEvent(BOOL bPress, UINT out, UINT in) {
 	const BOOL on = (in & 0x8000) != 0, press = bPress != 0;
+	if (firstStart && on && press) waitForFirstStart();
 	KeyEdge edge = { NULL, pthread_self(), on, on && out == 0 && (in & 1), press, FALSE, 0, 0, press ? 2000 : 250 };
 	if (!inputDepth) {                      // not from an input export
 		traceSrc = bPress ? 'k' : 'K';
@@ -631,6 +647,7 @@ int emuFileNew(const char *kmlFilename, const char *kmlFolder) {
 		draw();
 		if (bStartupBackup) SaveBackup();	// make a RAM backup at startup
 		if (pbyRom) {
+			firstStart = TRUE;
 			TRACE("emuFileNew: SwitchToState(SM_RUN)");
 			SwitchToState(SM_RUN);
 			TRACE("emuFileNew: running");
@@ -687,6 +704,7 @@ int emuFileOpen(const char *stateFilename, const char *kmlFolder) {
 	TRACE("emuFileOpen: resume");
 	if (result) emu71WebCalibrateSound();
 	if (result && pbyRom) {
+		firstStart = FALSE;
 		// A saved key press has no matching host key-up after reopening.
 		ZeroMemory(Chipset.Keyboard_Row, sizeof Chipset.Keyboard_Row);
 		Chipset.IR15X = 0;

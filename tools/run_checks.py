@@ -150,6 +150,7 @@ CHECKS = [
     ("emu71-bracket-keys", "browser", [PY, "tools/test_emu71_bracket_rollover.py", BASE]),
     *[(f"keys-after-pause-{model}", "browser", [PY, "tools/test_keys_after_pause.py", BASE, "--model", model])
       for model in ("28c", "42s", "48gx", "71b")],
+    ("emu71-first-start", "browser", [PY, "tools/test_emu71_first_start.py", BASE]),
     ("reset-memory", "browser", [PY, "tools/test_reset_memory.py", BASE]),
     *[(f"typing-order-{model}", "browser", [PY, "tools/test_typing_order.py", BASE, "--repeats", "1", "--only", model.upper()])
       for model in ("17bii", "38g", "48gx")],
@@ -170,6 +171,7 @@ CHECKS = [
     ("lite-messages", "lite", [PY, "tools/test_lite_status.py", "{lite-package}"]),
     ("lite-display-timing", "lite", [PY, "tools/test_lite_timing.py", "--lite", "{lite-package}"]),
     ("lite-keys-after-pause", "lite", [PY, "tools/test_keys_after_pause.py", "--lite", "{lite-package}"]),
+    ("lite-first-start", "lite", [PY, "tools/test_emu71_first_start.py", "--lite", "{lite-package}"]),
 ]
 
 # About how long each browser and release suite takes alone, in seconds: the
@@ -184,7 +186,8 @@ SECONDS = {"keyboard-symbols-graphing": 870, "keyboard-symbols-49": 275, "keyboa
            "sound-output": 20, "shared-rom-sessions": 60, "business-sign-key": 20, "slow-computer-keys": 75, "slow-computer-keys-38g": 60, "slow-computer-keys-28c": 50, "program-reads-keys": 85, "sidepane": 20, "emu48-card-apply": 5,
            "ports": 165, "large-screen-zoom": 95, "family-switch": 35, "lite-notices": 445,
            "loading-files": 360, "loading-files-firefox": 360,
-           "keys-after-pause-71b": 300, "lite-keys-after-pause": 500, "reset-memory": 350}
+           "keys-after-pause-71b": 300, "lite-keys-after-pause": 500, "reset-memory": 350,
+           "emu71-first-start": 480, "lite-first-start": 120}
 
 MANUAL = {
     "test_hosting.py": "needs --package DIR (an unpacked release); each hosting path, Chromium and Firefox",

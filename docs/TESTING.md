@@ -68,6 +68,8 @@ representative calculators rather than every model:
 - `test_keys_after_pause.py`: a key pressed or let go in the moment in which Copy, Save
   or Load has ended is taken, on one model of each calculator family, and a new calculator
   has no key down (the Lite tier runs it on the Lite pages);
+- `test_emu71_first_start.py`: letters typed right after the first ON of a new HP-71B,
+  while it is still starting, all arrive (also in the Lite tier);
 - `test_reset_memory.py`: Reset leaves a value, a program, a setting and the stack as
   its question says, on one model of each kind;
 - `test_typing_order.py`: fast typing gives what slow typing gives (each speed once;
