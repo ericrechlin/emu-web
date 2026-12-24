@@ -290,8 +290,11 @@ EMSCRIPTEN_KEEPALIVE void drawScreen(void) { emuComposeScreen(); }
 // of its own time since it. Calculator time is cycles run (at its authentic
 // rate) while the CPU runs, real time while it sleeps with nothing pending, and
 // nothing while it is starved (a wake-up is pending but it has not run).
-// ON is not in KEYSAV: it is held until the ROM has read the input register
-// with ON as it is now (__wrap_ScanKeyboard).
+// ON is the ON line and, as ATTN, the first key of row 0. The line alone wakes
+// the CPU, but only a scanned ATTN clears a message or a command line, so ON is
+// held until KEYSAV shows that key. The ON line without the key (Load Program
+// and Paste, when the calculator is off) is not in KEYSAV: it is held until the
+// ROM has read the input register with it (__wrap_ScanKeyboard).
 // This applies only while the calculator runs and, for all keys but ON, is on.
 // If the ROM does not follow, a press is held up to 2 s of calculator time (the
 // ROM has to scan a key while it is down, and it can be busy for a few hundred
@@ -304,7 +307,8 @@ extern VOID Npeek(BYTE *a, DWORD d, UINT s);
 extern DWORD dwSaturnCycles;                // CPU cycles per 1/16384 s at authentic speed
 extern DWORD dwKeyMinDelay;                 // keyboard.c: minimum key hold in ms
 extern BOOL (*emuwebKeyHoldHook)(int ms);
-static unsigned keyWaitStats[6];            // seen, rom busy, real-time cap, edges, max ms, last ms
+static unsigned keyWaitStats[8];            // seen, rom busy, real-time cap, edges, max ms, last ms,
+                                            // edges that met a scan, and those it did not end for
 #define TIMER_STEPS 64                      // 125 ms when the timer is on time
 static int inputDepth;                      // > 0 while an input export runs
 // The edges now inside the core's KeyboardEvent, each on the stack of its
@@ -313,12 +317,21 @@ static int inputDepth;                      // > 0 while an input export runs
 typedef struct KeyEdge {
 	struct KeyEdge *next;
 	pthread_t owner;
-	BOOL on, press, held;                   // held: its hold has begun
-	unsigned reads;                         // onReads[press] before the change
+	BOOL on, attn, press, held;             // attn: ON with its key in the matrix; held: its hold has begun
+	unsigned reads, scans;                  // onReads[press] and rowReads before the change
 	double limit;                           // calculator ms to wait for the ROM
 } KeyEdge;
 static __thread KeyEdge *edges;
 static volatile unsigned onReads[2];        // the ROM read the input register with ON up, down
+static volatile unsigned rowReads;          // KEYSCN read a row of keys
+// The first part of KEYSCN reads the rows and stores them at KEYSAV. While ON is
+// down the ROM stays in the rest of it, so KeyscnBusy() is no measure for ON.
+#define ROWS_FIRST 0x00D4D
+#define ROWS_END   0x00DC6
+static BOOL rowsBusy(void) {
+	const DWORD pc = Chipset.pc;
+	return pc >= ROWS_FIRST && pc < ROWS_END && KeyscnRom();
+}
 // Trace of the last key edges (diagnostics; emuKeyTrace() returns JSON).
 typedef struct {
 	DWORD t, waited;                        // real ms: when the wait ended, how long it took
@@ -367,10 +380,20 @@ static BOOL keysavMatchesMatrix(void) {
 	return TRUE;
 }
 
+// ATTN alone: with ON down the ROM also saves a bit of the ON line in this nibble.
+static BOOL attnMatchesMatrix(void) {
+	BYTE saved;
+	Npeek(&saved, 0x2F46F, 1);
+	return (saved & 1) == (Chipset.Keyboard_Row[0] & 1);
+}
+
 static BOOL calculatorRunning(BOOL on) {
 	return nState == SM_RUN && bDocumentAvail
 	       && (on || (Chipset.dd[MASTER].IORam[DD1CTL & 0xFF] & DON) != 0);   // ON also switches it on
 }
+
+// Asleep with nothing pending: the ROM scans no key before the next one goes down.
+static BOOL cpuRests(void) { return Chipset.Shutdn && !Chipset.bShutdnWake && !Chipset.SoftInt; }
 
 static BYTE timerNibble(void) { BYTE n; Npeek(&n, TIMER1, 1); return n & 0xF; }
 
@@ -379,6 +402,9 @@ static BYTE timerNibble(void) { BYTE n; Npeek(&n, TIMER1, 1); return n & 0xF; }
 // timer has to make its steps too. Returns the calculator time of the wait.
 static double waitForRom(const KeyEdge *edge, int ms, char seenMark, char unseenMark) {
 	const BOOL on = edge->on;
+	// A press counts only after a key scan that began after it: KEYSAV can still
+	// show the key from before (ON after the key that switched the calculator off).
+	const BOOL scan = ms != 0 && edge->press && (!on || edge->attn) && KeyscnRom();
 	const double cyclesPerMs = dwSaturnCycles * 16.384;
 	DWORD started = timeGetTime(), last = started;
 	QWORD lastCycles = (QWORD) Chipset.cycles;
@@ -400,13 +426,17 @@ static double waitForRom(const KeyEdge *edge, int ms, char seenMark, char unseen
 		last = now;
 		// Leave time for ROM debounce after the scan acknowledges this edge.
 		// Time spent waiting for the scan does not count towards the hold.
-		if (!seen && (on ? onReads[edge->press] != edge->reads : keysavMatchesMatrix())) {
+		// While ON is down the ROM reads the keys itself (ON and / is INIT) and starts
+		// no other scan: a key beside ON is never stored, and is held `ms` only.
+		if (!seen && ((!on && Chipset.IR15X) || (!rowsBusy() && (!scan || rowReads != edge->scans)
+		    && (edge->attn ? attnMatchesMatrix() : on ? onReads[edge->press] != edge->reads : keysavMatchesMatrix())))) {
 			seen = TRUE;
 			before = lived;
 			lived = 0;
 		}
 		if (!calculatorRunning(on)) outcome = 'X';
 		else if (seen && lived >= ms && now - started >= (DWORD) ms) outcome = seenMark;
+		else if (!seen && ms == 0 && cpuRests()) outcome = unseenMark;
 		else if (!seen && lived >= edge->limit && steps >= TIMER_STEPS) outcome = unseenMark;
 		else if (now - started >= 5000) outcome = 'C';
 	}
@@ -450,20 +480,28 @@ static BOOL releaseUnseen(UINT out, UINT in) {
 extern VOID __real_KeyboardEvent(BOOL bPress, UINT out, UINT in);
 VOID __wrap_KeyboardEvent(BOOL bPress, UINT out, UINT in) {
 	const BOOL on = (in & 0x8000) != 0, press = bPress != 0;
-	KeyEdge edge = { NULL, pthread_self(), on, press, FALSE, onReads[press], press ? 2000 : 250 };
+	KeyEdge edge = { NULL, pthread_self(), on, on && out == 0 && (in & 1), press, FALSE, 0, 0, press ? 2000 : 250 };
 	if (!inputDepth) {                      // not from an input export
 		traceSrc = bPress ? 'k' : 'K';
 		traceKey = (int) (out << 16 | in);
 	}
 	// The same key again, and the ROM has not seen it let go: KEYSAV would show
 	// this press at once, and the ROM would never know that there were two. The
-	// release gets its time first, out of the time this press has.
-	if (press && !on && calculatorRunning(FALSE) && releaseUnseen(out, in)) {
+	// release gets its time first, out of the time this press has, unless the
+	// CPU sleeps or ON is down: it would not look (ON after the key that switched
+	// it off).
+	if (press && calculatorRunning(on) && !cpuRests() && !Chipset.IR15X && releaseUnseen(out, in)) {
 		edge.limit = 1000;
 		const double left = 2000 - waitForRom(&edge, 0, 's', 'b');
 		edge.limit = left > 1000 ? left : 1000;
 	}
+	if (nState == SM_RUN && rowsBusy()) {   // the scan reads row by row: no key changes in the middle, up or down
+		++keyWaitStats[6];
+		for (int i = 0; i < 40 && nState == SM_RUN && rowsBusy(); ++i) Sleep(1);
+		if (rowsBusy()) ++keyWaitStats[7];
+	}
 	edge.reads = onReads[press];            // before the change: any read that follows sees it
+	edge.scans = rowReads;
 	emuwebKeyHoldHook = holdKeyEdge;
 	edge.next = edges;
 	edges = &edge;
@@ -478,9 +516,10 @@ extern VOID __real_ScanKeyboard(BOOL bActive, BOOL bReset);
 VOID __wrap_ScanKeyboard(BOOL bActive, BOOL bReset) {
 	__real_ScanKeyboard(bActive, bReset);
 	if (bActive && !bReset && Chipset.out != 0) ++onReads[(Chipset.in & 0x8000) != 0];
+	if (bActive && !bReset && rowsBusy()) ++rowReads;
 }
 
-EMSCRIPTEN_KEEPALIVE unsigned emuKeyWaitStat(int i) { return i >= 0 && i < 6 ? keyWaitStats[i] : 0; }
+EMSCRIPTEN_KEEPALIVE unsigned emuKeyWaitStat(int i) { return i >= 0 && i < (int) ARRAYSIZEOF(keyWaitStats) ? keyWaitStats[i] : 0; }
 
 EMSCRIPTEN_KEEPALIVE const char *emuKeyTrace(void) {
 	static char buf[128 * 180 + 16];
