@@ -357,6 +357,8 @@ You can then print stack level 1 with `PR1`.
 - **HP-14B and HP-22S keyboard:** Enter on the PC keyboard is the calculator's
   INPUT key and the space bar is its `=` key.
 - No serial ports in any family.
+- **HP-71B, Load Program while the calculator is off:** the first try only
+  switches the HP-71B on and reports that it is busy. Load again.
 - **HP-71B, rare:** a plug-in module can be listed in Ports… but inactive
   after a state is opened (BASIC reports "Excess Chars" for its keywords).
   Removing it (Apply) and adding it again (Apply) should restore it. If the
