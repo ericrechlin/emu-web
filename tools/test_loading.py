@@ -17,6 +17,8 @@ import functools
 import gzip
 import http.server
 import re
+import select
+import socket
 import threading
 import time
 from pathlib import Path
@@ -57,6 +59,7 @@ class SlowServer(http.server.ThreadingHTTPServer):
         self.asked, self.crawl = [], None   # crawl: which file comes steadily, but in how many seconds
         self.refuse = self.cut = self.stall = self.resumed = None   # stall: which file, after how many bytes, seconds
         self.refusal = 503
+        self.sent = self.done = None   # of the stalled file: "whole" or why not, and when
         super().__init__(("127.0.0.1", 0), functools.partial(SlowHandler, directory=str(folder)))
         threading.Thread(target=self.serve_forever, daemon=True).start()
         self.base = f"http://127.0.0.1:{self.server_port}/"
@@ -102,12 +105,17 @@ class SlowHandler(http.server.SimpleHTTPRequestHandler):
         if server.cut and re.search(server.cut, self.path):
             body = body[:len(body) // 2]
             self.close_connection = True
+        stalled = False
         try:
             if server.stall and re.search(server.stall[0], self.path):   # once: a worker may ask for the file again
+                stalled = True
                 (at, seconds), server.stall = server.stall[1:], None
                 self.wfile.write(body[:at])
                 time.sleep(seconds)
                 server.resumed, body = time.monotonic(), body[at:]
+                # The first write to a connection that the other side has closed still succeeds.
+                if select.select([self.connection], [], [], 0)[0] and not self.connection.recv(1, socket.MSG_PEEK):
+                    raise ConnectionAbortedError("closed by the browser")
             pause = server.crawl[1] / (len(body) / 1024) if server.crawl and re.search(server.crawl[0], self.path) else 0
             for at in range(0, len(body) if pause else 0, 1024):
                 time.sleep(pause)
@@ -115,8 +123,11 @@ class SlowHandler(http.server.SimpleHTTPRequestHandler):
             for at in range(len(body) if pause else 0, len(body), 4096):
                 server.wait(len(body[at:at + 4096]))
                 self.wfile.write(body[at:at + 4096])
-        except (BrokenPipeError, ConnectionResetError):
-            pass
+            if stalled:
+                server.sent, server.done = "whole", time.monotonic()
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError) as error:
+            if stalled:
+                server.sent, server.done = str(error) or type(error).__name__, time.monotonic()
 
 
 def fresh(browser, **options):
@@ -430,21 +441,24 @@ def every_file(browser, folder, output):
         """Firefox puts its own error page, with its own button, in place of a page whose connection broke."""
         return page.evaluate("() => document.documentURI.startsWith('about:neterror')")
 
-    def after_late(name, page, path):
+    def after_late(server, page, path):
         """The file came late: True when the calculator is there, None when the connection had broken
-        and the page says so. It can also go on without the file, or ask for it again by itself."""
-        until = time.monotonic() + 60
-        while time.monotonic() < until:
+        and the page says so. It can also go on without the file, or ask for it again by itself.
+        A file that the server has sent whole counts as come, whatever the browser says."""
+        limit = time.monotonic() + STANDS + 90
+        while time.monotonic() < (min(server.done + 60, limit) if server.done else limit):
             if page.evaluate(f"() => ({RUNS})() && !({MESSAGE})() && !({RING})()"):
                 return True
             text = page.evaluate(MESSAGE)
-            if lost(page, path) and path == '/' and replaced(page):
+            broken = server.sent not in (None, 'whole') and lost(page, path)
+            if broken and path == '/' and replaced(page):
                 return None
-            if lost(page, path) and 'Try again' in text and 'unusually long' not in text and not page.evaluate(RING):
+            if broken and 'Try again' in text and 'unusually long' not in text and not page.evaluate(RING):
                 return None
             page.wait_for_timeout(200)
         return False
 
+    repeated = []
     for how in ('missing', 'cut', 'still'):
         # The page itself missing is the server's answer; no script of ours is there to show anything.
         cases = [(f'{how} {path}', path, how) for path in asked if (how, path) != ('missing', '/')]
@@ -470,17 +484,18 @@ def every_file(browser, folder, output):
                     check(f'{name}: while it stands', resumed is None, resumed)
             for name, server, page in pages:
                 if shown[name][0] != 'the calculator' and how == 'still' and not server.cut:
-                    came = after_late(name, page, paths[name])
+                    came = after_late(server, page, paths[name])
                     if came is None:
                         text = ' '.join(page.evaluate(MESSAGE).split()) or "the browser's own error page"
-                        check(f'{name}: the connection broke ({lost(page, paths[name])}): {text}', True)
+                        check(f'{name}: the connection broke (server: {server.sent}; browser: {lost(page, paths[name])}): {text}', True)
                         broken[name] = broken.get(name, 0) + 1
                         if broken[name] <= REPEATS:
                             again.append((name, paths[name], how))
                         else:
                             check(f'{name}: a connection that holds', False, f'broke {broken[name]} times')
                     else:
-                        check(f'{name}: it comes after all, the message goes', came, page.evaluate(WHERE))
+                        check(f'{name}: it comes after all, the message goes', came,
+                              f'server: {server.sent}; browser: {lost(page, paths[name])}; {page.evaluate(WHERE)}')
                 elif server.cut and how == 'still':
                     page.wait_for_function(f"() => ({MESSAGE})().includes('the connection was interrupted')")
                     check(f'{name}: and a message at the end', True)
@@ -491,7 +506,7 @@ def every_file(browser, folder, output):
                     check(f'{name}: no page errors', not errors, errors)
                 page.context.close()
             if again:
-                print(f"     repeated: {', '.join(name for name, _, _ in again)}", flush=True)
+                repeated.extend(name for name, _, _ in again)
                 todo.append(again)
 
     # A local checkout without ROMs has no list of them: there the page does ask for the file.
@@ -521,6 +536,7 @@ def every_file(browser, folder, output):
     page.wait_for_timeout(600)
     check(f'slow {largest.name}: then the calculator alone', not page.evaluate(MESSAGE) and not page.evaluate(RING))
     page.context.close()
+    print(f"repeated after a broken connection: {', '.join(repeated) or 'none'}", flush=True)
     assert not problems, problems
 
 
