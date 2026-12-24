@@ -65,6 +65,9 @@ representative calculators rather than every model:
 - `test_emu71_main_ram.py`, `test_emu71_beep.py` and `test_emu71_bracket_rollover.py`:
   a LEX file loaded into expanded RAM, the length and pitch of BEEP, and brackets
   typed with overlapping keys on the HP-71B;
+- `test_keys_after_pause.py`: a key pressed or let go in the moment in which Copy, Save
+  or Load has ended is taken, on one model of each calculator family, and a new calculator
+  has no key down (the Lite tier runs it on the Lite pages);
 - `test_typing_order.py`: fast typing gives what slow typing gives (each speed once;
   run it by hand, ten times each, after a change to how keys are pressed);
 - `test_make_deps.py`: a changed header rebuilds both variants (after `make all`).
@@ -143,4 +146,4 @@ held. To simulate hiding the tab and then crash its renderer, run
 
 ## Keys right after a page action
 
-Copy, Paste, Load, Save and loading an object stop the emulator and start it again. A key pressed in the first few milliseconds after that (a test can do it; a person cannot, the hand needs a few hundred) is sometimes not taken by the calculator, and the test then waits for a key scan that never comes. Measured on the Lite HP-42S, a key right after a Copy click was lost in about a third of the tries on an idle machine, none at 30 ms or more. The Lite checks wait 150 ms (`settle` in `lite/replay.py`) after each of these actions before they press a key.
+Copy, Paste, Load, Save and loading an object stop the emulator and start it again. Such an action ends only when the calculator runs again (`shim/emscripten/run-state.c`), so a key right after it is taken like any other, and a test needs no wait before it.

@@ -148,6 +148,8 @@ CHECKS = [
     ("emu71-main-ram", "browser", [PY, "tools/test_emu71_main_ram.py", "--base", BASE]),
     ("emu71-beep", "browser", [PY, "tools/test_emu71_beep.py", BASE]),
     ("emu71-bracket-keys", "browser", [PY, "tools/test_emu71_bracket_rollover.py", BASE]),
+    *[(f"keys-after-pause-{model}", "browser", [PY, "tools/test_keys_after_pause.py", BASE, "--model", model])
+      for model in ("28c", "42s", "48gx", "71b")],
     *[(f"typing-order-{model}", "browser", [PY, "tools/test_typing_order.py", BASE, "--repeats", "1", "--only", model.upper()])
       for model in ("17bii", "38g", "48gx")],
     ("make-deps", "browser", [PY, "tools/test_make_deps.py"]),
@@ -166,6 +168,7 @@ CHECKS = [
     ("lite-loading", "lite", [PY, "tools/test_loading.py", "--lite", "{lite-package}"]),
     ("lite-messages", "lite", [PY, "tools/test_lite_status.py", "{lite-package}"]),
     ("lite-display-timing", "lite", [PY, "tools/test_lite_timing.py", "--lite", "{lite-package}"]),
+    ("lite-keys-after-pause", "lite", [PY, "tools/test_keys_after_pause.py", "--lite", "{lite-package}"]),
 ]
 
 # About how long each browser and release suite takes alone, in seconds: the

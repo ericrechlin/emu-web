@@ -12,14 +12,6 @@ from playwright.sync_api import expect, sync_playwright
 from pack import MODELS
 
 
-def settle(page):
-    # Copy, Paste, Load, Save and object loads stop the emulator and start it again.
-    # A key pressed in the instant after that is not taken by the calculator (see
-    # docs/TESTING.md, "Keys right after a page action"), so a test waits as long
-    # as a person needs to move from the button to a key.
-    page.wait_for_timeout(150)
-
-
 def ready(page):
     if page.url.startswith("file:"):
         page.wait_for_function("() => globalThis.__emuwebReady && C.docAvail()", timeout=120000)
@@ -88,7 +80,6 @@ def save(page):
     path = download.value.path()
     data = path.read_bytes()
     page.locator("#settings").get_by_role("button", name="Close").click()
-    settle(page)
     return download.value.suggested_filename, data
 
 
@@ -98,7 +89,6 @@ def load(page, name, state):
     })
     expect(page.locator("#status")).to_have_text(f"opened {name}", timeout=10000)
     ready(page)
-    settle(page)
 
 
 def page_from_file(browser, path, color="light", *, phone=False):
@@ -139,7 +129,6 @@ def copy(page):
     page.evaluate('() => { $("status").textContent = ""; }')
     page.locator("#b-copy").click()
     expect(page.locator("#status")).to_contain_text("copied to the clipboard")
-    settle(page)
     return page.evaluate("() => globalThis.liteTestClipboard")
 
 
@@ -148,7 +137,6 @@ def paste(page, value):
     page.locator("#b-paste").click()
     expect(page.locator("#status")).to_contain_text("pasted")
     ready(page)
-    settle(page)
 
 
 def copy_paste(page, value):
@@ -316,7 +304,6 @@ def object_file(page, name, data):
         "name": name, "mimeType": "application/octet-stream", "buffer": data,
     })
     expect(page.locator("#status")).to_have_text(f"{name} loaded onto the stack", timeout=12000)
-    settle(page)
 
 
 CARDLESS_48_MODELS = {"48s", "48g", "48gplus"}

@@ -22,7 +22,9 @@ LITE_EXPORTS := $(subst $(space),$(comma),$(filter-out $(LITE_EXCLUDED_EXPORTS),
 
 # The browser builds are a port of the Windows programs: the guards in the cores (docs/CORES.md).
 PORT_FLAGS := -DEMUPLUS_PORT -DEMUPLUS_PORT_WEB -DNP_FACE_BACKGROUND_ALPHA
-SHIM_SRC := shim/emscripten/web-kml.c shim/emscripten/web-window.c shim/emscripten/web-cache.c shim/win32-layer.c shim/emscripten/android-compat.c shim/emscripten/webaudio.c shim/emscripten/emu-settings.c shim/emscripten/key-hold.c shim/emscripten/emu-debug.c
+SHIM_SRC := shim/emscripten/web-kml.c shim/emscripten/web-window.c shim/emscripten/web-cache.c shim/win32-layer.c shim/emscripten/android-compat.c shim/emscripten/webaudio.c shim/emscripten/emu-settings.c shim/emscripten/key-hold.c shim/emscripten/run-state.c shim/emscripten/emu-debug.c
+# Every change of the cores' run state passes shim/emscripten/run-state.c.
+STATE_LINK := -Wl,--wrap=SwitchToState
 # Per-target additions to EXPORTS (empty for targets that define none).
 emu42_EXTRA_EXPORTS := ,_emuObjectLoad,_emuObjectSave,_emuKeyHoldStat,_emuRegistersText,_emuRegistersShown
 emu28_EXTRA_EXPORTS := ,_emuObjectLoad,_emuObjectSave,_emuKeyHoldStat
@@ -86,7 +88,7 @@ build/$(1)/$(1).js: $$($(1)_SRC) $$($(1)_CXX_MT) $(SHIM_DEPS) $$($(1)_HEADERS) M
 		-sEXPORTED_RUNTIME_METHODS=$(RUNTIME_METHODS) \
 		-lidbfs.js -sEXPORTED_FUNCTIONS=$(EXPORTS)$$($(1)_EXTRA_EXPORTS) \
 		-Wno-everything -O2 $(WEB_MODULE) \
-		$$($(1)_LINK) $$($(1)_SRC) $$($(1)_CXX_MT) -o build/$(1)/$(1).js
+		$(STATE_LINK) $$($(1)_LINK) $$($(1)_SRC) $$($(1)_CXX_MT) -o build/$(1)/$(1).js
 
 build/$(1)/$(1)-node.js: $$($(1)_SRC) $$($(1)_CXX_MT) $(SHIM_DEPS) $$($(1)_HEADERS) Makefile
 	@mkdir -p build/$(1)
@@ -97,7 +99,7 @@ build/$(1)/$(1)-node.js: $$($(1)_SRC) $$($(1)_CXX_MT) $(SHIM_DEPS) $$($(1)_HEADE
 		-sEXPORTED_RUNTIME_METHODS=$(RUNTIME_METHODS) \
 		-lidbfs.js -sEXPORTED_FUNCTIONS=$(EXPORTS)$$($(1)_EXTRA_EXPORTS) \
 		-Wno-everything -O2 -sMODULARIZE=1 -sEXPORT_NAME=makeEmu -sENVIRONMENT=node \
-		$$($(1)_LINK) $$($(1)_SRC) $$($(1)_CXX_MT) -o build/$(1)/$(1)-node.js
+		$(STATE_LINK) $$($(1)_LINK) $$($(1)_SRC) $$($(1)_CXX_MT) -o build/$(1)/$(1)-node.js
 
 # Cooperative variant (no SharedArrayBuffer, no cross-origin isolation): the
 # same sources with Win32 threads run as fibers on the browser main thread
@@ -124,7 +126,7 @@ build/$(1)/$(1)-coop.js build/$(1)/$(1)-lite.js: $$($(1)_SRC) $$($(1)_CXX_COOP) 
 		-sEXPORTED_RUNTIME_METHODS=$(RUNTIME_METHODS) \
 		-lidbfs.js -sEXPORTED_FUNCTIONS=$$(COOP_MODE_EXPORTS)$$($(1)_EXTRA_EXPORTS),$(COOP_EXPORTS) \
 		-Wno-everything -O2 $(WEB_MODULE) \
-		$$($(1)_LINK) $$($$(COOP_MODE_SRC)) $$($(1)_CXX_COOP) -o $$@
+		$(STATE_LINK) $$($(1)_LINK) $$($$(COOP_MODE_SRC)) $$($(1)_CXX_COOP) -o $$@
 
 .PHONY: $(1) $(1)-coop
 $(1): build/$(1)/$(1).js
