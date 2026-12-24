@@ -1037,18 +1037,7 @@ function blitLoop() {
   const stride = Mod._screenStride();
   const src = new Uint8Array(Mod.HEAPU8.buffer, ptr, stride * screenH);
   screenImg.data.set(stride === screenW * 4 ? src : copyRows(src, stride));
-  if (adaptiveFace && !terminalFace) {
-    const pixels = new Uint32Array(screenImg.data.buffer);
-    for (let i = 0; i < pixels.length; i++) {
-      const p = pixels[i], alpha = p >>> 24;
-      if (alpha === 255 || alpha === 0) continue;
-      const offset = 4 * i, factor = 255 / alpha;
-      screenImg.data[offset] *= factor;
-      screenImg.data[offset + 1] *= factor;
-      screenImg.data[offset + 2] *= factor;
-    }
-  }
-  ctx.putImageData(screenImg, 0, 0);
+  ctx.putImageData(screenImg, 0, 0);   // the core's alpha is straight, as the canvas takes it
   drawSnappedLcd();
   if (faceStarting()) {
     performance.mark("emu-web-lcd-live");

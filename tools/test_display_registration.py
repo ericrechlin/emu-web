@@ -76,13 +76,27 @@ SNAPSHOT = """async ([art, nameplateModel]) => {
       }
     }
     result.art = (hash >>> 0).toString(16);
+    // Those have the core's color, as exactly as the canvas can keep it at their alpha.
+    const stride = Mod._screenStride();
+    const source = new Uint8Array(Mod.HEAPU8.buffer, Mod._screenBuffer(), stride * size[1]);
+    result.soft = 0;
+    for (let y = 0; y < size[1]; y++) {
+      for (let x = 0; x < size[0]; x++) {
+        const from = y * stride + 4 * x, alpha = source[from + 3];
+        if (alpha === 0 || alpha === 255) continue;
+        for (let j = 0; j < 3; j++)
+          result.soft = Math.max(result.soft, Math.abs(pixels[(y * size[0] + x) * 4 + j] - source[from + j]) * alpha / 255);
+      }
+    }
   }
   return result;
 }"""
 
 
 def snapshot(page, model, art):
-    return page.evaluate(SNAPSHOT, [art, model if model in ART_ONLY_CHANGES else None])
+    actual = page.evaluate(SNAPSHOT, [art, model if model in ART_ONLY_CHANGES else None])
+    assert not art or actual["soft"] <= 2, (model, "soft edges differ from the core's color by", actual["soft"])
+    return actual
 
 
 def compare(actual, expected):
