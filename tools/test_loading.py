@@ -426,6 +426,10 @@ def every_file(browser, folder, output):
     def lost(page, path):
         return next((why for name, why in page.lost if name == path), None)
 
+    def replaced(page):
+        """Firefox puts its own error page, with its own button, in place of a page whose connection broke."""
+        return page.evaluate("() => document.documentURI.startsWith('about:neterror')")
+
     def after_late(name, page, path):
         """The file came late: True when the calculator is there, None when the connection had broken
         and the page says so. It can also go on without the file, or ask for it again by itself."""
@@ -434,6 +438,8 @@ def every_file(browser, folder, output):
             if page.evaluate(f"() => ({RUNS})() && !({MESSAGE})() && !({RING})()"):
                 return True
             text = page.evaluate(MESSAGE)
+            if lost(page, path) and path == '/' and replaced(page):
+                return None
             if lost(page, path) and 'Try again' in text and 'unusually long' not in text and not page.evaluate(RING):
                 return None
             page.wait_for_timeout(200)
@@ -466,7 +472,7 @@ def every_file(browser, folder, output):
                 if shown[name][0] != 'the calculator' and how == 'still' and not server.cut:
                     came = after_late(name, page, paths[name])
                     if came is None:
-                        text = ' '.join(page.evaluate(MESSAGE).split())
+                        text = ' '.join(page.evaluate(MESSAGE).split()) or "the browser's own error page"
                         check(f'{name}: the connection broke ({lost(page, paths[name])}): {text}', True)
                         broken[name] = broken.get(name, 0) + 1
                         if broken[name] <= REPEATS:
