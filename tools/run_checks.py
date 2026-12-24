@@ -150,6 +150,7 @@ CHECKS = [
     ("emu71-bracket-keys", "browser", [PY, "tools/test_emu71_bracket_rollover.py", BASE]),
     *[(f"keys-after-pause-{model}", "browser", [PY, "tools/test_keys_after_pause.py", BASE, "--model", model])
       for model in ("28c", "42s", "48gx", "71b")],
+    ("reset-memory", "browser", [PY, "tools/test_reset_memory.py", BASE]),
     *[(f"typing-order-{model}", "browser", [PY, "tools/test_typing_order.py", BASE, "--repeats", "1", "--only", model.upper()])
       for model in ("17bii", "38g", "48gx")],
     ("make-deps", "browser", [PY, "tools/test_make_deps.py"]),

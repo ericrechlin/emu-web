@@ -107,8 +107,15 @@ HP 50g.
 Each model also keeps its calculator: switching to another model or
 emulator, or closing the page, saves it in this browser, and choosing that
 model again continues where you left off. The **Reset** button offers **Reset**,
-which presses the reset button and keeps the memory, and **Factory Reset**,
-which starts the model over with cleared memory. Both ask first.
+which presses the calculator's reset button, and **Factory reset**, which
+starts the model over with cleared memory. Both ask first. What Reset leaves
+depends on the calculator, and its question says so. **The HP-10B, HP-20S,
+HP-21S and HP-71B lose everything in their memory**: use **Save state** first
+if you want to keep it. The HP-28C, 28S, 32S and 32SII and the HP 48, 49 and 50
+series lose the stack, and the HP 38G, 39 and 40 series the list of
+calculations; they keep programs, variables and settings. The HP-42S keeps its
+stack too. The HP-14B, 17B, 17BII, 19BII, 22S and 27S keep stored numbers,
+equations and settings.
 
 Top bar: **saturn** (the main page), the model, **Appearance** (faceplate,
 **Lock orientation**, **Virtual LCD delay** for Emu48) and **Rotate** on the

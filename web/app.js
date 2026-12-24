@@ -2504,6 +2504,29 @@ const BEEPER_MODELS = {
   emu71: new Set(["71B"]),
 };
 
+// What the reset button leaves, as measured on each model (tools/test_reset_memory.py).
+const RESET_CLEARS_ALL = new Set(["10B", "20S", "21S", "71B"]);
+const RESET_LEAVES = [
+  ["It clears the stack. Programs, variables and settings are kept.",
+    ["28C", "28S", "32S", "32SII", "48SX", "48G", "48GX", "48gII", "49G", "49g+", "50g"]],
+  ["It clears the list of calculations. Programs, variables and settings are kept.",
+    ["38G", "39G", "39g+", "39gs", "40G", "40gs"]],
+  ["Stored numbers, equations and settings are kept.", ["17B", "17BII", "19BII", "22S", "27S"]],
+  ["Stored numbers and settings are kept.", ["14B"]],
+  ["Its memory is kept.", ["42S"]],
+];
+
+// The question before Reset, and the name of its button.
+function resetQuestion(entry) {
+  const name = entry.modelName || entry.title;
+  if (RESET_CLEARS_ALL.has(entry.modelId))
+    return [`This clears everything in the calculator's memory: all that is stored on the ${name}, and its ` +
+      `settings, are lost. Save state first if you want to keep them.`, "Clear memory"];
+  const leaves = RESET_LEAVES.find(([, models]) => models.includes(entry.modelId));
+  return [`This presses the calculator's reset button. ${leaves ? leaves[0] :
+    "It can clear the memory. Save state first if you want to keep it."}`, "Reset"];
+}
+
 function applyModelSound() {
   const available = BEEPER_MODELS[EMU].has(currentModel?.modelId);
   $(LITE ? "sound-label" : "beep-label").hidden = !available;
@@ -4726,8 +4749,7 @@ function wireTopBar() {
     const entry = currentModel;
     if (!entry || stackStartup) return;
     const generation = loadGen;
-    const ok = await confirmDialog(`Reset the ${entry.modelName || entry.title}?`,
-      "This presses the calculator's reset button. Its memory is kept.", "Reset");
+    const ok = await confirmDialog(`Reset the ${entry.modelName || entry.title}?`, ...resetQuestion(entry));
     if (generation !== loadGen || !ok || !C.docAvail()) return;
     cc("emuViewReset", null, [], []);
     status("calculator reset");
