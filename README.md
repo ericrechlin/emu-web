@@ -1,4 +1,4 @@
-# emu-web 1.0
+# emu-web 1.1
 
 WebAssembly ports of Christoph Gießelink's HP calculator emulators —
 **Emu28** (HP-28C), **Emu42** (Pioneer series: HP-10B, HP-14B, HP-17B, HP 17BII, HP 19BII,

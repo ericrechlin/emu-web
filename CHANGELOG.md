@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.1]
+
+- The rounded corners of the photo-realistic faceplates no longer have a light rim. The pixels at the edge now have the color of the case.
+- When the connection breaks while a calculator loads, the message says so. Before, the page could ask for a ROM file that the site has, or show the text of a programming error in Firefox.
+
 ## [1.0]
 
 emu-web runs 28 HP calculators, from the HP-10B to the HP 50g, in a web browser. It is Christoph Gießelink's Emu28, Emu42, Emu48 and Emu71 in Eric Rechlin's extended versions Emu28+, Emu42+, Emu48+ and Emu71+, compiled to WebAssembly. There is nothing to install, and the ROM of every calculator is included.

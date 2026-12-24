@@ -1,4 +1,4 @@
-# emu-web 1.0
+# emu-web 1.1
 
 emu-web runs the Windows Emu28+, Emu42+, Emu48+ and Emu71+ cores in WebAssembly. The browser portability layer derives from Régis Cosnier’s Android ports. About lists each core version and opens the local license and attribution index. The emulator programs are distributed under GPL-2.0-or-later. See [Licenses and credits](LICENSES/index.html) for the texts and `BUILD-INFO.txt` for the source commit and build checksums.
 
