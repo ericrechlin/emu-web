@@ -9,7 +9,8 @@ The files come from a server of its own with that delay and speed, so that
 workers and service workers are slowed down as well. The check fails when the
 ring is missing, comes in the first 0.3 seconds, stays after the calculator is
 there, or when a failure, or a file that stands still, leaves the page without a
-message and Try again.
+message and Try again. A connection that breaks by itself while a file stands
+still is checked as a failure, and the case is repeated.
 """
 import argparse
 import functools
@@ -19,6 +20,7 @@ import re
 import threading
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from playwright.sync_api import sync_playwright
 
@@ -54,6 +56,7 @@ class SlowServer(http.server.ThreadingHTTPServer):
         self.lock, self.free, self.packed = threading.Lock(), 0.0, {}
         self.asked, self.crawl = [], None   # crawl: which file comes steadily, but in how many seconds
         self.refuse = self.cut = self.stall = self.resumed = None   # stall: which file, after how many bytes, seconds
+        self.refusal = 503
         super().__init__(("127.0.0.1", 0), functools.partial(SlowHandler, directory=str(folder)))
         threading.Thread(target=self.serve_forever, daemon=True).start()
         self.base = f"http://127.0.0.1:{self.server_port}/"
@@ -83,7 +86,7 @@ class SlowHandler(http.server.SimpleHTTPRequestHandler):
         time.sleep(LATENCY)
         refused = server.refuse and re.search(server.refuse, self.path)
         if refused or not path.is_file():
-            self.send_response(503 if refused else 404)
+            self.send_response(server.refusal if refused else 404)
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
@@ -121,6 +124,8 @@ def fresh(browser, **options):
     page.set_default_timeout(WAIT)
     page.errors = []
     page.on("pageerror", lambda error: page.errors.append(str(error)))
+    page.lost = []   # (path, why): requests that failed in the browser
+    page.on("requestfailed", lambda request: page.lost.append((urlsplit(request.url).path, request.failure)))
     page.add_init_script(RECORD)
     return page
 
@@ -358,13 +363,16 @@ def starts(browser, server, folder):
     page.context.close()
 
 
+REPEATS = 2   # of a case whose connection broke by itself
 STANDS = 75   # seconds a file stands still; the page may turn its ring for 60
 
 
 def every_file(browser, folder, output):
     """Everything the page asks for before the first picture, each missing, cut in the middle and standing
     still: the calculator comes, or a message with Try again in place of the ring; and a file that comes
-    late after all takes the message back. Prints what is shown and after how many seconds."""
+    late after all takes the message back. Prints what is shown and after how many seconds.
+    The browser may lose the connection of a file that stands still, e.g. when the network changes. Then
+    nothing can come late: the message stays, and the case is repeated."""
     problems = []
 
     def check(name, good, detail=''):
@@ -415,13 +423,29 @@ def every_file(browser, folder, output):
             check(f'{name}: a message or the calculator', False, page.evaluate(WHERE))
         return [(name, server, page) for name, server, page, _ in pages if name in shown], shown
 
+    def lost(page, path):
+        return next((why for name, why in page.lost if name == path), None)
+
+    def after_late(name, page, path):
+        """The file came late: True when the calculator is there, None when the connection had broken."""
+        until = time.monotonic() + 60
+        while time.monotonic() < until:
+            if page.evaluate(f"() => ({RUNS})() && !({MESSAGE})() && !({RING})()"):
+                return True
+            if lost(page, path):
+                return None
+            page.wait_for_timeout(200)
+        return False
+
     for how in ('missing', 'cut', 'still'):
         # The page itself missing is the server's answer; no script of ours is there to show anything.
         cases = [(f'{how} {path}', path, how) for path in asked if (how, path) != ('missing', '/')]
         if how == 'still':
             cases.append(('still /style.css, page cut', '/style.css', 'still, page cut'))
-        for start in range(0, len(cases), 8):
-            pages, shown = group(cases[start:start + 8])
+        todo, broken = [cases[start:start + 8] for start in range(0, len(cases), 8)], {}
+        for batch in todo:   # grows by the cases to repeat
+            paths, again = {name: path for name, path, _ in batch}, []
+            pages, shown = group(batch)
             for name, server, page in pages:
                 text, seconds, resumed = shown[name]
                 message = text != 'the calculator'
@@ -430,15 +454,24 @@ def every_file(browser, folder, output):
                 # Only the message that something is missing takes the ring's place.
                 right = page.evaluate(RING) == ('unusually long' in text) or 'style.css' in name
                 check(f'{name}: {text} ({seconds:.0f} s)', not message or 'Try again' in text and right, text)
+                check(f'{name}: no ROM file is asked for that the site has', 'needs ROM file' not in text, text)
                 if how == 'still':
                     check(f'{name}: while it stands', resumed is None, resumed)
             for name, server, page in pages:
                 if shown[name][0] != 'the calculator' and how == 'still' and not server.cut:
-                    try:
-                        page.wait_for_function(f"() => ({RUNS})() && !({MESSAGE})() && !({RING})()", timeout=60000)
-                        check(f'{name}: it comes after all, the message goes', True)
-                    except Exception:
-                        check(f'{name}: it comes after all, the message goes', False, page.evaluate(WHERE))
+                    came = after_late(name, page, paths[name])
+                    if came is None:
+                        page.wait_for_timeout(500)
+                        text = ' '.join(page.evaluate(MESSAGE).split())
+                        check(f'{name}: the connection broke ({lost(page, paths[name])}): {text or "no message"}',
+                              'Try again' in text and 'unusually long' not in text and not page.evaluate(RING), page.evaluate(WHERE))
+                        broken[name] = broken.get(name, 0) + 1
+                        if broken[name] <= REPEATS:
+                            again.append((name, paths[name], how))
+                        else:
+                            check(f'{name}: a connection that holds', False, f'broke {broken[name]} times')
+                    else:
+                        check(f'{name}: it comes after all, the message goes', came, page.evaluate(WHERE))
                 elif server.cut and how == 'still':
                     page.wait_for_function(f"() => ({MESSAGE})().includes('the connection was interrupted')")
                     check(f'{name}: and a message at the end', True)
@@ -448,6 +481,19 @@ def every_file(browser, folder, output):
                 else:
                     check(f'{name}: no page errors', not errors, errors)
                 page.context.close()
+            if again:
+                print(f"     repeated: {', '.join(name for name, _, _ in again)}", flush=True)
+                todo.append(again)
+
+    # A local checkout without ROMs has no list of them: there the page does ask for the file.
+    server = SlowServer(folder, 5000000)
+    server.refuse, server.refusal = r'^/bundled-roms/[^/]+/index\.json', 404
+    page = fresh(browser)
+    page.goto(server.base + HASH, wait_until='commit')
+    page.wait_for_function(f"() => ({MESSAGE})()")
+    text = ' '.join(page.evaluate(MESSAGE).split())
+    check(f'no list of ROM files: {text}', 'needs ROM file' in text, text)
+    page.context.close()
 
     largest = max(first.packed, key=lambda path: len(first.packed[path]))
     server = SlowServer(folder, 5000000)
