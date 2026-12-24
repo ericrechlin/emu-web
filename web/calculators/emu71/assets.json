@@ -1,0 +1,217 @@
+{
+ "71b.ico": {
+  "bytes": 126134,
+  "path": "71b.ico",
+  "sha256": "55709133a56c72b3cb0dcef584f2d9dadde13c5d43284cfb888dd984db9c1369"
+ },
+ "Emu71TerminalCode-Regular.ttf": {
+  "bytes": 18792,
+  "path": "Emu71TerminalCode-Regular.ttf",
+  "sha256": "7e382283b4950a58f12e0f8300d846f24b3c8b983e674eef62aea170d222f2b1"
+ },
+ "GUST-FONT-LICENSE.txt": {
+  "bytes": 1456,
+  "path": "GUST-FONT-LICENSE.txt",
+  "sha256": "2bd69affc3da00715116f713f57eab9707e96daf3562ad0215987b15b9c16f73"
+ },
+ "Inconsolata-Regular.ttf": {
+  "bytes": 108684,
+  "path": "Inconsolata-Regular.ttf",
+  "sha256": "127875d255d4c5973ca57267a43bb9d1c04397e6c7d236984a595b6cdcb12b7c"
+ },
+ "JetBrainsMono-Terminal.ttf": {
+  "bytes": 18684,
+  "path": "JetBrainsMono-Terminal.ttf",
+  "sha256": "8e4a0dc0083c9d84222e0a7a2465e7845f7b78b31220f32016f86433134f8b9a"
+ },
+ "Keyb71b.kmi": {
+  "bytes": 373,
+  "path": "Keyb71b.kmi",
+  "sha256": "4a00f7bb1c29af5d5e18f82e01768162f505866195c3cd00c23c48bbd46b4b28"
+ },
+ "LICENSE-Spleen.txt": {
+  "bytes": 1313,
+  "path": "LICENSE-Spleen.txt",
+  "sha256": "f33fe8679d5b2abecc4f1313ce6c6bfa58262964de5f7bca146596a7318047af"
+ },
+ "LPPL-1.3c.txt": {
+  "bytes": 19040,
+  "path": "LPPL-1.3c.txt",
+  "sha256": "ca3227f672053cb608959d7e1d476c7a13efea11be3f6e53758a68b650c918e8"
+ },
+ "OFL-Cascadia.txt": {
+  "bytes": 4489,
+  "path": "OFL-Cascadia.txt",
+  "sha256": "51882cd3cdba4e16f220f44ddb08a635c38c44ea6e0975db2574f4be6f958238"
+ },
+ "OFL-Inconsolata.txt": {
+  "bytes": 4393,
+  "path": "OFL-Inconsolata.txt",
+  "sha256": "11527366bb615a5246481b961bcc1f4e51cf5d44294a0bea01f59b61f400e299"
+ },
+ "OFL-JetBrainsMono.txt": {
+  "bytes": 4399,
+  "path": "OFL-JetBrainsMono.txt",
+  "sha256": "30f0c136e3c88e422d0791acd97238870f9054a9729bc34cf2ff0d4ed8cac4ad"
+ },
+ "OFL-Terminus.txt": {
+  "bytes": 4480,
+  "path": "OFL-Terminus.txt",
+  "sha256": "c14f8d795784a547ea35e69c51dee2957bb71a1cdb492ec5321e4b61d3d97630"
+ },
+ "README-TeX-Gyre-Heros.txt": {
+  "bytes": 20594,
+  "path": "README-TeX-Gyre-Heros.txt",
+  "sha256": "cb41cbe4091a67a7a7b39df62553a7fc05f03e9014d7d1e148687967f3250188"
+ },
+ "kbd-fr.kmi": {
+  "bytes": 10267,
+  "path": "kbd-fr.kmi",
+  "sha256": "0d566588bae03de4dcd06175dd8dbd3502725e43ec36f481e54ad4baa1191d72"
+ },
+ "kbd-gr.kmi": {
+  "bytes": 10948,
+  "path": "kbd-gr.kmi",
+  "sha256": "6750d6b73acc0bdea08c41a52924c9a76defe5487c555432ebf0b3ee2a24cdcc"
+ },
+ "kbd-uk.kmi": {
+  "bytes": 9141,
+  "path": "kbd-uk.kmi",
+  "sha256": "ed671d086b6c955184c70cd96e5769ac6c095185623a557773eacb80d2eec4d4"
+ },
+ "kbd-us.kmi": {
+  "bytes": 9225,
+  "path": "kbd-us.kmi",
+  "sha256": "deecd96563f1c7aefb275d16c56be189857d38d7747dda849b1c95e4b13d3396"
+ },
+ "real71b-adaptive-1x1.kml": {
+  "bytes": 267,
+  "path": "real71b-adaptive-1x1.kml",
+  "sha256": "4917900cf3d4c7ce85199f31affce2ac63bf1cbfea5a39978de3b9aa43aa8f5e"
+ },
+ "real71b-adaptive-4x5.kml": {
+  "bytes": 267,
+  "path": "real71b-adaptive-4x5.kml",
+  "sha256": "195885c1ce749445337927692d8dbad3163b07b306551b39886ef0b37d462d49"
+ },
+ "real71b-adaptive-body.kmi": {
+  "bytes": 2754,
+  "path": "real71b-adaptive-body.kmi",
+  "sha256": "4e846702aa3a33e6f82a945171496b3c01d9c33f52606e348497fb88057937c7"
+ },
+ "real71b-adaptive-compact-1x1.kml": {
+  "bytes": 280,
+  "path": "real71b-adaptive-compact-1x1.kml",
+  "sha256": "6645d095145c48dd32855b90ca1ea65c55a85a6eb41ac98cad5c4b622d06df50"
+ },
+ "real71b-adaptive-compact-4x5.kml": {
+  "bytes": 280,
+  "path": "real71b-adaptive-compact-4x5.kml",
+  "sha256": "a16a63820aa970b949924037fffcaba5f2371f2b5d681099ae26f0ce3c726b1a"
+ },
+ "real71b-adaptive-compact.kml": {
+  "bytes": 264,
+  "path": "real71b-adaptive-compact.kml",
+  "sha256": "92bab593f313523236fbd102bec3860a69da7b73f216e9aabb417d332266c615"
+ },
+ "real71b-adaptive-full.face": {
+  "bytes": 97242,
+  "path": "real71b-adaptive-full.face",
+  "sha256": "5f85a9ce15cbe0d2cfd10261ec75b9632b607c8c7428b73e7ff39cefd340c4f8"
+ },
+ "real71b-adaptive-global.kmi": {
+  "bytes": 170,
+  "path": "real71b-adaptive-global.kmi",
+  "sha256": "8070229052e109a8fcc3a6cf9fd96a7a3295cc9eb2069694cce0bf90855e8ab7"
+ },
+ "real71b-adaptive-heros-bold.ttf": {
+  "bytes": 7784,
+  "path": "real71b-adaptive-heros-bold.ttf",
+  "sha256": "88362dad9647332b1773cacb51195e44f51a5adfa890aba7e409bc997defcaf7"
+ },
+ "real71b-adaptive-heros-medium.ttf": {
+  "bytes": 7752,
+  "path": "real71b-adaptive-heros-medium.ttf",
+  "sha256": "ede136d59eeba51f941078cca3058e1b4000543e2484ca15add975c61565dcf9"
+ },
+ "real71b-adaptive-heros-regular.ttf": {
+  "bytes": 8832,
+  "path": "real71b-adaptive-heros-regular.ttf",
+  "sha256": "f826248aa01e5d5cffeff93377fe0199c22f1678e920d1bc32ef0efe898b4d94"
+ },
+ "real71b-adaptive-portrait-compact.kml": {
+  "bytes": 278,
+  "path": "real71b-adaptive-portrait-compact.kml",
+  "sha256": "9e4033a4555d9f9ae289cc4c9a3b3222dad5b98b8f7eee70689384804452a2e2"
+ },
+ "real71b-adaptive-portrait.face": {
+  "bytes": 88348,
+  "path": "real71b-adaptive-portrait.face",
+  "sha256": "f9a69ca9ed7e6196462e0a2c131712c705acfdf1520ad53254262e23d7c5cf21"
+ },
+ "real71b-adaptive-portrait.kml": {
+  "bytes": 265,
+  "path": "real71b-adaptive-portrait.kml",
+  "sha256": "baccdd97982bd8b56e87860dd154ad8bf50217041ef89788bed8bf0cbb1d0db0"
+ },
+ "real71b-adaptive.face": {
+  "bytes": 98377,
+  "path": "real71b-adaptive.face",
+  "sha256": "3aaf4660755ac6c04d87fd20a7a64e22bcbcb88ab348cfb5ecf5139ef60b7802"
+ },
+ "real71b-adaptive.kml": {
+  "bytes": 251,
+  "path": "real71b-adaptive.kml",
+  "sha256": "ff592d1c7a76764a1d5f66c8d72b13ed632f3db82123df55c604079bc7586c4e"
+ },
+ "real71b-terminal-side-40x25.face": {
+  "bytes": 64040,
+  "path": "real71b-terminal-side-40x25.face",
+  "sha256": "00a20bd0ab4edbc96725966abe0f231e2d6ce143743d4169eecc21fbbf32d0ce"
+ },
+ "real71b-terminal-side-80x25.face": {
+  "bytes": 63893,
+  "path": "real71b-terminal-side-80x25.face",
+  "sha256": "b3b6fa997a6a65fdc02f4f45a4d63f966cbda63ef3254d45ce30a82424930e1c"
+ },
+ "real71b-terminal-side-80x43.face": {
+  "bytes": 64040,
+  "path": "real71b-terminal-side-80x43.face",
+  "sha256": "766e639a8a3414ade8956df4f8f786f06d764086cfb73dceac03ae5bd7a06ddd"
+ },
+ "real71b-terminal-side-80x50.face": {
+  "bytes": 64040,
+  "path": "real71b-terminal-side-80x50.face",
+  "sha256": "89b8f8c5f8a5571237c472c110b276aa39e7d0774f1f22db4d032eb3c413c491"
+ },
+ "real71b-terminal-side-80x60.face": {
+  "bytes": 64040,
+  "path": "real71b-terminal-side-80x60.face",
+  "sha256": "576e9274a6c58642826d6d9fdce7ead0fd285b5e1e91e281b2dbde1f87023a23"
+ },
+ "real71b-terminal-tall.face": {
+  "bytes": 75758,
+  "path": "real71b-terminal-tall.face",
+  "sha256": "0aaa47b28041637aac9171dcc1457c2df576f9edbf389405c88bd943d6514a11"
+ },
+ "real71b-terminal.face": {
+  "bytes": 75758,
+  "path": "real71b-terminal.face",
+  "sha256": "d37b1ff742e34d1ca5dbc417cc24c55f8cf7c00b090fcf7f877e45910939cfda"
+ },
+ "real71b-terminal.kml": {
+  "bytes": 671,
+  "path": "real71b-terminal.kml",
+  "sha256": "cb54c2f996f4b7dad5df5290c7f5bdeb00a8ec226e822c35e9e5b4474ca5ffe3"
+ },
+ "real71b-xl.kml": {
+  "bytes": 7404,
+  "path": "photo/real71b-xl.kml",
+  "sha256": "d463c739f9f2d0b9d3083f792b927d9b46b0b41bc23f3582112557668b0811c9"
+ },
+ "real71b-xl.png": {
+  "bytes": 2845727,
+  "path": "photo/real71b-xl.png",
+  "sha256": "74acf8b795f780cf0bfd6653c7ded48b0e21346f698d5ea063355773823b05ad"
+ }
+}
