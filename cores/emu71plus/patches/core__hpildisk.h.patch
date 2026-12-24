@@ -1,0 +1,13 @@
+diff --git a/core/hpildisk.h b/core/hpildisk.h
+index 8b5e550..de70ed9 100644
+--- a/core/hpildisk.h
++++ b/core/hpildisk.h
+@@ -14,7 +14,7 @@
+ #if !defined _HPILDISK_H
+ #define _HPILDISK_H
+ 
+-#include "LIF.H"
++#include "lif.h"
+ 
+ #define HPIL_DISK_DRIVES	2					// HDRIVE1 and HDRIVE2
+ 

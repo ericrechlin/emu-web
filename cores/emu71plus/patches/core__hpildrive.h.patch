@@ -1,0 +1,13 @@
+diff --git a/core/hpildrive.h b/core/hpildrive.h
+index 85e5d71..731674d 100644
+--- a/core/hpildrive.h
++++ b/core/hpildrive.h
+@@ -18,7 +18,7 @@
+ // Windows and compiles into the tests on the host as it is.
+ 
+ #include <stdint.h>
+-#include "LIF.H"
++#include "lif.h"
+ 
+ // what read() and write() return, and what the controller reads back with SST
+ #define HPIL_DRIVE_NO_MEDIUM	0x14	// the medium is not there

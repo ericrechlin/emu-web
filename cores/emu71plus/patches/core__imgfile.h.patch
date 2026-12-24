@@ -1,0 +1,13 @@
+diff --git a/core/imgfile.h b/core/imgfile.h
+index 34c0541..5e6c03b 100644
+--- a/core/imgfile.h
++++ b/core/imgfile.h
+@@ -15,7 +15,7 @@
+ #define _IMGFILE_H
+ 
+ #include <stdint.h>
+-#include "LIF.H"
++#include "lif.h"
+ 
+ // The image is kept in memory and backed by a write-ahead journal file beside
+ // the image. Every sector write appends a CRC-32-protected 276-byte record to

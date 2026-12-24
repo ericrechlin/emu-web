@@ -1,0 +1,13 @@
+diff --git a/core/hp71file.h b/core/hp71file.h
+index dacdc0a..398f315 100644
+--- a/core/hp71file.h
++++ b/core/hp71file.h
+@@ -19,7 +19,7 @@
+ 
+ #include <stddef.h>
+ #include <stdint.h>
+-#include "LIF.H"
++#include "lif.h"
+ 
+ #define HP71_NAME		8u						// characters of a file name in the calculator
+ #define HP71_HEADER		37u						// nibbles of the header of a file in main RAM

@@ -1,0 +1,19 @@
+diff --git a/core/hpildisk.c b/core/hpildisk.c
+index aa9b57b..928d3e4 100644
+--- a/core/hpildisk.c
++++ b/core/hpildisk.c
+@@ -26,10 +26,10 @@
+ #endif
+ #include "resource.h"
+ #include "Emu71.h"
+-#include "LIF.H"
+-#include "IMGFILE.H"
+-#include "HPILDRIVE.H"
+-#include "HPILDISK.H"
++#include "lif.h"
++#include "imgfile.h"
++#include "hpildrive.h"
++#include "hpildisk.h"
+ 
+ typedef struct
+ {

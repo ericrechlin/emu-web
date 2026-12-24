@@ -1,0 +1,13 @@
+diff --git a/core/imgfile.c b/core/imgfile.c
+index a17021c..4b30b40 100644
+--- a/core/imgfile.c
++++ b/core/imgfile.c
+@@ -11,7 +11,7 @@
+  *   (at your option) any later version.  It comes without any warranty.
+  */
+ 
+-#include "IMGFILE.H"
++#include "imgfile.h"
+ #include <stdlib.h>
+ #include <string.h>
+ 

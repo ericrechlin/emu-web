@@ -1,0 +1,13 @@
+diff --git a/core/SCALE.H b/core/SCALE.H
+index f56a938..ea5a6da 100644
+--- a/core/SCALE.H
++++ b/core/SCALE.H
+@@ -32,7 +32,7 @@ typedef unsigned long long ScaleUint64;
+ #define ScaleUint64ToDouble(n) ((double) (n))
+ #endif
+ 
+-#include "TERMINAL.H"						// the screen of the HP-IL video device
++#include "terminal.h"						// the screen of the HP-IL video device
+ 
+ typedef unsigned int ScalePixel;				// 0x00BBGGRR, the byte order of a 32 bit DIB
+ 

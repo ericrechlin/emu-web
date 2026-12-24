@@ -1,0 +1,13 @@
+diff --git a/core/hp71file.c b/core/hp71file.c
+index 738a6f1..c65da0d 100644
+--- a/core/hp71file.c
++++ b/core/hp71file.c
+@@ -34,7 +34,7 @@
+  *   (at your option) any later version.  It comes without any warranty.
+  */
+ 
+-#include "HP71FILE.H"
++#include "hp71file.h"
+ #include <stdlib.h>
+ #include <string.h>
+ 

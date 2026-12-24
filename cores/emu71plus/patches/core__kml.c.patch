@@ -1,0 +1,16 @@
+diff --git a/core/kml.c b/core/kml.c
+index 0d01ca5..64f531a 100644
+--- a/core/kml.c
++++ b/core/kml.c
+@@ -13,9 +13,9 @@
+ #include "kml.h"
+ #include "SCALE.H"
+ #include "scalewin.h"
+-#include "ANNUNC.H"
++#include "annunc.h"
+ #include "FACEWIN.H"
+-#include "HPILVID.H"
++#include "hpilvid.h"
+ 
+ static VOID      InitLex(LPCTSTR szScript);
+ static VOID      CleanLex(VOID);

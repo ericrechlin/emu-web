@@ -1,0 +1,21 @@
+diff --git a/core/loadprog.c b/core/loadprog.c
+index 20e9690..b80591d 100644
+--- a/core/loadprog.c
++++ b/core/loadprog.c
+@@ -14,12 +14,12 @@
+ #include "Emu71.h"
+ #include "io.h"
+ #include "ops.h"								// rstkpush()
+-#include "OPCODES.H"							// PCHANGED, FASTPTR
++#include "Opcodes.h"							// PCHANGED, FASTPTR
+ #include "kml.h"								// KmlTrace()
+-#include "HPILDISK.H"
++#include "hpildisk.h"
+ #include "debugger.h"						// DBG_OFF
+-#include "HP71FILE.H"
+-#include "LOADPROG.H"
++#include "hp71file.h"
++#include "loadprog.h"
+ #ifdef EMUPLUS_PORT_WEB
+ #include "emu-web-loadprog.h"
+ #endif
