@@ -9,7 +9,7 @@ The threaded and cooperative WebAssembly targets use the following Windows emula
 | Emu48+ | 1.68.1.0 | emu48plus | `2824cc4cc004a27a89c00971631451ea2b0a044b` (pinned in `cores/cores.ini`) |
 | Emu71+ | 1.20.0.0 | emu71plus | `18ffb620788be2fafe4ce52e97d63003f0d257a6` (pinned in `cores/cores.ini`) |
 
-The faceplates, icons, fonts and keyboard maps under `web/calculators` are those of `emuplus-faceplates` `68e63912cc8f27bd2bc6d7ed3ba158c4a421e770` (the `[faceplates]` pin in `cores/cores.ini`), which has the Adaptive and Photo sets of all four programs. `cores/*/faces.txt` lists which file each one is. The changes for the web are kept as patches in `cores/*/face-patches`; in addition the canvas outside the case is transparent in every `.face` file.
+The faceplates, icons, fonts and keyboard maps under `web/calculators` are those of `emuplus-faceplates` `2ab20a255486edfd5ed643c62149be4d3cf9e02d` (the `[faceplates]` pin in `cores/cores.ini`), which has the Adaptive and Photo sets of all four programs. `cores/*/faces.txt` lists which file each one is. The changes for the web are kept as patches in `cores/*/face-patches`; in addition the canvas outside the case is transparent in every `.face` file.
 
 The face renderer files (`core/face/`) carry the GPL-2.0-or-later notice of the Nonpareil+ commit named in each `core/face/nonpareil-revision`. Apart from that line, they are as in the commits above.
 
