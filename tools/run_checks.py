@@ -169,6 +169,7 @@ CHECKS = [
     ("emu71-first-start", "browser", [PY, "tools/test_emu71_first_start.py", BASE]),
     ("reset-memory", "browser", [PY, "tools/test_reset_memory.py", BASE]),
     ("two-tabs", "browser", [PY, "tools/test_two_tabs.py", BASE]),
+    ("hidden-while-opening", "browser", [PY, "tools/test_hidden_while_opening.py", BASE]),
     ("two-tabs-firefox", "browser", [PY, "tools/test_two_tabs.py", BASE, "--browser", "firefox"]),
     ("open-state", "browser", [PY, "tools/test_open_state.py", BASE]),
     ("state-models", "browser", [PY, "tools/test_state_models.py", BASE]),

@@ -1560,8 +1560,13 @@ function syncModelName(entry) {
 // ---- transactional model switching --------------------------------------
 // Identity (currentModel + keymap + selector + localStorage) commits only
 // after the core accepted the document, guarded against overlapping loads.
+let shownModel;              // the model that the page around the calculator is set up for
 async function commitIdentity(gen, entry, { restoreLiteLayout = false } = {}) {
   if (gen !== loadGen) return;
+  // The new calculator runs already. A save while its faceplate loads must not
+  // store it under the name of the model before.
+  const modelBefore = currentModel?.modelId;
+  if (entry) currentModel = entry;
   // A state saved by an Emu+ program for Windows can name a standalone
   // rotated KML. Load its primary face and restore the same orientation.
   let orientation;
@@ -1586,7 +1591,8 @@ async function commitIdentity(gen, entry, { restoreLiteLayout = false } = {}) {
   }
   const identity = ++identityGen;
   faceRecovered();
-  const modelChanged = currentModel?.modelId !== entry?.modelId;
+  const modelChanged = modelBefore !== entry?.modelId || shownModel !== entry?.modelId;
+  shownModel = entry?.modelId;
   currentModel = entry;
   if (modelChanged) {
     showStartupToast();
