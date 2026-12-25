@@ -24,7 +24,6 @@
 
 #define SECTOR 512
 #define ENTRIES (SECTOR / 32)                  // directory entries a sector
-#define LAST_CLUSTER 0xFFEF                    // the last cluster number of a chain
 #define LAST_VOLUME_CLUSTERS 0xFFF4            // the clusters that make it FAT16
 #define FIRST_VOLUME_CLUSTERS 0xFF5            // and not FAT12
 #define ATTR_LFN 0x0F                          // the attribute byte of a long name entry

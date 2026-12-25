@@ -561,9 +561,16 @@ BOOL MapRomBmp(HBITMAP hBmp)
 		}
 		else
 		{
+			bBitmapROM = FALSE;
+		}
+		// the memory map needs the same sizes of it as of a ROM file
+		if (dwRomSize < ADDR_SIZE || (dwRomSize & (dwRomSize - 1)) != 0)
+			bBitmapROM = FALSE;
+		if (!bBitmapROM)
+		{
 			free(pbyRom);
 			pbyRom = NULL;
-			bBitmapROM = FALSE;
+			dwRomSize = 0;
 		}
 	}
 	return bBitmapROM;
