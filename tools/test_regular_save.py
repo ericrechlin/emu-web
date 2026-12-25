@@ -495,6 +495,13 @@ def taking(browser, _):
 
 
 def times(browser, _):
+    page = browser.tabs.open("48gx")
+    for slow in (1, 4) if browser.kind.name == "chromium" else (1,):
+        if slow > 1:
+            browser.ctx.new_cdp_session(page).send("Emulation.setCPUThrottlingRate", dict(rate=slow))
+        print("      ten 4 MB cards summed at the start, processor 1/%d: %.0f ms" % (slow, page.evaluate("""() => {
+            const cards = Array.from({ length: 10 }, (_, n) => new Uint8Array(4096 * 2048).fill(n)), begin = performance.now();
+            cards.forEach(cardSum); return performance.now() - begin; }""")), flush=True)
     rows = [("48gx", 0), ("48gx", 2048), ("48gx", 4096), ("50g", 0), ("71b", 0)]
     for model, size in rows:
         browser.end()

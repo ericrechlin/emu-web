@@ -967,17 +967,17 @@ function sessionFileSystem(idbfs) {
     const files = store(db, "readwrite"), taken = [], cards = new Map(), moved = [];
     let failed = false, doubt = false;
     const fail = (err) => {
-      if (failed) return;
+      if (failed || doubt) return;      // in doubt, the careful way follows and answers
       failed = true;
       // All files of a save or none: a card must not become newer than its calculator.
       try { files.transaction.abort(); } catch { /* it has ended */ }
       done(err || new Error("the browser stopped the save"));
     };
-    const check = (err) => { if (err && !doubt) fail(err); };
+    const check = (err) => { if (err) fail(err); };
     files.transaction.onerror = files.transaction.onabort = (e) => {
       e.preventDefault();
-      if (!doubt) fail(e.target.error);
-      else if (e.type === "abort") writeChanges(db, local, done, false);
+      fail(e.target.error);
+      if (doubt && e.type === "abort") writeChanges(db, local, done, false);
     };
     files.transaction.oncomplete = () => {
       if (failed || doubt) return;
@@ -1001,7 +1001,7 @@ function sessionFileSystem(idbfs) {
     const expectTime = (path, time) => {
       const ask = time ? files.index("timestamp").getAllKeys(new Date(time)) : files.getKey(path);
       ask.onsuccess = () => {
-        if (doubt || (time ? ask.result.includes(path) : ask.result === undefined)) return;
+        if (failed || doubt || (time ? ask.result.includes(path) : ask.result === undefined)) return;
         doubt = true;
         files.transaction.abort();
       };
@@ -3880,8 +3880,8 @@ function saveCardFile(name, bytes, reuse = false, exclude = "", session = null) 
 const CARD_NEWS = "emu48:card-news";
 let cardNewsShown = "";
 function cardKept(name, copy, model = currentModel?.modelName || currentModel?.title) {
-  const text = `The RAM card “${name}” in this browser's library and the one in the ${model ? `${model}'s` : "calculator's"} port are different: ` +
-    `both were changed. Both are kept. The calculator now uses “${copy}”.`;
+  const text = `The RAM card “${name}” in this browser's library and the one in the ${model ? `${model}'s` : "calculator's"} port are different. ` +
+    `Both are kept. The calculator now uses “${copy}”.`;
   const news = readPref(CARD_NEWS, "");
   if (!news.includes(text)) writePref(CARD_NEWS, [news, text].filter(Boolean).join("\n\n"));
   setTimeout(tellCardNews);

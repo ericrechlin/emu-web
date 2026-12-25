@@ -27,7 +27,7 @@ from playwright.sync_api import sync_playwright
 
 from test_back_to_1_0 import REFUSE
 from test_two_tabs import SETTLED, hide
-from test_two_tabs_card import CARD, CARDS, FIRST, SECOND, Tabs, Void
+from test_two_tabs_card import CARD, CARDS, FIRST, SECOND, Tabs, Void, hold
 
 COPY = """() => Object.keys(localStorage).filter(key => /:checkpoint(-follows)?(:|$)/.test(key)).map(key => [key, localStorage.getItem(key)])"""
 THIRD = "TEXTOFTHEOTHERCALCULATOR"
@@ -42,6 +42,7 @@ def last_save(tabs, port, refuse=True):
     page.evaluate(SETTLED)
     page.close()
     page = tabs.open("48gx")
+    hold(page)
     tabs.store(page, port, "B", SECOND)
     if refuse:
         page.evaluate(REFUSE)

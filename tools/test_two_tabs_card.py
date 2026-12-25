@@ -185,6 +185,7 @@ def killed(port):
         prepare(tabs, "48gx", port)
         a, b = tabs.open("48gx"), tabs.open("48sx")
         tabs.insert(b, port)
+        hold(b)
         tabs.store(a, port, "A", FIRST)
         tabs.store(b, port, "B", SECOND)
         hide(a)
@@ -200,6 +201,38 @@ def killed(port):
         assert not file.endswith("/" + CARD), "the calculator has the other tab's card"
         tabs.judge()
     return case
+
+
+def doubt(port):
+    """A tab whose calculator another tab has saved stores its card, while a second card was changed in both tabs."""
+    fill = """async n => { Mod.FS.writeFile(`${CARD_DIR}/other.bin`, new Uint8Array(32 * 2048).fill(n)); return await syncPersist(); }"""
+    def case(tabs):
+        prepare(tabs, "48gx", port)
+        page = tabs.open("48gx")
+        assert page.evaluate(fill, 0), "VOID: not stored"
+        page.close()
+        a, b = tabs.open("48gx"), tabs.open("48gx")
+        tabs.store(b, port, "B", SECOND)
+        hide(b)
+        hide(a)             # it sees that the other tab has saved this calculator
+        assert a.evaluate("typeof keptElsewhere === 'function' && keptElsewhere()"), "the tab does not know of the other one"
+        show(a)
+        tabs.answer(a)
+        tabs.store(a, port, "A", FIRST)
+        assert b.evaluate(fill, 1), "VOID: not stored"
+        assert a.evaluate(fill, 2), "the save is told as failed"
+        a.evaluate(SETTLED)
+        tabs.answer(a)
+        stored = a.evaluate(CARDS, [FIRST, SECOND])
+        kept = a.evaluate("""() => Object.fromEntries(Mod.FS.readdir(CARD_DIR).filter(name => name.startsWith("other")).map(name => [name, Mod.FS.readFile(`${CARD_DIR}/${name}`)[0]]))""")
+        assert kept == {"other.bin": 1, "other-1.bin": 2}, f"the second card: {kept}"
+        assert stored.get(CARD) == [SECOND] and any(FIRST in texts for name, texts in stored.items() if name != CARD), f"the cards: {stored}"
+    return case
+
+
+def hold(page):
+    """The regular save waits, so that the case has the moment that it is about."""
+    page.evaluate("() => { try { regularSave.running = true; } catch { /* a version without it */ } }")
 
 
 def alone(port):
@@ -220,7 +253,8 @@ for port in (1, 2):
     CASES |= {f"port{port}-same": two(port), f"port{port}-same-later-first": two(port, later_first=True),
               f"port{port}-other-calculator": two(port, "48sx"), f"port{port}-other-calculator-later-first": two(port, "48sx", later_first=True),
               f"port{port}-other-calculator-removed": two(port, "48sx", removed=True), f"port{port}-together": two(port, together=True),
-              f"port{port}-other-calculator-together": two(port, "48sx", together=True), f"port{port}-alone": alone(port), f"port{port}-killed": killed(port)}
+              f"port{port}-other-calculator-together": two(port, "48sx", together=True), f"port{port}-alone": alone(port), f"port{port}-killed": killed(port),
+              f"port{port}-doubt": doubt(port)}
 
 
 def main():
