@@ -329,11 +329,11 @@ enum FilePointerType {
 #define ERROR_IO_PENDING 997L		// dderror
 extern DWORD GetLastError(VOID);
 // File status and renames for the HP-IL drives (hpildisk.c) and Load Program
-#ifndef ERROR_FILE_NOT_FOUND
-#define ERROR_FILE_NOT_FOUND 2L		// the same number as ENOENT: GetLastError() returns errno
-#define ERROR_PATH_NOT_FOUND 3L
-#endif
-#define ERROR_ACCESS_DENIED 2L		// EACCES in Emscripten: GetLastError() returns errno
+// GetLastError() returns errno, and Emscripten has numbers of its own for it (ENOENT is 44)
+#include <errno.h>
+#define ERROR_FILE_NOT_FOUND ((DWORD)ENOENT)
+#define ERROR_PATH_NOT_FOUND ((DWORD)ENOTDIR)
+#define ERROR_ACCESS_DENIED ((DWORD)EACCES)
 #define FILE_ATTRIBUTE_READONLY 0x00000001
 #define MOVEFILE_REPLACE_EXISTING 0x00000001
 #define MOVEFILE_WRITE_THROUGH 0x00000008
