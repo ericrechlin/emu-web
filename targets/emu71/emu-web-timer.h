@@ -52,7 +52,10 @@ void emu71CoopTimerPoll(void)
 {
     BOOL service, wake;
     if (bStarted && !Chipset.Shutdn && WebTimerStep(FALSE, &service, &wake))
+    {
         ChangeBit(&Chipset.SREQ, 0x01, service);
+        if (wake) bRanOut = TRUE;
+    }
 }
 
 // The web beeper is waiting on its duration with no ROM instructions
@@ -61,5 +64,8 @@ void emu71CoopTimerTone(void)
 {
     BOOL service, wake;
     if (bStarted && WebTimerStep(TRUE, &service, &wake))
+    {
         ChangeBit(&Chipset.SREQ, 0x01, service);
+        if (wake) bRanOut = TRUE;
+    }
 }

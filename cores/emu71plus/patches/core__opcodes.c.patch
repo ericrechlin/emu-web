@@ -1,5 +1,5 @@
 diff --git a/core/opcodes.c b/core/opcodes.c
-index 24c1a3c..a014ce4 100644
+index 24c1a3c..b27aded 100644
 --- a/core/opcodes.c
 +++ b/core/opcodes.c
 @@ -24,7 +24,7 @@
@@ -11,3 +11,25 @@ index 24c1a3c..a014ce4 100644
  
  // Fields start and length
  UINT F_s[16] = {0/*P*/,0,2,0,15,3,0,0,0,0,0,0,0,0,0,0};
+@@ -1019,9 +1019,19 @@ VOID o807(LPBYTE I) // SHUTDN
+ 	// connected to the out register, the rising edge trigger must be done manually.
+ 	if ((w.in & 0x7FFF) == 0)				// shut down
+ 	{
+-		w.Shutdn = TRUE;					// set mode before exit emulation loop
+-		bInterrupt = TRUE;
+ 		w.SREQ = 0;							// no respond
++		EnterCriticalSection(&csTLock);
++		{
++			w.Shutdn = TRUE;				// set mode before exit emulation loop
++			bInterrupt = TRUE;
++			if (TimerRanOut())				// a timer ran out since the last sleep
++			{
++				ChangeBit(&w.SREQ,0x01,TRUE); // service request of timer
++				w.bShutdnWake = TRUE;		// so this sleep ends at once
++				SetEvent(hEventShutdn);
++			}
++		}
++		LeaveCriticalSection(&csTLock);
+ 	}
+ 	w.pc+=3;
+ 	return;
