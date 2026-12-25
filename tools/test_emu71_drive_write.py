@@ -92,9 +92,13 @@ def cat(page, number, limit=20):
     shown = command(page, f"CAT :HDRIVE{number}", 20000)[1]
     read = time.monotonic()
     heading = told = False
-    while shown.split()[:2] == ["NAME", "S"] and time.monotonic() - read < limit:
-        heading = True
-        if not told and time.monotonic() - read > 5:
+    # Nothing can be copied while the calculator works or the display is clear: no answer, look again.
+    while (not shown.strip() or shown.split()[:2] == ["NAME", "S"]) and time.monotonic() - read < limit:
+        if not shown.strip():
+            print(f"  CAT of drive {number}: the copy of the display is empty after {time.monotonic() - begun:.1f} s", flush=True)
+        else:
+            heading = True
+        if heading and not told and time.monotonic() - read > 5:
             told = True
             print(f"  CAT of drive {number} stands at its heading:", page.evaluate(STANDS), flush=True)
         page.wait_for_timeout(200)
