@@ -34,9 +34,16 @@ def prompt(page):
 
 
 def load(page, path):
+    refused = 0
     for _ in range(3):
         prompt(page)
         report = load_once(page, path)
+        if "the HP-71B CPU is not waiting for a key" in report and not refused:
+            # The calculator's clock can wake the CPU just when the loader puts
+            # it to sleep. The loader says so and changes nothing: once more.
+            refused += 1
+            print(f"SECOND TRY {refused}: {report}", flush=True)
+            continue
         if "HP-71B is busy" not in report and "not at its command line" not in report:
             return report
     return report
