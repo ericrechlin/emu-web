@@ -24,7 +24,7 @@ PLUS=$(python3 tools/cores.py pins)
 PINNED="emu42android Emu42ForAndroid_2.8 ee1e48b298775fb5ade028363c601d97da21ec18 https://github.com/dgis/emu42android.git COPYING.TXT
 emu48android Emu48ForAndroid_3.2 0e5908bcbcb068019ac5ea7ec1b2f52bbe9eb809 https://github.com/dgis/emu48android.git LICENSE-GPL.TXT,LICENSE-MIT.TXT
 emu28android Emu28ForAndroid_2.0 e7260ae4ad1dc89d71562ed30a26c5721bca7638 https://github.com/dgis/emu28android.git COPYING.TXT
-emu71android - 228834887289aacecac1de463d525df7da520bcb local COPYING.TXT"
+emu71android - b5e006a255572565f68c56dd933bed1eca1753c6 local COPYING.TXT"
 
 manifest() { # content digest of a vendored tree
   (cd "$1" && find . -type f ! -path "./.git/*" -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d" " -f1)

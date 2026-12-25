@@ -43,7 +43,7 @@ The Win32 shim and application glue derive from Régis Cosnier’s Android ports
 | github.com/dgis/emu42android | Emu42ForAndroid_2.8 | ee1e48b298775fb5ade028363c601d97da21ec18 | Emu42 1.33 (2026-09-26 release) |
 | github.com/dgis/emu48android | Emu48ForAndroid_3.2 | 0e5908bcbcb068019ac5ea7ec1b2f52bbe9eb809 | Emu48+ 1.67 lineage (per hpcalc.org/details/8988) + updates |
 | github.com/dgis/emu28android | Emu28ForAndroid_2.0 | e7260ae4ad1dc89d71562ed30a26c5721bca7638 | Emu28 1.40 lineage |
-| Emu71 Android port (vendored) | Pinned revision | 228834887289aacecac1de463d525df7da520bcb | dgis/emu71android `b5e006a` + 13 commits (input, LIF, timers, HP-IL); kept only here: the files the build and its check take from it; the copyright line of `android-lif.c` was changed here |
+| Emu71 Android port (vendored) | - | b5e006a255572565f68c56dd933bed1eca1753c6 | this commit of dgis/emu71android + 13 commits (input, LIF, timers, HP-IL); kept only here: the files the build and its check take from it; the copyright line of `android-lif.c` was changed here |
 
 ## Licenses and firmware
 

@@ -13,7 +13,7 @@ python3 lite/pack.py
 python3 lite/replay.py build/lite --evidence build/lite/screenshots
 ```
 
-The shell and toolbar are adapted from Nonpareil-Lite at `8340c0fef`.
+The shell and toolbar are adapted from Nonpareil-Lite.
 They are GPL-2.0-or-later, like the Emu cores and the face renderer, and so is
 everything else in this folder.
 Lite compiles a cooperative engine without the hosted debugger, KML log
