@@ -333,6 +333,7 @@ extern DWORD GetLastError(VOID);
 #define ERROR_FILE_NOT_FOUND 2L		// the same number as ENOENT: GetLastError() returns errno
 #define ERROR_PATH_NOT_FOUND 3L
 #endif
+#define ERROR_ACCESS_DENIED 2L		// EACCES in Emscripten: GetLastError() returns errno
 #define FILE_ATTRIBUTE_READONLY 0x00000001
 #define MOVEFILE_REPLACE_EXISTING 0x00000001
 #define MOVEFILE_WRITE_THROUGH 0x00000008
