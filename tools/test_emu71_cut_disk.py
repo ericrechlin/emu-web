@@ -134,7 +134,8 @@ def run(page, args):
     expected[at * 256:at * 256 + 256] = sector
     check(now == bytes(expected).ljust((end + 300) * 256, b"\xff"), f"{name}: what was written is there, the rest is blank, nothing else is changed")
     check(sum(disks.contents(now).get(n) == data for n, data in old.items()) == 40, f"{name}: the 40 other files are whole")
-    check(status(page)["files"] == 41 and "OLD00" in cat(page, 1), f"{name}: the calculator reads the disk")
+    files, shown = status(page)["files"], cat(page, 1)
+    check(files == 41 and "OLD00" in shown, f"{name}: the calculator reads the disk: {files} files, {shown.strip()!r}")
     page.wait_for_timeout(3500)     # nothing is typed: the page stores the longer image by itself
     kept = page.evaluate(disks.STORED)[0]
     check([(key.rsplit("/", 1)[-1], len(base64.b64decode(data))) for key, data in kept.items() if "/hpil/" in key] == [("OLD.dat", (end + 300) * 256)],
