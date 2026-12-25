@@ -34,6 +34,9 @@ emu71_LINK := -Wl,--wrap=KeyboardEvent,--wrap=ScanKeyboard
 emu71_EXTRA_EXPORTS := ,_emuPortDescribe,_emuPortSet,_emuDisplayOn,_emuViewReset,_emuSetRealSpeed,_emuLifSnapshot,_emuLifLabel,_emuLifExport,_malloc,_free,_emuKeyWaitStat,_emuKeyTrace,_emuPortDiag,_emuModuleCheck,_emuPeekHex,_emuTerminalPollFrame,_emuTerminalFit,_emuTerminalZoom,_emuTerminalState,_emuTerminalCommand,_emuTerminalDosKeyboard,_emuTerminalKeyDown,_emuTerminalKeyUp,_emuTerminalReleaseKeys,_emuTerminalHintDown,_emuTerminalHintUp,_emuTerminalHintAt,_emuTerminalDosMap,_emuTerminalText,_emuDriveSizes,_emuDriveStatus,_emuDriveJson,_emuDriveError,_emuDriveAttach,_emuDriveCreate,_emuDriveDetach,_emuDriveSetSize,_emuDriveFlush,_emuLoadStart,_emuLoadAnswer,_emuLoadCancel,_emuLoadPoll,_emuLoadDone,_emuSettingsDump,_emuSettingsLoad,_emuDoslinkEnable,_emuDoslinkEnabled,_emuDoslinkSetIn,_emuDoslinkSetOut,_emuDoslinkFlush,_emuDoslinkClear
 # KML skin setup and the font rasterizer can share the main C stack.
 WEB_STACK := -sSTACK_SIZE=256KB
+# A function that takes more than 64 KB of the C stack is an error: the main
+# stack, each thread and each fiber have 256 KB, and nothing stops one that needs more.
+FRAME_LIMIT := -Wframe-larger-than=65536 -Werror=frame-larger-than
 WEB_MODULE := -sMODULARIZE=1 -sEXPORT_NAME=makeEmuWeb
 RUNTIME_METHODS := ccall,cwrap,FS,IDBFS,stringToUTF8,UTF8ToString,HEAPU8
 
@@ -73,11 +76,11 @@ $(1)_CXX_COOP := $$(patsubst %.cpp,build/$(1)/coop/%.o,$$($(1)_CXX_SRC))
 
 build/$(1)/mt/%.o: %.cpp Makefile
 	@mkdir -p $$(dir $$@)
-	$$(EMXX) -std=c++17 -DEMUXX=$(2) $(PORT_FLAGS) $(6) -Ishim -Ishim/win32 -I$$($(1)_TREE)/core -fno-strict-aliasing -pthread -Wno-everything -O2 -MMD -MP -c $$< -o $$@
+	$$(EMXX) -std=c++17 -DEMUXX=$(2) $(PORT_FLAGS) $(6) -Ishim -Ishim/win32 -I$$($(1)_TREE)/core -fno-strict-aliasing -pthread -Wno-everything $(FRAME_LIMIT) -O2 -MMD -MP -c $$< -o $$@
 
 build/$(1)/coop/%.o: %.cpp Makefile
 	@mkdir -p $$(dir $$@)
-	$$(EMXX) -std=c++17 -DEMUXX=$(2) $(PORT_FLAGS) -DEMUWEB_COOP -DEMUPLUS_PORT_WEB_COOP $(6) -Ishim -Ishim/win32 -I$$($(1)_TREE)/core -fno-strict-aliasing -Wno-everything -O2 -MMD -MP -c $$< -o $$@
+	$$(EMXX) -std=c++17 -DEMUXX=$(2) $(PORT_FLAGS) -DEMUWEB_COOP -DEMUPLUS_PORT_WEB_COOP $(6) -Ishim -Ishim/win32 -I$$($(1)_TREE)/core -fno-strict-aliasing -Wno-everything $(FRAME_LIMIT) -O2 -MMD -MP -c $$< -o $$@
 
 build/$(1)/$(1).js: $$($(1)_SRC) $$($(1)_CXX_MT) $(SHIM_DEPS) $$($(1)_HEADERS) Makefile
 	@mkdir -p build/$(1)
@@ -87,7 +90,7 @@ build/$(1)/$(1).js: $$($(1)_SRC) $$($(1)_CXX_MT) $(SHIM_DEPS) $$($(1)_HEADERS) M
 		-sINITIAL_MEMORY=64MB -sMAXIMUM_MEMORY=1GB $(WEB_STACK) \
 		-sEXPORTED_RUNTIME_METHODS=$(RUNTIME_METHODS) \
 		-lidbfs.js -sEXPORTED_FUNCTIONS=$(EXPORTS)$$($(1)_EXTRA_EXPORTS) \
-		-Wno-everything -O2 $(WEB_MODULE) \
+		-Wno-everything $(FRAME_LIMIT) -O2 $(WEB_MODULE) \
 		$(STATE_LINK) $$($(1)_LINK) $$($(1)_SRC) $$($(1)_CXX_MT) -o build/$(1)/$(1).js
 
 build/$(1)/$(1)-node.js: $$($(1)_SRC) $$($(1)_CXX_MT) $(SHIM_DEPS) $$($(1)_HEADERS) Makefile
@@ -98,7 +101,7 @@ build/$(1)/$(1)-node.js: $$($(1)_SRC) $$($(1)_CXX_MT) $(SHIM_DEPS) $$($(1)_HEADE
 		-sINITIAL_MEMORY=64MB -sMAXIMUM_MEMORY=1GB $(WEB_STACK) \
 		-sEXPORTED_RUNTIME_METHODS=$(RUNTIME_METHODS) \
 		-lidbfs.js -sEXPORTED_FUNCTIONS=$(EXPORTS)$$($(1)_EXTRA_EXPORTS) \
-		-Wno-everything -O2 -sMODULARIZE=1 -sEXPORT_NAME=makeEmu -sENVIRONMENT=node \
+		-Wno-everything $(FRAME_LIMIT) -O2 -sMODULARIZE=1 -sEXPORT_NAME=makeEmu -sENVIRONMENT=node \
 		$(STATE_LINK) $$($(1)_LINK) $$($(1)_SRC) $$($(1)_CXX_MT) -o build/$(1)/$(1)-node.js
 
 # Cooperative variant (no SharedArrayBuffer, no cross-origin isolation): the
@@ -125,7 +128,7 @@ build/$(1)/$(1)-coop.js build/$(1)/$(1)-lite.js: $$($(1)_SRC) $$($(1)_CXX_COOP) 
 		-sINITIAL_MEMORY=64MB -sMAXIMUM_MEMORY=1GB $(WEB_STACK) \
 		-sEXPORTED_RUNTIME_METHODS=$(RUNTIME_METHODS) \
 		-lidbfs.js -sEXPORTED_FUNCTIONS=$$(COOP_MODE_EXPORTS)$$($(1)_EXTRA_EXPORTS),$(COOP_EXPORTS) \
-		-Wno-everything -O2 $(WEB_MODULE) \
+		-Wno-everything $(FRAME_LIMIT) -O2 $(WEB_MODULE) \
 		$(STATE_LINK) $$($(1)_LINK) $$($$(COOP_MODE_SRC)) $$($(1)_CXX_COOP) -o $$@
 
 .PHONY: $(1) $(1)-coop
@@ -148,7 +151,7 @@ all: emu42 emu48 emu28 emu71 coop build/printer/printer.js
 
 PRINTER_SRC := $(wildcard targets/printer/*.cpp targets/printer/face/*.c)
 PRINTER_C := $(patsubst targets/printer/face/%.c,build/printer/%.o,$(filter %.c,$(PRINTER_SRC)))
-PRINTER_FLAGS := -O2 -ffp-contract=off -DNP_FACE_EMBED -DNP_FACE_BACKGROUND_ALPHA -Ithird_party/emu48plus/core/third_party/stb
+PRINTER_FLAGS := -O2 $(FRAME_LIMIT) -ffp-contract=off -DNP_FACE_EMBED -DNP_FACE_BACKGROUND_ALPHA -Ithird_party/emu48plus/core/third_party/stb
 PRINTER_DEPS := $(wildcard targets/printer/*.h targets/printer/face/*.h targets/printer/Art/*.face)
 
 build/printer/%.o: targets/printer/face/%.c $(PRINTER_DEPS) Makefile
