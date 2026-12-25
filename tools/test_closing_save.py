@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""The save that is sent while the tab closes arrives in the browser's storage.
+GPL-2.0-or-later.
+
+    python3 tools/test_closing_save.py http://127.0.0.1:8000/ [--browser firefox] [--rounds 20] [--least 19] [--card 4096]
+
+Each round types a number, waits, and closes the tab as a user does. The regular save is held back, so that only the
+closing one can bring the number. A page without the calculator then reads the time of the stored session, and the next
+visit shows the number, from the session or from the quick copy.
+
+--tabs: tab B has a number (and with --card a text in the card of port 2) that it has not saved. Then tab A saves, and B
+closes at once. What A stored must stay as it is, session and card.
+"""
+import argparse
+import sys
+import time
+
+from playwright.sync_api import sync_playwright
+
+from test_regular_save import Browser, card
+from test_two_tabs import SETTLED, enter, value
+
+STORED = """async () => { const name = (await indexedDB.databases()).map(db => db.name).find(name => name.endsWith("/persist"));
+    const db = await new Promise(done => { const open = indexedDB.open(name); open.onsuccess = () => done(open.result); });
+    const time = await new Promise(done => { const ask = db.transaction("FILE_DATA").objectStore("FILE_DATA").get("%s");
+        ask.onsuccess = () => done(ask.result ? +ask.result.timestamp : 0); });
+    db.close(); return time; }"""
+
+
+FILES = """async () => { const name = (await indexedDB.databases()).map(db => db.name).find(name => name.endsWith("/persist"));
+    const db = await new Promise(done => { const open = indexedDB.open(name); open.onsuccess = () => done(open.result); });
+    const files = await new Promise(done => { const out = [], ask = db.transaction("FILE_DATA").objectStore("FILE_DATA").openCursor();
+        ask.onsuccess = () => { const at = ask.result; if (!at) return done(out);
+            if (/\\/(sessions|cards)\\/./.test(at.key) && at.value.contents) out.push([at.key, +at.value.timestamp, at.value.contents]); at.continue(); }; });
+    db.close(); const all = {};
+    for (const [key, time, bytes] of files) { let a = 7; for (const byte of bytes) a = Math.imul(a ^ byte, 16777619) >>> 0; all[key.split("/persist/")[1]] = `${time}:${a}`; }
+    return all; }"""
+HOLD = "() => { try { regularSave.running = true; } catch { /* a version without it */ } }"
+
+
+def two_tabs(browser, args, empty):
+    """How often anything of tab A's save was changed by tab B, which closed without knowing it."""
+    harmed, shown, seen = 0, 0, set()
+    page = browser.tabs.open("48gx")
+    if args.card:
+        card(page, args.card)
+    enter(page, "111")
+    page.evaluate("saveSession()")
+    page.evaluate(SETTLED)
+    page.close(run_before_unload=True)
+    for number in range(args.rounds):
+        a, b = browser.tabs.open("48gx"), browser.tabs.open("48gx")
+        for tab in (a, b):
+            tab.evaluate(HOLD)
+        if args.card:
+            browser.tabs.store(b, 2, "B", f"TEXTOFTABB{number}")
+        enter(b, "333")
+        a.bring_to_front()
+        enter(a, str(2001 + number))
+        assert a.evaluate("saveSession()"), "VOID: tab A has not saved"
+        a.evaluate(SETTLED)
+        before = a.evaluate(FILES)
+        b.close(run_before_unload=True)
+        time.sleep(2)
+        look = browser.ctx.new_page()
+        look.goto(empty)
+        after = look.evaluate(FILES)
+        look.close()
+        changed = sorted(key.split("/")[0] for key in before if before[key] != after.get(key))
+        harmed += bool(changed)
+        seen.update(changed)
+        a.evaluate("() => { saveSession = async () => false; }")
+        a.close()
+        page = browser.tabs.open("48gx")
+        shown += value(page) == str(2001 + number)
+        page.close(run_before_unload=True)
+    good = not harmed and shown == args.rounds
+    print(f"{'PASS' if good else 'FAIL'} {args.label} {args.browser}, two tabs, card {args.card} KB: tab A's save was changed in {harmed} "
+          f"of {args.rounds} rounds {sorted(seen)}; the next visit showed tab A's number in {shown}", flush=True)
+    return not good
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("base")
+    parser.add_argument("--browser", default="chromium", choices=("chromium", "firefox"))
+    parser.add_argument("--rounds", type=int, default=20)
+    parser.add_argument("--least", type=int, default=19, help="so many saves of 20 must arrive")
+    parser.add_argument("--card", type=int, default=0, help="KB in port 2 of the HP-48GX")
+    parser.add_argument("--label", default="")
+    parser.add_argument("--tabs", action="store_true")
+    args = parser.parse_args()
+    arrived = lost = 0
+    with sync_playwright() as playwright:
+        browser = Browser(getattr(playwright, args.browser), args.base.rstrip("/") + "/")
+        empty = args.base.rstrip("/") + "/style.css"
+        if args.tabs:
+            try:
+                return two_tabs(browser, args, empty)
+            finally:
+                browser.end()
+        page = browser.tabs.open("48gx")
+        if args.card:
+            card(page, args.card)
+        path = page.evaluate("sessionPath(currentModel.modelId)")
+        for number in range(args.rounds):
+            page.evaluate(HOLD)
+            typed = str(1001 + number)
+            enter(page, typed)
+            page.wait_for_timeout(2500)
+            closing = time.time() * 1000
+            page.close(run_before_unload=True)
+            time.sleep(2)
+            look = browser.ctx.new_page()
+            look.goto(empty)
+            arrived += look.evaluate(STORED % path) >= closing - 5
+            look.close()
+            page = browser.tabs.open("48gx")
+            lost += value(page) != typed
+        browser.end()
+    good = arrived * 20 >= args.least * args.rounds
+    print(f"{'PASS' if good else 'FAIL'} {args.label} {args.browser}, card {args.card} KB: the closing save arrived in {arrived} of "
+          f"{args.rounds} rounds; the number was lost in {lost}", flush=True)
+    return not good
+
+
+if __name__ == "__main__":
+    sys.exit(main())
