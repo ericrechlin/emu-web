@@ -1259,6 +1259,11 @@ BOOL OpenDocument(LPCTSTR szFilename)
 	if (   !IsPortSize(Chipset.Port0Size) || !IsPortSize(Chipset.Port1Size)
 		|| !IsPortSize(Chipset.Port2Size))
 		goto read_err;
+	// every model has port 0 memory: without it the pages would point anywhere
+	if (Chipset.Port0Size == 0) goto read_err;
+	// HP38G and HP48 have no built-in port 2
+	if (Chipset.type == '6' || Chipset.type == 'A' || Chipset.type == 'S' || Chipset.type == 'G')
+		Chipset.Port2Size = 0;
 	Chipset.pc &= 0xFFFFF;
 	Chipset.d0 &= 0xFFFFF;
 	Chipset.d1 &= 0xFFFFF;

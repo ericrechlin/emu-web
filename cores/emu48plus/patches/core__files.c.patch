@@ -1,8 +1,20 @@
 diff --git a/core/files.c b/core/files.c
-index 46413cb..2e579bd 100644
+index 46413cb..ac5bf0f 100644
 --- a/core/files.c
 +++ b/core/files.c
-@@ -2089,7 +2089,12 @@ static HPALETTE CreateBIPalette(__unaligned BITMAPINFOHEADER CONST *lpbi)
+@@ -1259,6 +1259,11 @@ BOOL OpenDocument(LPCTSTR szFilename)
+ 	if (   !IsPortSize(Chipset.Port0Size) || !IsPortSize(Chipset.Port1Size)
+ 		|| !IsPortSize(Chipset.Port2Size))
+ 		goto read_err;
++	// every model has port 0 memory: without it the pages would point anywhere
++	if (Chipset.Port0Size == 0) goto read_err;
++	// HP38G and HP48 have no built-in port 2
++	if (Chipset.type == '6' || Chipset.type == 'A' || Chipset.type == 'S' || Chipset.type == 'G')
++		Chipset.Port2Size = 0;
+ 	Chipset.pc &= 0xFFFFF;
+ 	Chipset.d0 &= 0xFFFFF;
+ 	Chipset.d1 &= 0xFFFFF;
+@@ -2089,7 +2094,12 @@ static HPALETTE CreateBIPalette(__unaligned BITMAPINFOHEADER CONST *lpbi)
  
  static HBITMAP DecodeBmp(LPBMPFILE pBmp,BOOL bPalette)
  {
@@ -16,7 +28,7 @@ index 46413cb..2e579bd 100644
  
  	HBITMAP hBitmap = NULL;
  
-@@ -2100,38 +2105,51 @@ static HBITMAP DecodeBmp(LPBMPFILE pBmp,BOOL bPalette)
+@@ -2100,38 +2110,51 @@ static HBITMAP DecodeBmp(LPBMPFILE pBmp,BOOL bPalette)
  	// size of bitmap header information & check for bitmap
  	dwFileSize = sizeof(BITMAPFILEHEADER) + sizeof(BITMAPINFOHEADER);
  	if (   pBmp->dwFileSize < dwFileSize	// minimum size to read data from BITMAPFILEHEADER + BITMAPINFOHEADER
@@ -78,7 +90,7 @@ index 46413cb..2e579bd 100644
  	if (hBitmap == NULL) return NULL;
  
  	if (bPalette && hPalette == NULL)
-@@ -2426,7 +2444,7 @@ static HBITMAP DecodeGif(LPBMPFILE pBmp,DWORD *pdwTransparentColor,BOOL bPalette
+@@ -2426,7 +2449,7 @@ static HBITMAP DecodeGif(LPBMPFILE pBmp,DWORD *pdwTransparentColor,BOOL bPalette
  						if (bEndCodeSeen) continue;
  
  						nBitsAvailable = 8;
