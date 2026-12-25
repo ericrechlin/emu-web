@@ -18,6 +18,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import shutil
 import signal
 import struct
@@ -57,6 +58,14 @@ def nibbles(text):
 
 
 MARKS = [nibbles(f"MARK{n:02d}KEEPTHISLINE") for n in range(20)]
+
+
+VERSION = """async () => { const sum = async data => [...new Uint8Array(await crypto.subtle.digest('SHA-256', data))].slice(0, 6).map(b => b.toString(16).padStart(2, '0')).join('');
+  const found = { script: [...document.scripts].map(s => s.src.split('/').pop()).filter(Boolean).join(' '), worker: Boolean(navigator.serviceWorker?.controller) };
+  for (let i = 0; i < localStorage.length; i++) { const key = localStorage.key(i), value = localStorage.getItem(key);
+    if (/71/.test(key)) found[key] = value.length < 200 ? value : `${value.slice(0, 13)} ${value.length} ${globalThis.crypto?.subtle ? await sum(new TextEncoder().encode(value)) : ''}`; }
+  if (location.protocol === 'http:') found.wasm = await sum(await (await fetch('build/emu71/emu71.wasm')).arrayBuffer());
+  return JSON.stringify(found); }"""
 
 
 def lif_image():
@@ -119,10 +128,11 @@ class Look:
     """A page of one model in the profile."""
     def __init__(self, playwright, args, profile, site):
         options = {"headless": True, "viewport": {"width": 1200, "height": 900}}
-        self.args, self.site = args, site
+        self.args, self.site, self.told = args, site, []
         self.context = getattr(playwright, args.browser).launch_persistent_context(profile, **options)
         self.page = self.context.pages[0] if self.context.pages else self.context.new_page()
         self.page.on("pageerror", lambda error: say(f"page error: {str(error)[:140]}"))
+        self.page.on("console", lambda line: line.type in ("error", "warning") and "willReadFrequently" not in line.text and say(f"console: {line.text[:400]}"))
 
     def model(self, name):
         if self.args.lite:
@@ -131,11 +141,46 @@ class Look:
             self.page.goto("about:blank")
             self.page.goto(f"http://127.0.0.1:{self.args.port}/?build={self.args.build}#{name}")
         if name == "71b":
-            ready(self.page, self.args)
+            version = self.page.evaluate(VERSION)
+            say("version:", version)
+            if not self.args.lite:      # the same address served the other version before
+                folder = self.args.new if self.args.stage == "open" else self.args.old
+                expected = re.search(r"app\.js\?v=\w+", (folder / "index.html").read_text())[0]
+                assert expected in version, f"THE WRONG VERSION RUNS, not {expected}"
+            try:
+                ready(self.page, self.args, first=self.listen)
+            except Exception:
+                self.where()
+                raise
         else:
             self.page.wait_for_function("() => { try { return Boolean(currentModel && C.docAvail()); } catch (e) { return false; } }", timeout=90000)
             self.page.wait_for_timeout(2500)
         return self.page
+
+    def listen(self, page):
+        """What the page says about the drives at the start."""
+        for _ in range(6):
+            page.wait_for_timeout(500)
+            if page.evaluate("() => $('confirmdlg').open"):
+                self.told.append(page.locator("#confirm-text").text_content())
+                say("the page says:", self.told[-1])
+                page.locator("#confirm-ok").click()
+
+    def where(self):
+        """The page did not get ready: what does it stand in?"""
+        if self.args.browser != "chromium":
+            return
+        session, frames = self.context.new_cdp_session(self.page), []
+        session.on("Debugger.paused", lambda event: frames.append(event["callFrames"]))
+        session.send("Debugger.enable")
+        session.send("Debugger.pause")
+        end = time.monotonic() + 5
+        while not frames and time.monotonic() < end:
+            session.send("Browser.getVersion")
+        say("the page stands in:", " < ".join(frame["functionName"] or "?" for frame in frames[0][:20]) if frames else "nothing")
+        if frames:
+            session.send("Debugger.resume")
+            say("text:", repr(self.page.evaluate("() => [globalThis.__emuwebReady, typeof EMU === 'undefined' ? null : EMU, document.getElementById('status')?.textContent, document.body.innerText.slice(0, 300)]")))
 
     def stored(self):
         self.page.goto((Path(self.site) / "index.html").as_uri() if self.args.lite else f"http://127.0.0.1:{self.args.port}/BUILD-INFO.txt")
@@ -198,6 +243,8 @@ def stage_prepare(look, place):
     assert "OLD00" in first, f"no command reaches the drive: {first!r}"
     prompt(page)
     say("before: drive", json.dumps(drive(page)), "memory", memory(page), save(page))
+    if look.args.lite:
+        page.wait_for_timeout(15000)    # Chromium writes the settings of a page opened from a file only after a while
     (place / "shown.json").write_text(json.dumps(shown))
 
 
@@ -229,7 +276,7 @@ def stage_again(look, place):
 
 def stage_open(look, place):
     page = look.model("71b")
-    result = {"drive": drive(page), "memory": memory(page), "cat": [True, cat(page, 1)],
+    result = {"told": look.told, "drive": drive(page), "memory": memory(page), "cat": [True, cat(page, 1)],
               "status": page.evaluate("() => document.getElementById('status')?.textContent"),
               "copy": command(page, 'COPY "KEEP" TO "AFTER:HDRIVE1"', 60000)}
     result["again"], result["saved"] = drive(page), save(page)

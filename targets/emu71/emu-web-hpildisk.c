@@ -127,6 +127,23 @@ static char driveError[256];
 // folder). The error text is empty when it worked
 EMSCRIPTEN_KEEPALIVE const char *emuDriveError(void) { return driveError; }
 
+// What the user is to be told of a drive, once; empty when there is nothing
+EMSCRIPTEN_KEEPALIVE const char *emuDriveNews(int drive)
+{
+	static char text[HPIL_DISK_NEWS];
+	TCHAR path[MAX_PATH], full[MAX_PATH];
+	struct stat info;
+
+	text[0] = 0;
+	if (!HpilDiskNews((UINT) drive, text, sizeof(text))) return text;
+	// A Large Screen calculator has default images from the start. An image that
+	// does not exist is no fault, whatever error its opening gave.
+	ReadSettingsString("HPILDrives", drive ? "Drive2" : "Drive1", "", path, ARRAYSIZEOF(path));
+	HpilDiskFullPath(path, full);
+	if (stat(full, &info) != 0) text[0] = 0;
+	return text;
+}
+
 EMSCRIPTEN_KEEPALIVE int emuDriveAttach(int drive, const char *path, int readOnly, int defaultSectors)
 {
 	UINT state;

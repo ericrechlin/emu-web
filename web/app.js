@@ -2591,7 +2591,8 @@ function showQuestion(title, text, okLabel, cancelLabel, value) {
   $("confirm-text").textContent = text;
   $("confirm-ok").textContent = okLabel || "OK";
   $("confirm-cancel").textContent = cancelLabel || "Cancel";
-  $("confirm-ok").classList.toggle("danger", !typing);
+  $("confirm-cancel").hidden = cancelLabel === null;   // nothing to decide: only OK
+  $("confirm-ok").classList.toggle("danger", !typing && cancelLabel !== null);
   input.hidden = !typing;
   input.value = typing ? value : "";
   return new Promise((resolve) => {
@@ -2608,7 +2609,7 @@ function showQuestion(title, text, okLabel, cancelLabel, value) {
     dlg.addEventListener("close", onClose);
     dlg.returnValue = "";
     dlg.showModal();
-    (typing ? input : $("confirm-cancel")).focus();
+    (typing ? input : $(cancelLabel === null ? "confirm-ok" : "confirm-cancel")).focus();
   });
 }
 
@@ -7395,6 +7396,15 @@ function driveStatus(drive) {
   return JSON.parse(Mod.UTF8ToString(Mod._emuDriveJson()));
 }
 const driveError = () => Mod.UTF8ToString(Mod._emuDriveError());
+// A disk that was left in the middle of a write, or one that could not be
+// opened at the start: the core keeps the sentence until it is asked
+function tellDriveNews() {
+  if (!HAS_LIF || !Mod?._emuDriveNews || !C.docAvail()) return;
+  for (const drive of [0, 1]) {
+    const text = Mod.UTF8ToString(Mod._emuDriveNews(drive));
+    if (text) askDialog("HP-IL Drives", text, "OK", null);
+  }
+}
 const imageName = (path) => path.slice(path.lastIndexOf("/") + 1);
 const imageStamp = new Map();   // the images' last write the page has stored
 
@@ -7711,7 +7721,7 @@ function wireHpil() {
     });
   };
   setInterval(() => {
-    persistDrives();
+    persistDrives().then(tellDriveNews);
     if (paneVisible("hpil")) updateDoslink();
     if (!LITE && HAS_PORTS && paneVisible("modules")) renderModules();
   }, 1500);
