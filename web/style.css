@@ -136,8 +136,9 @@ dialog h3 { margin: 4px 0 8px; font-size: 15px; }
 button.primary { border-color: var(--accent); }
 button.danger { border-color: #c0573f; }
 
+/* Its background is dark in both color schemes, so its text, links and buttons are the dark scheme's. */
 #coi-help { max-width: 74ch; background: #2a1f1f; border: 1px solid #7a3b3b; border-radius: 6px;
-  padding: 14px 18px; }
+  padding: 14px 18px; color-scheme: dark; color: var(--text); }
 #coi-help h2 { font-size: 17px; margin: 0 0 8px; }
 #coi-help code, #coi-help pre { background: #0006; border-radius: 4px; padding: 1px 5px; font-family: var(--mono); }
 #coi-help pre { padding: 8px; white-space: pre-wrap; }

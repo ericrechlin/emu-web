@@ -10,6 +10,7 @@
 - HP-71B: ON and then **Paste** while a command writes to a disk broke the command off, and the disk could list a file that was not completely written. Paste now waits until the cursor blinks. When it does not, the page says that the calculator is busy and nothing is pasted.
 - HP-71B: a command that shows its result in steps, such as `CAT`, could stop at its first line until a key was pressed. It now goes on by itself.
 - HP-71B: when a disk image cannot be opened at the start, a message now names it and says why. The file is kept as it is.
+- When emu-web cannot start, for example because the page was opened as a file, the message that says why can be read in the light color scheme too. Its text was dark on a dark background.
 - The page's self test for developers no longer runs on a released page, where a link with `?selftest=1` replaced the saved calculator.
 - HP 48G, 48G+ and 48GX: the DEL legend is centered on its key.
 - The rounded corners of the photo-realistic faceplates no longer have a light rim. The pixels at the edge now have the color of the case.

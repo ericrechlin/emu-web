@@ -148,6 +148,8 @@ CHECKS = [
     ("emu71-bigscreen", "browser", [PY, "tools/test_emu71_bigscreen.py", "--base", BASE]),
     ("emu71-main-ram", "browser", [PY, "tools/test_emu71_main_ram.py", "--base", BASE]),
     ("emu71-beep", "browser", [PY, "tools/test_emu71_beep.py", BASE]),
+    ("start-help", "browser", [PY, "tools/test_start_help.py"]),
+    ("start-help-firefox", "browser", [PY, "tools/test_start_help.py", "--browser", "firefox"]),
     ("emu71-paste", "browser", [PY, "tools/test_emu71_paste.py", "--base", BASE]),
     ("emu71-paste-coop", "browser", [PY, "tools/test_emu71_paste.py", "--base", BASE, "--build", "coop"]),
     ("emu71-paste-large-screen", "browser", [PY, "tools/test_emu71_paste.py", "--base", BASE, "--large-screen"]),
