@@ -3352,10 +3352,11 @@ async function openStatePath(path, displayName, gen = ++loadGen, ask = false) {
   // The core may discover the destination model only after opening the file.
   // Checkpoint the outgoing document first. A resume from its own session
   // must leave that input file intact.
+  let entry;   // the model that the question was about
   if (currentModel?.modelId && path === sessionPath(currentModel.modelId)) {
     if (HAS_CARDS && !await preserveCards()) return false;
   } else {
-    const entry = ask && stateModel(path, stateEntry);
+    entry = ask ? stateModel(path, stateEntry) : null;
     if (entry && entry.modelId === currentModel?.modelId && C.docAvail()) {
       // Another tab may have saved this calculator: then saveBeforeSwitch
       // asks about the one that runs here, and the saved one stays.
@@ -3378,8 +3379,10 @@ async function openStatePath(path, displayName, gen = ++loadGen, ask = false) {
   wantedSkin = null;
   if (r === 1) {
     // The state file determines the model; sync UI identity to the core.
-    const entry = runningSkin();
-    await commitIdentity(gen, entry, { restoreLiteLayout: true });
+    const opened = runningSkin();
+    if (entry !== undefined && ask && entry?.modelId !== opened.modelId)
+      console.warn(`the head of ${displayName} names ${entry?.modelId || "no model"}, the core opened ${opened.modelId || opened.title}`);
+    await commitIdentity(gen, opened, { restoreLiteLayout: true });
     if (HAS_CARDS && storageReady) await syncPersist();
     if (gen === loadGen) status(`opened ${displayName}`);
     checkModulesSoon(`opening ${displayName}`, restored);
