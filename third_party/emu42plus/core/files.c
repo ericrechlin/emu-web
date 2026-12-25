@@ -2189,7 +2189,7 @@ static HBITMAP DecodeGif(LPBMPFILE pBmp,DWORD *pdwTransparentColor,BOOL bPalette
 						if (bEndCodeSeen) continue;
 
 						nBitsAvailable = 8;
-						while (nBitsAvailable != 0)
+						while (nBitsAvailable != 0 && !bEndCodeSeen)
 						{
 							INT nBitsCopied = (nBitsNeeded < nBitsAvailable)
 											? nBitsNeeded
