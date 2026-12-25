@@ -154,6 +154,8 @@ CHECKS = [
     ("reset-memory", "browser", [PY, "tools/test_reset_memory.py", BASE]),
     ("two-tabs", "browser", [PY, "tools/test_two_tabs.py", BASE]),
     ("two-tabs-firefox", "browser", [PY, "tools/test_two_tabs.py", BASE, "--browser", "firefox"]),
+    ("own-rom", "browser", [PY, "tools/test_own_rom.py", BASE]),
+    ("own-rom-firefox", "browser", [PY, "tools/test_own_rom.py", BASE, "--browser", "firefox"]),
     *[(f"typing-order-{model}", "browser", [PY, "tools/test_typing_order.py", BASE, "--repeats", "1", "--only", model.upper()])
       for model in ("17bii", "38g", "48gx")],
     ("make-deps", "browser", [PY, "tools/test_make_deps.py"]),
@@ -174,6 +176,7 @@ CHECKS = [
     ("lite-display-timing", "lite", [PY, "tools/test_lite_timing.py", "--lite", "{lite-package}"]),
     ("lite-keys-after-pause", "lite", [PY, "tools/test_keys_after_pause.py", "--lite", "{lite-package}"]),
     ("lite-two-tabs", "lite", [PY, "tools/test_two_tabs.py", "--lite", "{lite-package}"]),
+    ("lite-own-rom", "lite", [PY, "tools/test_own_rom.py", "--lite", "{lite-package}"]),
     ("lite-first-start", "lite", [PY, "tools/test_emu71_first_start.py", "--lite", "{lite-package}"]),
 ]
 
@@ -191,6 +194,7 @@ SECONDS = {"keyboard-symbols-graphing": 870, "keyboard-symbols-49": 275, "keyboa
            "loading-files": 510, "loading-files-firefox": 530,
            "keys-after-pause-71b": 300, "lite-keys-after-pause": 500, "reset-memory": 350,
            "two-tabs": 420, "two-tabs-firefox": 420, "lite-two-tabs": 180,
+           "own-rom": 150, "own-rom-firefox": 150, "lite-own-rom": 60,
            "emu71-first-start": 480, "lite-first-start": 120}
 
 MANUAL = {

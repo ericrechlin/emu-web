@@ -59,6 +59,7 @@ let storageReady = false;
 let uploadedRoms = new Set();
 let userModules = new Set();   // HP-71B module files from "Upload module file…"
 let userRoms = new Set();      // ROMs dropped on the calculator or from IndexedDB: they override bundled ones
+let startedLast = null;        // the calculator that is to run, also if it did not start
 let bundledLoaded = new Set(); // bundled ROMs staged into the asset dir
 const newStagingPath = () => `/tmp/open-${Date.now()}-${++stagingUid}.${STATE_EXT}`;
 const PERSIST = "/persist";
@@ -1996,6 +1997,7 @@ function wireAppearance() {
     syncAppearance();
   };
   $("b-rom-load").onclick = () => $("f-rom").click();
+  $("b-rom-load").after($("b-rom-included"));
   $("b-skin-remove").onclick = () => chooseFace(lastKmlFor(appearanceModel));
 }
 
@@ -2015,6 +2017,7 @@ function syncMenus() {
   }).join("") + (entry && !entry.modelId ? option(entry) : "");
   skin.value = entry ? (entry.defaultKml || entry.kml) : (lastKmlFor(modelId) || "");
   calc.disabled = skin.disabled = emulatorSwitchPending;
+  $("b-rom-included").hidden = !userRoms.has(romEntry()?.rom);
   $("b-new").title = entry ? `Start ${entry.modelName || "this calculator"} again with cleared memory` : "";
   if (!LITE) syncAppearance();
 }
@@ -2265,6 +2268,7 @@ function showStartupToast(message = "") {
 
 async function newCalculator(entry, gen = ++loadGen, { manual = false } = {}) {
   releaseHeldKeys();
+  startedLast = entry;
   const staged = await stageKml(entry);
   if (gen !== loadGen) return false;
   if (staged !== true) return loadFailed(staged, () => newCalculator(entry, undefined, { manual }));
@@ -5019,6 +5023,7 @@ function wireUI() {
     await uploadState(f);
   };
 
+  $("b-rom-included").onclick = () => useIncludedRom().catch((err) => status(`the included ROM could not be used: ${err.message}`, true));
   $("b-resume").onclick = async () => {
     if (stackStartup) await stackStartup;
     if (!Mod.FS.analyzePath(STATE_PERSIST).exists) return;
@@ -5978,9 +5983,15 @@ async function addRomFiles(files) {
       if (use) name = currentModel.rom;
     }
     const bytes = new Uint8Array(await f.arrayBuffer());
+    const included = (await bundledRomIndex())[includedRom(name)];
     if (generation !== loadGen) return;
-    // The cores accept both packed and nibble-expanded ROM bytes. There
-    // is no reliable first-page nibble signature for all supported models.
+    // The cores accept both packed and nibble-expanded ROM bytes; the
+    // included ROM of this name is packed.
+    const size = included && (bytes.some((byte) => byte & 0xf0) ? 1 : 2) * included.bytes;
+    if (size && f.size !== size) {
+      rejectRom(f, `it has ${f.size} bytes, but a ROM for ${name} has ${size}. The ROM in use stays`);
+      continue;
+    }
     uploadedRoms.add(name);
     userRoms.add(name);
     bundledLoaded.delete(name);
@@ -5992,6 +6003,41 @@ async function addRomFiles(files) {
     const persisted = await persistBytes(`roms/${name}`, bytes);
     status(`ROM ${persisted ? "stored" : "loaded for this session (storage unavailable)"}: ${name}` + (currentModel ? ` — reload ${currentModel.title}` : ""));
   }
+}
+
+// The way back from a ROM file of the user's own. Another file of the right
+// size can still be no ROM; the calculator then runs nonsense, so the user
+// says whether it is worth keeping.
+function romEntry() { return currentModel || (catalog.includes(startedLast) ? startedLast : null); }
+async function useIncludedRom() {
+  if (stackStartup) await stackStartup;
+  const name = romEntry()?.rom, fs = Mod.FS;
+  if (!name || !userRoms.has(name)) return;
+  if (!await confirmDialog("Use the included ROM again?",
+      `Your ROM file ${name} is removed from this browser, and the page is loaded again with the included ROM. ` +
+      "No calculator is deleted.", "Use the included ROM")) return;
+  const running = currentModel?.modelId && C.docAvail() ? currentModel : null;
+  const stored = running && storageReady && fs.analyzePath(sessionPath(running.modelId)).exists;
+  if (running && (!stored || !await confirmDialog(`Keep this ${running.modelName || running.title} as it is now?`,
+      "If the calculator did not work properly with your ROM file, go back to how it was last saved.",
+      "As last saved", "As it is now")) && !await saveBeforeSwitch()) return;
+  for (const file of fs.analyzePath(`${PERSIST}/roms`).exists ? fs.readdir(`${PERSIST}/roms`) : [])
+    if (file.toLowerCase() === name.toLowerCase()) fs.unlink(`${PERSIST}/roms/${file}`);
+  // A ROM file that could not start had the saved calculators set aside.
+  for (const modelId of new Set(catalog.filter((e) => e.rom === name && e.modelId).map((e) => e.modelId))) {
+    const path = sessionPath(modelId), start = path.replace(/[^.]+$/, "set-aside");
+    if (running || !storageReady || fs.analyzePath(path).exists) continue;
+    const folder = path.slice(0, path.lastIndexOf("/"));
+    const aside = (fs.analyzePath(folder).exists ? fs.readdir(folder) : []).map((file) => `${folder}/${file}`)
+      .filter((file) => file.startsWith(start)).sort((a, b) => fs.stat(b).mtime - fs.stat(a).mtime)[0];
+    if (aside) fs.rename(aside, path);
+  }
+  if (storageReady && !await syncPersist()) {
+    status("The browser could not remove your ROM file.", true);
+    return;
+  }
+  emulatorSwitchPending = true;   // what runs now is saved, or is not to be
+  location.reload();
 }
 
 // ---- bundled ROMs (tools/bundled-roms.json, served at bundled-roms/) ----
@@ -6024,7 +6070,8 @@ function bundledRomIndex() {
 // Resolves true when the ROM is in place, "" when none is bundled, or a
 // message saying why the bundled copy could not be used.
 let stagedFirmware = new Map();
-async function stageBundledRom(name, source = (EMU === "emu48" && name === "rom.49g" ? "rom-215.49g" : name), generation = loadGen) {
+const includedRom = (name) => EMU === "emu48" && name === "rom.49g" ? "rom-215.49g" : name;
+async function stageBundledRom(name, source = includedRom(name), generation = loadGen) {
   const path = `${ASSET_DIR}/${name}`;
   const inPlace = () => userRoms.has(name) || stagedFirmware.get(name) === source ||
     (!stagedFirmware.has(name) && Mod.FS.analyzePath(path).exists);
@@ -7822,8 +7869,8 @@ function wireEmu71Web() {
       row.append($("ls-copy"));
       $("ls-copy").hidden = !terminalFace;
     }
-    if (HAS_LIF) row.append($("b-rom-load"));
-    else if ($("b-rom-load").parentNode === row) $("b-skin-remove").before($("b-rom-load"));
+    if (HAS_LIF) row.append($("b-rom-load"), $("b-rom-included"));
+    else if ($("b-rom-load").parentNode === row) $("b-skin-remove").before($("b-rom-load"), $("b-rom-included"));
     const heading = $("lif-block").querySelector("h3");
     if (heading) heading.textContent = "HP-71B files";
   }

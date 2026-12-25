@@ -373,7 +373,8 @@ You can then print stack level 1 with `PR1`.
 - Over plain http from a network address the faster threaded build is
   unavailable (see above). Each browser profile
   keeps its own added ROMs and saved state. To go back to an included ROM
-  after adding your own, clear this site's data in the browser.
+  after adding your own, choose **Use included ROM** beside **Load ROM…**
+  (in a Lite page beside **Resume state**).
 - Two tabs with the same calculator: the tab that saves first is kept. The
   other one goes on running, but says that it is not saved any more. Reload
   it, or use **Save state** first to keep its calculator too.

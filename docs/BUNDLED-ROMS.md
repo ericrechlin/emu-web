@@ -102,5 +102,6 @@ Emu42 uses one revision of each model, the file named in the table. Not bundled:
 ## User ROMs
 
 A ROM file dropped on the calculator overrides the bundled image of
-the same name, now and on later visits (IndexedDB). Clearing the site's
-data returns to the bundled ROMs.
+the same name, now and on later visits (IndexedDB). It must have the size of
+the bundled image, or twice that with one nibble per byte. **Use included
+ROM** removes it again.
