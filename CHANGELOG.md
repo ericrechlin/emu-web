@@ -2,6 +2,10 @@
 
 ## [1.1]
 
+- Two tabs with the same calculator: a tab no longer writes its calculator over one that another tab has saved since. It keeps its own calculator, says that it is not saved, and offers to reload.
+- A ROM file of the wrong size is refused, and the message names the right size. **Use included ROM** removes a ROM file of your own again; the saved calculators stay.
+- HP-28C: a new or reset calculator no longer loses its stack when the page first saves it. A calculator or state file that 1.0 saved at that moment opens with its stack, unless the calculator had been reset after earlier use.
+- The page's self test for developers no longer runs on a released page, where a link with `?selftest=1` replaced the saved calculator.
 - HP 48G, 48G+ and 48GX: the DEL legend is centered on its key.
 - The rounded corners of the photo-realistic faceplates no longer have a light rim. The pixels at the edge now have the color of the case.
 - When the connection breaks while a calculator loads, the message says so. Before, the page could ask for a ROM file that the site has, or show the text of a programming error in Firefox.
