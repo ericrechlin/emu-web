@@ -56,11 +56,13 @@ def watch(seconds):
 # Types a line, as Paste does it, and waits until the calculator has carried it out and rests again.
 # Paste writes into the display's memory. While the calculator is still busy with the ON key or the
 # line before, the text can be cleared again, and ENTER finds an empty line. So: the empty prompt first,
-# then the text must stand in the display, and after ENTER it must be gone before the rest counts.
+# then the text must stand in the display, and after ENTER it must be gone. A CPU at rest is not the end
+# either, it also rests within a command: the end is the cursor in a line, or a text that waits for a key.
 COMMAND = """async ([text, limit]) => {
   const display = () => { const n = Mod.UTF8ToString(Mod._emuMemRead(0x2f480, 192)); let s = "";
     for (let i = 0; i < n.length; i += 2) s += String.fromCharCode(parseInt(n[i + 1] + n[i], 16)); return s; };
   const empty = () => C.displayOn() && Mod._emuIsAsleep() && Mod.UTF8ToString(Mod._emuMemRead(0x2f47e, 4)) === "10E3";
+  const waits = () => { const [cursor, text] = Mod.UTF8ToString(Mod._emuMemRead(0x2f479, 2)); return !(parseInt(cursor, 16) & 4) || Boolean(parseInt(text, 16) & 4); };
   const still = async (what, looks, ms) => { let n = 0; return waitUntil(() => (n = what() ? n + 1 : 0) >= looks, ms); };
   const typed = (">" + text).slice(0, 94), stands = () => display().startsWith(typed), notes = [];
   let there = false;
@@ -74,7 +76,7 @@ COMMAND = """async ([text, limit]) => {
   }
   if (!there) return [false, display().replace(/\\0.*/, ""), notes];
   await pressKeys([13]);
-  const ended = await still(() => Mod._emuIsAsleep() && (!text || !stands()), 13, limit);
+  const ended = await still(() => Mod._emuIsAsleep() && waits() && (!text || !stands()), 13, limit);
   lastCopied = "";
   cc("emuStackCopy", null, [], []);
   return [Boolean(ended), lastCopied, notes];
