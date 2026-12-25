@@ -2398,20 +2398,25 @@ const sessionPath = (modelId) =>
   `${PERSIST}/sessions/${EMU}-${String(modelId).replace(/[^A-Za-z0-9]/g, "_")}.${STATE_EXT}`;
 
 const checkpointKey = (family, modelId) => `${family}:checkpoint:${modelId}`;
-// A copy of the calculator outside IndexedDB: its time, the times of the
-// sessions it follows, the stored one first (missing in a copy of version
-// 1.0), and the state file.
-function readCheckpoint(text) {
-  const parts = (text || "").split(":"), timestamp = Number(parts[0]);
+const followsKey = (key) => key.replace(":checkpoint", ":checkpoint-follows");
+// A copy of the calculator outside IndexedDB: its time and the state file, in the
+// form that version 1.0 reads too. The times of the sessions it follows, the stored
+// one first, stand beside it with the copy's own time (version 1.0 writes none;
+// 1.0.1 wrote them into the copy, between the time and the state file).
+function readCheckpoint(text, beside) {
+  const parts = (text || "").split(":"), timestamp = Number(parts[0]), [of, times] = (beside || "").split(":");
   if (parts.length < 2 || !(timestamp > 0)) return null;
-  return { timestamp, follows: parts.length > 2 ? parts[1].split(",").map(Number) : null, data: parts.at(-1) };
+  const follows = parts.length > 2 ? parts[1] : of === parts[0] ? times : "";
+  return { timestamp, follows: follows ? follows.split(",").map(Number) : null, data: parts.at(-1) };
 }
+const storedCheckpoint = (key) => readCheckpoint(readPref(key, ""), readPref(followsKey(key), ""));
+function dropCheckpoint(key) { clearPref(key); clearPref(followsKey(key)); }
 // The time of the session in IndexedDB as this tab knows it; 0 if there is none.
 const storedTime = (path) => Mod.sessionFiles?.timeOf(path) || 0;
 // Is another tab saving this calculator? Its copy says so, unless that tab
 // loaded an older session than this one: then its save will be refused.
 function foreignCheckpoint(modelId) {
-  const copy = readCheckpoint(LITE ? LITE.checkpointText() : readPref(checkpointKey(EMU, modelId), ""));
+  const copy = LITE ? LITE.storedCheckpoint() : storedCheckpoint(checkpointKey(EMU, modelId));
   const path = sessionPath(modelId);
   return !!copy && !isOwnTime(path, copy.timestamp) && !(copy.follows?.[0] < storedTime(path));
 }
@@ -2429,11 +2434,12 @@ function writeCheckpoint(key, bytes, timestamp, follows) {
   let text = "";
   for (let at = 0; at < bytes.length; at += 8192)
     text += String.fromCharCode(...bytes.subarray(at, at + 8192));
-  writePref(key, `${timestamp}:${follows}:${btoa(text)}`);
+  writePref(followsKey(key), `${timestamp}:${follows}`);
+  writePref(key, `${timestamp}:${btoa(text)}`);
 }
 // Removes a model's copy, or only one that is not newer than timestamp.
 function clearCheckpoint(key, timestamp = Infinity) {
-  if (!(parseInt(readPref(key, ""), 10) > timestamp)) clearPref(key);
+  if (!(parseInt(readPref(key, ""), 10) > timestamp)) dropCheckpoint(key);
 }
 function restoreCheckpoints(modelId = "") {
   if (!SESSIONS || !storageReady) return;
@@ -2445,10 +2451,10 @@ function restoreCheckpoints(modelId = "") {
     const key = full.slice(PREF.length + 1), path = sessionPath(key.slice(start.length));
     if (modelId && key !== start + modelId) continue;
     try {
-      const copy = readCheckpoint(readPref(key, ""));
+      const copy = storedCheckpoint(key);
       if (!copy) throw new Error("not a saved calculator");
       const { timestamp } = copy;
-      if (fs.analyzePath(path).exists && !followsStored(copy, fs.stat(path).mtime.getTime())) { clearPref(key); continue; }
+      if (fs.analyzePath(path).exists && !followsStored(copy, fs.stat(path).mtime.getTime())) { dropCheckpoint(key); continue; }
       const bytes = Uint8Array.from(atob(copy.data), (c) => c.charCodeAt(0));
       fs.mkdirTree(path.slice(0, path.lastIndexOf("/")));
       fs.writeFile(path, bytes);
@@ -2457,7 +2463,7 @@ function restoreCheckpoints(modelId = "") {
       restored.push([key, timestamp]);
     } catch (error) {
       console.warn("could not restore the copy of a calculator", error);
-      clearPref(key);
+      dropCheckpoint(key);
     }
   }
   if (restored.length) void syncPersist().then((ok) => {
@@ -2493,7 +2499,7 @@ async function saveSession(leaving = false) {
   if (savedElsewhere.has(path)) {
     checkpointKept = false;
     if (LITE) LITE.clearCheckpoint(checkpoint);
-    else if (readCheckpoint(readPref(copyKey, ""))?.timestamp === timestamp) clearPref(copyKey);
+    else if (storedCheckpoint(copyKey)?.timestamp === timestamp) dropCheckpoint(copyKey);
   } else if (!LITE && persisted) clearCheckpoint(copyKey, timestamp);
   return persisted;
 }

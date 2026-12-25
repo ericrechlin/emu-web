@@ -234,6 +234,7 @@ MANUAL = {
     "test_emu71_drive_from_1_0.py": "needs the packages of version 1.0 and of this one; a drive image that 1.0 wrote to",
     "test_hosting.py": "needs --package DIR (an unpacked release); each hosting path, Chromium and Firefox",
     "test_saved_by_1_0.py": "needs the unpacked packages of version 1.0 and of this one, web and Lite, Chromium and Firefox",
+    "test_back_to_1_0.py": "needs the unpacked packages of version 1.0 and of this one, web and Lite, Chromium and Firefox",
     "test_update_cache.py": "stages two releases; the update shows the new faceplate",
     "test_coop_lock.py / test_key_order.py": "stress runs of the single-thread build",
     "test_emu48_sd_card.py": "SD card images on the HP 49g+ and 50g",

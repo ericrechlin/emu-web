@@ -321,15 +321,17 @@
     });
   }
 
-  function checkpointText() {
-    try { return localStorage.getItem(checkpointKey) || ""; } catch { return ""; }
+  function storedCheckpoint() {
+    try { return readCheckpoint(localStorage.getItem(checkpointKey), localStorage.getItem(followsKey(checkpointKey))); }
+    catch { return null; }
   }
 
   function checkpoint(data, timestamp, follows) {
     // The native IDBFS still holds the calculator and every peripheral. A
     // synchronous copy covers a reload before that transaction can finish.
     try {
-      const saved = `${timestamp}:${follows}:${base64(data)}`;
+      const saved = `${timestamp}:${base64(data)}`;
+      localStorage.setItem(followsKey(checkpointKey), `${timestamp}:${follows}`);
       localStorage.setItem(checkpointKey, saved);
       return saved;
     }
@@ -339,7 +341,7 @@
   function clearCheckpoint(saved) {
     try {
       if (saved === undefined || localStorage.getItem(checkpointKey) === saved)
-        localStorage.removeItem(checkpointKey);
+        for (const key of [checkpointKey, followsKey(checkpointKey)]) localStorage.removeItem(key);
     } catch { /* IDBFS is still available */ }
   }
 
@@ -348,7 +350,7 @@
       const saved = localStorage.getItem(checkpointKey);
       if (!saved) return;
       const path = sessionPath(payload.model);
-      const copy = readCheckpoint(saved);
+      const copy = storedCheckpoint();
       if (!copy) return console.warn("The local checkpoint is not one of this version");
       const fs = Mod.FS;
       // A browser reload can expose an older copy of localStorage even
@@ -964,7 +966,7 @@
   globalThis.emuWebLite = { ...payload, copyValue, namespace, readAsset, fit, notice, ready: finishBoot,
     focusToolbar: () => (toolbar.hidden ? expandHeader : stackLink.hidden ? theme : stackLink).focus({ preventScroll: true }),
     preferredKml,
-    checkpointText, checkpoint, clearCheckpoint, restoreCheckpoint, documentChanged,
+    storedCheckpoint, checkpoint, clearCheckpoint, restoreCheckpoint, documentChanged,
     prepareFace, loadFacePixels, storeFacePixels,
     pasteDigits: payload.model === "21S" ? paste21s : null };
 })();

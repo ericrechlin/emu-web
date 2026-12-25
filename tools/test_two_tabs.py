@@ -283,7 +283,7 @@ def failing(page):
         show(page)
         assert not question(page, "", 2.5), f"a question after a save that failed ({number})"
     copy, stored = page.evaluate("""() => { const path = sessionPath("42S");
-        return [readCheckpoint(LITE ? LITE.checkpointText() : readPref(checkpointKey(EMU, "42S"), "")), storedTime(path)]; }""")
+        return [LITE ? LITE.storedCheckpoint() : storedCheckpoint(checkpointKey(EMU, "42S")), storedTime(path)]; }""")
     assert copy and stored in copy["follows"], f"the copy does not name the stored session: {copy and copy['follows']}, {stored}"
 
 
@@ -308,26 +308,32 @@ def case_storage_fails_killed(tabs):
 
 
 def case_old_copy(tabs):
-    """A copy that follows an older session than the stored one is not used; one of version 1.0 still is."""
+    """A copy that follows an older session than the stored one is not used, whether this version or 1.0.1
+    wrote it; one of version 1.0 still is."""
     a = tabs.open()
     start(a, "111")
     assert a.evaluate("saveSession()")
-    key, copy, plain = a.evaluate("""() => {
+    key, copy, follows = a.evaluate("""() => {
         const path = sessionPath("42S"), key = checkpointKey(EMU, "42S"), at = Mod.FS.stat(path).mtime.getTime();
         writeCheckpoint(key, Mod.FS.readFile(path), at + 3600000, String(at));
-        const copy = readPref(key), parts = copy.split(":");
-        clearPref(key);
-        return [`${PREF}:${key}`, copy, `${at + 3600000}:${parts.at(-1)}`];
+        const copy = readPref(key), follows = readPref(followsKey(key));
+        dropCheckpoint(key);
+        return [`${PREF}:${key}`, copy, follows];
     }""")
     enter(a, "222")
     leave(a)
-    for saved, wanted in ((copy, "222"), (plain, "111")):
+    time, data = copy.split(":")
+    assert follows.split(":")[0] == time, f"the times of the copy are not beside it: {follows}"
+    for saved, beside, wanted, what in ((copy, follows, "222", "a copy that follows an older session"),
+                                        (f"{follows}:{data}", None, "222", "the same as version 1.0.1 wrote it"),
+                                        (copy, None, "111", "a copy of version 1.0")):
         page = tabs.ctx.new_page()
         page.goto(f"{tabs.base}no-such-page")
-        page.evaluate("([key, saved]) => localStorage.setItem(key, saved)", [key, saved])
+        page.evaluate("""([key, saved, beside]) => { localStorage.setItem(key, saved);
+            if (beside) localStorage.setItem(key.replace(":checkpoint", ":checkpoint-follows"), beside); }""", [key, saved, beside])
         page.close()
         page = tabs.open()
-        expect(value(page), wanted, "a copy that follows an older session" if saved == copy else "a copy of version 1.0")
+        expect(value(page), wanted, what)
         leave(page)
 
 
