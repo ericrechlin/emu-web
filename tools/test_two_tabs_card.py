@@ -1,0 +1,257 @@
+#!/usr/bin/env python3
+"""Two tabs with the same RAM card: neither loses what the other one stored in it.
+GPL-2.0-or-later.
+
+    python3 tools/test_two_tabs_card.py http://127.0.0.1:8000/ [--browser firefox] [--only NAME...] [--rounds 30]
+
+Each tab stores a text in the card, by the calculator's own STO. Afterwards the card files in the browser's storage
+must hold both texts. When that takes two files, one message names both.
+"""
+import argparse
+import sys
+import traceback
+
+from playwright.sync_api import sync_playwright
+
+from browser_helpers import click_key, finish_memory_recovery
+from test_two_tabs import SETTLED, hide, show
+
+CARD = "shared.bin"
+FIRST, SECOND = "TEXTOFTHEFIRSTTAB", "TEXTOFTHESECONDTAB"
+# Every text that the page shows in its status line or asks in its question.
+TOLD = """globalThis.told = []; addEventListener("DOMContentLoaded", () => { const last = {};
+    const look = () => { for (const id of ["status", "confirm-text"]) { const text = document.getElementById(id)?.textContent || "";
+        if (text !== last[id]) { last[id] = text; if (text) told.push(text); } } };
+    new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true }); });"""
+# The card files as stored, each with the texts found in it. A card file has one nibble in each byte.
+CARDS = """async texts => { await persistQueue;
+    const db = await new Promise(async done => { const name = (await indexedDB.databases()).map(db => db.name).find(name => name.endsWith("/persist"));
+        const open = indexedDB.open(name); open.onsuccess = () => done(open.result); });
+    const files = await new Promise(done => { const out = {}, ask = db.transaction("FILE_DATA").objectStore("FILE_DATA").openCursor();
+        ask.onsuccess = () => { const at = ask.result; if (!at) return done(out);
+            if (/^\\/persist\\/cards\\/./.test(at.key)) out[at.key.split("/").pop()] = at.value.contents; at.continue(); }; });
+    db.close();
+    const found = {};
+    for (const [name, nibbles] of Object.entries(files)) { let all = "";
+        for (const odd of [0, 1]) { const bytes = new Uint8Array((nibbles.length - odd) >> 1);
+            for (let i = 0; i < bytes.length; i++) bytes[i] = nibbles[2 * i + odd] | nibbles[2 * i + odd + 1] << 4;
+            all += new TextDecoder("latin1").decode(bytes); }
+        found[name] = texts.filter(text => all.includes(text)); }
+    return found; }"""
+
+
+class Void(Exception):
+    """The case did not come about."""
+
+
+def asleep(page):
+    page.wait_for_timeout(250)
+    page.wait_for_function("() => Mod._emuIsAsleep()", timeout=30000)
+    page.wait_for_timeout(250)
+
+
+class Tabs:
+    def __init__(self, browser, base):
+        self.ctx = browser if hasattr(browser, "new_page") and not hasattr(browser, "new_context") else browser.new_context(viewport=dict(width=1200, height=900))
+        self.ctx.add_init_script(TOLD)
+        self.base, self.errors, self.naming = base, [], 0
+
+    def open(self, model):
+        page = self.ctx.new_page()
+        page.on("pageerror", lambda error: self.errors.append(str(error)[:200]))
+        lite = self.base.startswith("file:")
+        page.goto(f"{self.base}/{model}.html" if lite else f"{self.base}#{model}", wait_until="domcontentloaded")
+        page.wait_for_function("""([id, lite]) => { try { return (lite || globalThis.__emuwebReady) && C.docAvail() && currentModel?.modelId.toLowerCase() === id; }
+            catch (e) { return false; } }""", arg=[model, lite], timeout=120000)
+        page.wait_for_timeout(1000)
+        self.ready(page)
+        return page
+
+    def ready(self, page):
+        if not page.evaluate("rplStackInitialized(currentModel.model)"):
+            finish_memory_recovery(page)
+        asleep(page)
+
+    def insert(self, page, port, new=False):
+        """By the dialog's own functions: a new card, or the one in the library."""
+        result = page.evaluate("""async ([port, name, fresh]) => {
+            $("b-cards").click();
+            cardPending[port] = fresh ? { name, size: 128, bytes: new Uint8Array(128 * 2048) } : { name, path: cardPath(name), size: 128 };
+            renderCards(false); await applyCards();
+            const text = $("cards-status").textContent; $("cardsdlg").close(); return [text, cardsInfo()[`port${port}`].file]; }""", [port, CARD, new])
+        if not result[1].endswith("/" + CARD):
+            raise Void(f"the card is not in port {port}: {result}")
+        asleep(page)
+        page.locator("#screen").focus()
+        page.keyboard.press("Escape", delay=120)
+        page.wait_for_timeout(1000)
+        self.ready(page)
+
+    def remove(self, page, port):
+        page.evaluate("""async port => { $("b-cards").click(); cardPending[port] = null; renderCards(false); await applyCards(); $("cardsdlg").close(); }""", port)
+
+    def store(self, page, port, name, text):
+        """The command line as a text on the stack, then OBJ-> of the PRG TYPE menu runs it."""
+        page.evaluate("""t => { cc("emuSetPasteText", null, ["string"], [t]); cc("emuStackPaste", null, [], []); }""", f'"{text}" :{port}:{name} STO')
+        page.wait_for_timeout(800)
+        asleep(page)
+        kml = page.evaluate("currentModel.kml")
+        for key in (22, 12 if page.evaluate("currentModel.model") == "S" else 13, 11):
+            click_key(page, kml, key)
+            asleep(page)
+        held = page.evaluate("""async text => { const { port1, port2 } = cardsInfo(); cc("emuCardsFlush", "number", [], []); let n = 0;
+            for (const file of [port1.file, port2.file]) if (file) { const nibbles = Mod.FS.readFile(file);
+                for (const odd of [0, 1]) { let all = ""; for (let i = odd; i + 1 < nibbles.length; i += 2) all += String.fromCharCode(nibbles[i] | nibbles[i + 1] << 4); n += all.includes(text); } }
+            return n; }""", text)
+        if not held:
+            raise Void(f"the calculator did not store {text} in port {port}")
+
+    def answer(self, page):
+        """Stay in this tab, and read what else is said."""
+        for _ in range(4):
+            page.wait_for_timeout(400)
+            if not page.evaluate("$('confirmdlg').open"):
+                return
+            page.evaluate("$('confirmdlg').close('')")
+
+    def judge(self, both=(FIRST, SECOND)):
+        """What a person has in the end: the texts in the files, and what was said, once in all visits."""
+        pages = [page for page in self.ctx.pages if not page.is_closed()]
+        for page in pages:
+            page.wait_for_timeout(1500)
+            page.evaluate(SETTLED)
+            show(page)
+            self.answer(page)
+            page.evaluate(SETTLED)
+        cards = pages[-1].evaluate(CARDS, list(both))
+        said = [text for page in pages for text in page.evaluate("told.splice(0)") if any(name in text for name in cards)
+                and "inserted" not in text]
+        print(f"      files {cards}, said {said}", flush=True)
+        lost = [text for text in both if not any(text in texts for texts in cards.values())]
+        assert not lost, f"LOST: {lost} in no card file"
+        if len(cards) > 1:
+            self.naming += sum(all(name in text for name in cards) for text in said)
+            assert self.naming, f"two card files {sorted(cards)} without a word"
+            assert self.naming == 1, f"said {self.naming} times"
+        else:
+            assert not said, f"one file, but: {said}"
+        assert len(cards) <= 2, f"{len(cards)} files"
+
+
+def prepare(tabs, model, port):
+    page = tabs.open(model)
+    tabs.insert(page, port, True)
+    hide(page)
+    page.close()
+
+
+def two(port, other=None, later_first=False, together=False, removed=False):
+    def case(tabs):
+        prepare(tabs, "48gx", port)
+        a = tabs.open("48gx")
+        b = tabs.open(other or "48gx")
+        if other:
+            tabs.insert(b, port)
+        tabs.store(a, port, "A", FIRST)
+        tabs.store(b, port, "B", SECOND)
+        if together:
+            hide(a, False)
+            hide(b, False)
+        else:
+            first, second = (b, a) if later_first else (a, b)
+            hide(first)
+            if removed:
+                show(first)
+                tabs.remove(first, port)
+                hide(first)
+            hide(second)
+        for page in (a, b):         # the next saves say nothing more
+            page.evaluate(SETTLED)
+            show(page)
+            hide(page)
+        tabs.judge()
+        # The next visit finds what is there and adds nothing.
+        for page in (a, b):
+            page.close()
+        page = tabs.open("48gx")
+        hide(page)
+        tabs.judge()
+    return case
+
+
+def killed(port):
+    """The second tab ends when the browser has stored both cards, before the page can give its calculator the new name."""
+    def case(tabs):
+        prepare(tabs, "48gx", port)
+        a, b = tabs.open("48gx"), tabs.open("48sx")
+        tabs.insert(b, port)
+        tabs.store(a, port, "A", FIRST)
+        tabs.store(b, port, "B", SECOND)
+        hide(a)
+        if not b.evaluate("typeof moveCard === 'function'"):
+            raise Void("this version has no such moment")
+        b.evaluate("() => { moveCard = () => { globalThis.ended = true; saveSession = async () => false; return true; }; }")
+        hide(b, False)
+        b.wait_for_function("globalThis.ended", timeout=20000)
+        b.close()
+        a.close()
+        page = tabs.open("48sx")
+        file = page.evaluate("port => cardsInfo()[`port${port}`].file", port)
+        assert not file.endswith("/" + CARD), "the calculator has the other tab's card"
+        tabs.judge()
+    return case
+
+
+def alone(port):
+    def case(tabs):
+        prepare(tabs, "48gx", port)
+        page = tabs.open("48gx")
+        for name, text in (("A", FIRST), ("B", SECOND)):
+            tabs.store(page, port, name, text)
+            for _ in range(10):
+                hide(page)
+                show(page)
+        tabs.judge()
+    return case
+
+
+CASES = {}
+for port in (1, 2):
+    CASES |= {f"port{port}-same": two(port), f"port{port}-same-later-first": two(port, later_first=True),
+              f"port{port}-other-calculator": two(port, "48sx"), f"port{port}-other-calculator-later-first": two(port, "48sx", later_first=True),
+              f"port{port}-other-calculator-removed": two(port, "48sx", removed=True), f"port{port}-together": two(port, together=True),
+              f"port{port}-other-calculator-together": two(port, "48sx", together=True), f"port{port}-alone": alone(port), f"port{port}-killed": killed(port)}
+
+
+def main():
+    parser = argparse.ArgumentParser(description="See the head of this file.")
+    parser.add_argument("base")
+    parser.add_argument("--browser", default="chromium", choices=("chromium", "firefox"))
+    parser.add_argument("--only", nargs="+")
+    parser.add_argument("--rounds", type=int, default=1, help="of the cases that save at the same moment")
+    args = parser.parse_args()
+    counts = dict(PASS=0, FAIL=0, VOID=0)
+    with sync_playwright() as playwright, getattr(playwright, args.browser).launch() as browser:
+        for name, case in CASES.items():
+            if args.only and name not in args.only:
+                continue
+            for _ in range(args.rounds if name.endswith("together") else 1):
+                tabs = Tabs(browser, args.base)
+                try:
+                    case(tabs)
+                    assert not tabs.errors, f"page errors: {tabs.errors}"
+                    word, why = "PASS", ""
+                except Void as error:
+                    word, why = "VOID", f": {error}"
+                except Exception as error:
+                    word = "FAIL"
+                    why = f": {(str(error) or repr(error)).splitlines()[0][:300]} (line {traceback.extract_tb(error.__traceback__)[-1].lineno})"
+                counts[word] += 1
+                print(f"{word} {name}{why}", flush=True)
+                tabs.ctx.close()
+    print(f"{counts['PASS']} passed, {counts['FAIL']} failed, {counts['VOID']} void, {args.browser}")
+    return 0 if counts["PASS"] and not counts["FAIL"] + counts["VOID"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

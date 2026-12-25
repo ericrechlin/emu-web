@@ -135,7 +135,7 @@ function sendCalculatorKey(event, down, code) {
     if (code === undefined || heldKeys.has(physical)) return;
     const alreadyDown = [...heldKeys.values()].includes(code);
     heldKeys.set(physical, code);
-    calculatorUsed = true;
+    calculatorChanged();
     if (!alreadyDown) C.keyDown(code);
   } else if (heldKeys.has(physical)) {
     code = heldKeys.get(physical);
@@ -149,7 +149,7 @@ async function replayStartupInput(input) {
     const event = input.events.shift();
     if (event.pointerId !== undefined) {
       if (event.down) {
-        calculatorUsed = true;
+        calculatorChanged();
         pressOnKey = C.buttonDown(event.x, event.y) === 1;
         if (pressOnKey) heldPointer = event.pointerId;
       } else if (heldPointer === event.pointerId) {
@@ -157,7 +157,7 @@ async function replayStartupInput(input) {
         C.buttonUp(event.x, event.y);
       }
     } else if (terminalFace && terminal.dos) {
-      calculatorUsed = true;
+      calculatorChanged();
       if (event.down) terminalKeyDown(event);
       else terminalKeyUp(event);
     } else sendCalculatorKey(event, event.down, event.down ? calculatorKeyCode(event) : undefined);
@@ -935,17 +935,24 @@ function addOwnTimes(path, ...times) {
 function sessionFileSystem(idbfs) {
   let baseline, mounted;
   const store = (db, mode) => db.transaction(["FILE_DATA"], mode).objectStore("FILE_DATA");
-  function writeChanges(db, local, done) {
+  // quick: the writes go out at once, so that a page that closes has sent them, and what is
+  // stored is only asked for its time. If that time is not the one this tab knows, nothing of
+  // it is kept and the sessions are compared first.
+  function writeChanges(db, local, done, quick = true) {
     const changed = Object.keys(local).filter((path) => +local[path].timestamp !== +(baseline[path]?.timestamp ?? NaN));
     const removed = Object.keys(baseline).filter((path) => !local[path]);
     if (!changed.length && !removed.length) return done(null);
     const files = store(db, "readwrite"), taken = [];
-    let failed = false;
+    let failed = false, doubt = false;
     const fail = (err) => { if (!failed) { failed = true; done(err || new Error("the browser stopped the save")); } };
-    const check = (err) => { if (err) fail(err); };
-    files.transaction.onerror = files.transaction.onabort = (e) => { fail(e.target.error); e.preventDefault(); };
+    const check = (err) => { if (err && !doubt) fail(err); };
+    files.transaction.onerror = files.transaction.onabort = (e) => {
+      e.preventDefault();
+      if (!doubt) fail(e.target.error);
+      else if (e.type === "abort") writeChanges(db, local, done, false);
+    };
     files.transaction.oncomplete = () => {
-      if (failed) return;
+      if (failed || doubt) return;
       baseline = local;
       for (const [path, stored] of taken) {
         savedElsewhere.add(path);
@@ -955,6 +962,16 @@ function sessionFileSystem(idbfs) {
     };
     const unlessTaken = (path, write) => {
       if (!isSession(path)) return write();
+      if (quick) {
+        const time = baseline[path]?.timestamp;
+        const ask = time ? files.index("timestamp").getAllKeys(new Date(+time)) : files.getKey(path);
+        ask.onsuccess = () => {
+          if (doubt || (time ? ask.result.includes(path) : ask.result === undefined)) return;
+          doubt = true;
+          files.transaction.abort();
+        };
+        return write();
+      }
       idbfs.loadRemoteEntry(files, path, (err, stored) => {
         if (err) fail(err);
         else if (stored && !isOwnTime(path, +stored.timestamp)) taken.push([path, stored]);
@@ -2516,6 +2533,56 @@ async function saveSession(leaving = false) {
 }
 globalThis.saveSession = saveSession;
 
+// BEGIN HOSTED ONLY
+// The page saves a calculator soon after it was used, so that a browser that is killed or a
+// computer that loses its power takes only the last moments. What counts as a change is what
+// the user does (a key, a paste, a file) and a program that runs; a clock in the display
+// wakes the calculator for an instant every second and is neither. An alarm whose program
+// ends within two seconds looks the same: it is saved with the next use or when the page is
+// left. While the use or the program goes on, the pause between two saves is longer where a
+// save takes longer; once the calculator rests, it is saved after the shortest pause.
+const SAVE_IDLE = 450, SAVE_PAUSE = 3000, SAVE_PAUSE_MOST = 30000, SAVE_LATEST = 5000;
+const regularSave = { timer: 0, first: 0, last: 0, ended: 0, pause: SAVE_PAUSE, running: false, failed: false, awake: 0 };
+function queueSave() {
+  const now = performance.now();
+  regularSave.last = now;
+  regularSave.first ||= now;
+  if (!regularSave.timer) regularSave.timer = setTimeout(saveWhenDue, SAVE_IDLE);
+}
+function saveWhenDue() {
+  regularSave.timer = 0;
+  const now = performance.now(), later = (ms) => { regularSave.timer = setTimeout(saveWhenDue, ms); };
+  if (!SESSIONS || !storageReady || !regularSave.first) return;
+  if (!C.docAvail() || emulatorSwitchPending || regularSave.running || (currentModel && resumeGuardTripped(currentModel.modelId))) return later(500);
+  const busy = heldKeys.size || heldPointer !== null || !Mod._emuIsAsleep() || now - regularSave.last < SAVE_IDLE;
+  if (busy && now - regularSave.first < SAVE_LATEST) return later(100);
+  if (regularSave.ended && now < regularSave.ended + (busy ? regularSave.pause : SAVE_PAUSE)) return later(100);
+  regularSave.first = 0;
+  regularSave.running = true;
+  const saving = saveSession();       // up to here nothing else runs in the page
+  const took = performance.now() - now;
+  regularSave.pause = Math.min(SAVE_PAUSE_MOST, Math.max(SAVE_PAUSE, 50 * took));
+  saving.catch((err) => { console.warn("the regular save failed", err); return false; }).then((saved) => {
+    regularSave.running = false;
+    regularSave.ended = performance.now();
+    if (saved) regularSave.failed = false;
+    else if (keptElsewhere()) void checkOtherTabs(false);
+    else if (!regularSave.failed && C.docAvail()) {
+      regularSave.failed = true;
+      status("The browser could not save this calculator. Use Save state to download a copy.", true);
+    }
+  });
+}
+// A program that runs without a key: awake at four looks in a row, half a second apart.
+setInterval(() => {
+  if (!Mod || !storageReady || regularSave.first) return;
+  try { regularSave.awake = C.docAvail() && !Mod._emuIsAsleep() ? regularSave.awake + 1 : 0; } catch { return; }
+  if (regularSave.awake < 4) return;
+  regularSave.awake = 0;
+  queueSave();
+}, 500);
+// END HOSTED ONLY
+
 const keptElsewhere = () => !!currentModel?.modelId && savedElsewhere.has(sessionPath(currentModel.modelId));
 // When the page is seen again: has another tab saved this calculator meanwhile?
 // Its save may still be on the way, so the page looks twice.
@@ -3276,6 +3343,10 @@ function newModel(kml) { return selectKml(kml, { fresh: true }); }
 
 // Has somebody done something with the calculator that runs, since it began?
 let calculatorUsed = false;
+function calculatorChanged() {
+  calculatorUsed = true;
+  if (!LITE) queueSave();
+}
 
 // The model of a state file, read from its head as the cores do: signature,
 // name of the skin, chipset with the calculator type (and the memory of port
@@ -3429,7 +3500,7 @@ async function loadObject(file) {
   const before = $("status").textContent;
   const r = cc("emuObjectLoad", "number", ["string"], [path]);
   try { Mod.FS.unlink(path); } catch (e) { /* gone */ }
-  if (r === 1) { calculatorUsed = true; status(`${file.name} loaded onto the stack`); return true; }
+  if (r === 1) { calculatorChanged(); status(`${file.name} loaded onto the stack`); return true; }
   // The core said why (busy, not enough memory, ...) through the status line.
   if ($("status").textContent === before) status(`${file.name} could not be loaded`, true);
   return false;
@@ -5249,7 +5320,7 @@ function wireUI() {
       }
     } else {
       cc("emuSetPasteText", null, ["string"], [text]);
-      calculatorUsed = true;
+      calculatorChanged();
       cc("emuStackPaste", null, [], []);
     }
     if (alerts !== before) return;   // the calculator did not take it, and its message stands
@@ -5336,7 +5407,7 @@ function wireUI() {
       e.preventDefault();
       canvas.focus({ preventScroll: true });
       const [x, y] = expandTouch(...toSkin(e));
-      calculatorUsed = true;
+      calculatorChanged();
       if (cc("emuRightButtonDown", "number", ["number", "number"], [x, y]) === 1) {
         if (navigator.vibrate) navigator.vibrate(8);
         holdStatus(true);
@@ -5354,7 +5425,7 @@ function wireUI() {
       pressOnKey = false;
       return;
     }
-    calculatorUsed = true;
+    calculatorChanged();
     pressOnKey = C.buttonDown(...expandTouch(x, y)) === 1;
     if (pressOnKey || mouseHold) heldPointer = e.pointerId;
     if (pressOnKey && navigator.vibrate) navigator.vibrate(8);
@@ -7927,7 +7998,7 @@ async function keepLoadedDisks(root, before) {
   return lines.join("\n");
 }
 async function loadPrograms(files) {
-  calculatorUsed = true;
+  calculatorChanged();
   if (!HAS_LIF || !files.length) return;
   if (!C.docAvail()) { status("no calculator running", true); return; }
   if (loadBusy) { status("a program is being loaded"); return; }

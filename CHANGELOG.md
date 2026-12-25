@@ -4,6 +4,7 @@
 
 - Opening a state file asks before it replaces a calculator. Each model has one saved calculator, and an opened state took its place without a word, also when it was the state of another model than the one on the screen. Now **Open state**, a dropped state file and **Resume state** ask, and **Save as a File** downloads the calculator that would be replaced first.
 - A state file from Emu+ for Windows with a rotated faceplate loads a second faceplate. When the page was hidden or closed just then, the opened calculator was saved in the place of the one that ran before.
+- The page saves a calculator soon after it was used. Before, it was saved when its tab was hidden or closed, so a browser that crashed or a computer that lost its power took everything since then. While a program runs, it is saved from time to time.
 - HP-71B: ON and then **Paste** while a command writes to a disk broke the command off, and the disk could list a file that was not completely written. Paste now waits until the cursor blinks. When it does not, the page says that the calculator is busy and nothing is pasted.
 - HP-71B: an HP-IL drive whose disk image does not exist is now on the loop without a medium, as in Emu71+ for Windows, and `INITIALIZE` makes the disk. Before, the drive was refused.
 - HP-71B: a command that shows its result in steps, such as `CAT`, could stop at its first line until a key was pressed. It now goes on by itself.
