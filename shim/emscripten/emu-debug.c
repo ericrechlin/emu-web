@@ -60,6 +60,8 @@ VOID LoadBreakpointList(HANDLE file) {}
 BOOL SaveBreakpointList(HANDLE file) { return TRUE; }
 VOID CreateBackupBreakpointList(VOID) {}
 VOID RestoreBackupBreakpointList(VOID) {}
+VOID HoldBackupBreakpointList(VOID) {}
+VOID ReturnBackupBreakpointList(VOID) {}
 
 int emuProgramCounter(void) { return Chipset.pc; }
 
@@ -179,6 +181,25 @@ BOOL SaveBreakpointList(HANDLE hFile)
 	}
 
 	return TRUE;
+}
+
+// The backup's list is set aside while another document is opened, and comes
+// back when that fails
+static WORD wHeldBreakpointCount;
+static BP_T sHeldBreakpoint[MAXBREAKPOINTS];
+
+VOID HoldBackupBreakpointList(VOID)
+{
+	wHeldBreakpointCount = wBackupBreakpointCount;
+	CopyMemory(sHeldBreakpoint, sBackupBreakpoint, sizeof(sHeldBreakpoint));
+	return;
+}
+
+VOID ReturnBackupBreakpointList(VOID)
+{
+	wBackupBreakpointCount = wHeldBreakpointCount;
+	CopyMemory(sBackupBreakpoint, sHeldBreakpoint, sizeof(sBackupBreakpoint));
+	return;
 }
 
 VOID CreateBackupBreakpointList(VOID)
