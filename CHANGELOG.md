@@ -2,16 +2,9 @@
 
 ## [1.1]
 
-- Two tabs with the same calculator: a tab no longer writes its calculator over one that another tab has saved since. It keeps its own calculator, says that it is not saved, and offers to reload.
-- A ROM file of the wrong size is refused, and the message names the right size. **Use included ROM** removes a ROM file of your own again; the saved calculators stay.
-- HP-28C: a new or reset calculator no longer loses its stack when the page first saves it. An HP-28C that lost its stack in 1.0 gets it back when it is opened, if the calculator was at rest when 1.0 saved it and was not used or reset since.
-- HP-71B, HP-IL drives: writing to a disk image (`INITIALIZE`, `COPY`, `CREATE DATA`) could stop or crash the page, show a wrong drive status, and leave a disk with which the HP-71B did not start again. It no longer does, and the HP-71B starts with such a disk.
-- HP-71B: a disk image on which one file was not completely written, because the page stopped or was closed in the middle of it, can be used again. The missing part is blank, the other files are unchanged, and a message names the file.
 - HP-71B: ON and then **Paste** while a command writes to a disk broke the command off, and the disk could list a file that was not completely written. Paste now waits until the cursor blinks. When it does not, the page says that the calculator is busy and nothing is pasted.
 - HP-71B: a command that shows its result in steps, such as `CAT`, could stop at its first line until a key was pressed. It now goes on by itself.
-- HP-71B: when a disk image cannot be opened at the start, a message now names it and says why. The file is kept as it is.
 - When emu-web cannot start, for example because the page was opened as a file, the message that says why can be read in the light color scheme too. Its text was dark on a dark background.
-- The page's self test for developers no longer runs on a released page, where a link with `?selftest=1` replaced the saved calculator.
 - HP 48G, 48G+ and 48GX: the DEL legend is centered on its key.
 - The rounded corners of the photo-realistic faceplates no longer have a light rim. The pixels at the edge now have the color of the case.
 - When the connection breaks while a calculator loads, the message says so. Before, the page could ask for a ROM file that the site has, or show the text of a programming error in Firefox.
@@ -20,6 +13,16 @@
 - HP 50g: a damaged SD card, whose directory runs in a circle or names clusters outside the card, no longer stops the page or changes other files.
 - HP 39g+, 48gII, 49g+ and 50g: a division by zero in one of the additional processor instructions gives 0 instead of stopping the page.
 - HP 48 and 49 family: a damaged state file without main memory is refused.
+
+## [1.0.1]
+
+- Two tabs with the same calculator: a tab no longer writes its calculator over one that another tab has saved since. It keeps its own calculator, says that it is not saved, and offers to reload.
+- A ROM file of the wrong size is refused, and the message names the right size. **Use included ROM** removes a ROM file of your own again; the saved calculators stay.
+- HP-28C: a new or reset calculator no longer loses its stack when the page first saves it. An HP-28C that lost its stack in 1.0 gets it back when it is opened, if the calculator was at rest when 1.0 saved it and was not used or reset since.
+- HP-71B, HP-IL drives: writing to a disk image (`INITIALIZE`, `COPY`, `CREATE DATA`) could stop or crash the page, show a wrong drive status, and leave a disk with which the HP-71B did not start again. It no longer does, and the HP-71B starts with such a disk.
+- HP-71B: a disk image on which one file was not completely written, because the page stopped or was closed in the middle of it, can be used again. The missing part is blank, the other files are unchanged, and a message names the file.
+- HP-71B: when a disk image cannot be opened at the start, a message now names it and says why. The file is kept as it is.
+- The page's self test for developers no longer runs on a released page, where a link with `?selftest=1` replaced the saved calculator.
 
 ## [1.0]
 
