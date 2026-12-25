@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+"""A page that closes before the browser has stored its last save: the RAM card stays one card.
+GPL-2.0-or-later.
+
+    python3 tools/test_card_quick_copy.py --base http://127.0.0.1:8000/ [--browser firefox] [--only NAME...] [--rounds 30]
+    python3 tools/test_card_quick_copy.py --lite FOLDER [--browser firefox]
+
+One text is stored in the card and saved, then a second one, and the page goes. The next visit takes the calculator
+from the page's own quick copy, while the library's image of the card can still be the older one.
+
+close    closed as a person does it, at normal speed (--rounds)
+cut      the browser refuses the last save: one card with both texts
+later    the same, and another model is opened before
+arrived  the save arrived, but the page did not see it: nothing to do
+both     another calculator changed the library's card meanwhile: both are kept, and one message names them
+no-note  a quick copy as version 1.0 wrote it: both are kept, and said
+full     no room for a quick copy: the older calculator with its card
+"""
+import argparse
+import json
+import sys
+import tempfile
+import traceback
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+from test_back_to_1_0 import REFUSE
+from test_two_tabs import SETTLED, hide
+from test_two_tabs_card import CARD, CARDS, FIRST, SECOND, Tabs, Void
+
+COPY = """() => Object.keys(localStorage).filter(key => /:checkpoint(-follows)?(:|$)/.test(key)).map(key => [key, localStorage.getItem(key)])"""
+THIRD = "TEXTOFTHEOTHERCALCULATOR"
+
+
+def last_save(tabs, port, refuse=True):
+    """The card with the first text saved, the second one only in the page that closes."""
+    page = tabs.open("48gx")
+    tabs.insert(page, port, True)
+    tabs.store(page, port, "A", FIRST)
+    hide(page)
+    page.evaluate(SETTLED)
+    page.close()
+    page = tabs.open("48gx")
+    tabs.store(page, port, "B", SECOND)
+    if refuse:
+        page.evaluate(REFUSE)
+    return page
+
+
+def library(tabs, page):
+    page.wait_for_timeout(1000)
+    hide(page)
+    page.evaluate(SETTLED)
+    return page.evaluate(CARDS, [FIRST, SECOND, THIRD])
+
+
+def one(tabs, texts=(FIRST, SECOND)):
+    page = tabs.open("48gx")
+    cards = library(tabs, page)
+    assert {name: sorted(found) for name, found in cards.items()} == {CARD: sorted(texts)}, f"the library has {cards}"
+    said = [text for text in page.evaluate("told") if CARD in text and "inserted" not in text]
+    assert not said, f"said: {said}"
+
+
+def two(tabs):
+    page = tabs.open("48gx")
+    tabs.judge()
+    page.close()
+    page = tabs.open("48gx")            # and the next visit adds nothing
+    tabs.judge()
+
+
+def close(tabs, port):
+    page = last_save(tabs, port, False)
+    page.close(run_before_unload=True)
+    one(tabs)
+
+
+def cut(tabs, port):
+    page = last_save(tabs, port)
+    hide(page, False)
+    page.wait_for_timeout(1000)
+    if not page.evaluate(COPY):
+        raise Void("no quick copy")
+    page.close()
+    one(tabs)
+    page = tabs.ctx.pages[-1]
+    page.close()
+    one(tabs)
+
+
+def later(tabs, port):
+    last_and_gone(tabs, port)
+    page = tabs.open("48sx")
+    hide(page)
+    page.close()
+    one(tabs)
+
+
+def last_and_gone(tabs, port):
+    page = last_save(tabs, port)
+    hide(page, False)
+    page.wait_for_timeout(1000)
+    copy = page.evaluate(COPY)
+    if not copy:
+        raise Void("no quick copy")
+    page.close()
+    return copy
+
+
+def put_copy(tabs, copy):
+    """The quick copy as given, in the browser before the calculator's page starts."""
+    done = "/* copy */ if (!sessionStorage.copied) { sessionStorage.copied = 1; for (const [key, value] of %s) localStorage.setItem(key, value); }"
+    tabs.ctx.add_init_script(done % json.dumps(copy))
+
+
+def arrived(tabs, port):
+    page = last_save(tabs, port, False)
+    page.evaluate("""() => { const set = Storage.prototype.setItem; globalThis.copies = {};
+        Storage.prototype.setItem = function (key, value) { if (/:checkpoint/.test(key)) copies[key] = value; return set.apply(this, arguments); }; }""")
+    hide(page)
+    page.evaluate(SETTLED)
+    copy = page.evaluate("Object.entries(copies)")
+    if not copy:
+        raise Void("no quick copy")
+    # A moment newer than the stored session, so that it is used although the card has arrived.
+    old = next(value.split(":")[0] for key, value in copy if "follows" not in key)
+    new = str(int(old) + 1)
+    copy = [[key, value.replace(old, new, 1) if "follows" not in key else f"{new}:{old},{value.split(':', 1)[1]}"] for key, value in copy]
+    page.close()
+    put_copy(tabs, copy)
+    one(tabs)
+
+
+def both(tabs, port):
+    last_and_gone(tabs, port)
+    page = tabs.open("48sx")
+    tabs.insert(page, port)
+    tabs.store(page, port, "C", THIRD)
+    hide(page)
+    page.evaluate(SETTLED)
+    page.close()
+    page = tabs.open("48gx")
+    tabs.judge((FIRST, SECOND, THIRD))
+    page.close()
+    tabs.open("48gx")
+    tabs.judge((FIRST, SECOND, THIRD))
+
+
+def no_note(tabs, port):
+    copy = last_and_gone(tabs, port)
+    page = tabs.ctx.new_page()          # an empty page of the same place takes the note away
+    page.goto(tabs.base + "COPYING.GPL-2-PLUS.TXT" if not tabs.base.startswith("file:") else f"{tabs.base}/48gx.html", wait_until="commit")
+    page.evaluate("""() => { for (const key of Object.keys(localStorage)) if (/:checkpoint-follows/.test(key)) localStorage.removeItem(key); }""")
+    page.close()
+    two(tabs)
+
+
+def full(tabs, port):
+    page = last_save(tabs, port)
+    page.evaluate("""() => { const set = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (key) { if (/:checkpoint/.test(key)) throw new DOMException("full", "QuotaExceededError"); return set.apply(this, arguments); }; }""")
+    hide(page, False)
+    page.wait_for_timeout(1000)
+    assert not [key for key, _ in page.evaluate(COPY) if "follows" not in key], "there is a quick copy"
+    page.close()
+    one(tabs, (FIRST,))
+
+
+CASES = {"close": close, "cut": cut, "later": later, "arrived": arrived, "both": both, "no-note": no_note, "full": full}
+HOSTED = ("later", "both", "no-note")   # Lite keeps one model in each file
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--base")
+    parser.add_argument("--lite", type=Path)
+    parser.add_argument("--browser", default="chromium", choices=("chromium", "firefox"))
+    parser.add_argument("--only", nargs="+", choices=CASES)
+    parser.add_argument("--rounds", type=int, default=2, help="of the case 'close'")
+    args = parser.parse_args()
+    if bool(args.lite) == bool(args.base):
+        parser.error("give --lite FOLDER or --base URL")
+    base = args.lite.resolve().as_uri() if args.lite else args.base
+    counts = dict(PASS=0, FAIL=0, VOID=0)
+    with sync_playwright() as playwright:
+        for name, case in CASES.items():
+            if (args.only and name not in args.only) or (args.lite and name in HOSTED):
+                continue
+            for number in range(args.rounds if name == "close" else 2):
+                port = number % 2 + 1
+                with tempfile.TemporaryDirectory() as profile:
+                    ctx = getattr(playwright, args.browser).launch_persistent_context(profile, viewport=dict(width=1200, height=900))
+                    tabs = Tabs(ctx, base)
+                    try:
+                        case(tabs, port)
+                        assert not tabs.errors, f"page errors: {tabs.errors}"
+                        word, why = "PASS", ""
+                        if name == "cut" and port == 2 and ctx.pages[-1].evaluate("typeof cardSum === 'function'"):
+                            why = " (the sum of a 4 MB card takes %d ms)" % ctx.pages[-1].evaluate("""() => { const card = new Uint8Array(8 << 20);
+                                const from = performance.now(); cardSum(card); return performance.now() - from; }""")
+                    except Void as error:
+                        word, why = "VOID", f": {error}"
+                    except Exception as error:
+                        word = "FAIL"
+                        why = f": {(str(error) or repr(error)).splitlines()[0][:400]} (line {traceback.extract_tb(error.__traceback__)[-1].lineno})"
+                    counts[word] += 1
+                    print(f"{word} {name}, port {port}{why}", flush=True)
+                    ctx.close()
+    print(f"{counts['PASS']} passed, {counts['FAIL']} failed, {counts['VOID']} void, {args.browser}, {'Lite' if args.lite else 'page'}")
+    return 0 if counts["PASS"] and not counts["FAIL"] + counts["VOID"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

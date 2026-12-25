@@ -360,6 +360,7 @@
       fs.mkdirTree(path.slice(0, path.lastIndexOf("/")));
       fs.writeFile(path, bytes(copy.data));
       addOwnTimes(path, ...copy.follows || [], copy.timestamp);
+      if (HAS_CARDS) keepCardNote(payload.model, path, copy);
     } catch (error) {
       clearCheckpoint();
       console.warn("Could not restore the local checkpoint", error);

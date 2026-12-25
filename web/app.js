@@ -927,6 +927,28 @@ function addOwnTimes(path, ...times) {
   ownTimes.set(path, new Set([...ownTimes.get(path) || [], ...times]));
 }
 
+// The RAM cards are shared by the calculators, so two tabs can have the same one.
+// Each tab knows what the library's image held when it last loaded or stored it. An
+// image that another tab changed since stays, and this tab's card gets a name of its own.
+const isCard = (path) => path.startsWith(`${PERSIST}/cards/`);
+const cardSums = new Map();        // card path -> the sum of the image this tab last loaded or stored
+const cardTimes = new Map();       // and the time that stands beside it in the browser's storage
+const ownCards = new Set();        // the cards that this tab made, which no other tab's calculator has
+function cardSum(bytes) {
+  const whole = bytes.byteOffset % 4 ? bytes.slice() : bytes;
+  const words = new Uint32Array(whole.buffer, whole.byteOffset, whole.length >> 2);
+  let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (let i = 0; i < words.length; i++) {
+    a = Math.imul(a ^ words[i], 2654435761);
+    b = Math.imul(b ^ words[i], 1597334677);
+    a ^= a >>> 15;
+    b ^= b >>> 13;
+  }
+  for (let i = words.length * 4; i < whole.length; i++) a = Math.imul(a ^ whole[i], 2654435761);
+  return `${bytes.length.toString(36)}.${(a >>> 0).toString(36)}.${(b >>> 0).toString(36)}`;
+}
+const cardCopyName = (name, n) => `${name.replace(/\.bin$/i, "").slice(0, 48)}-${n}.bin`;
+
 // IDBFS normally compares an entire mount with the latest contents of the
 // database. Compare against this tab's last successful snapshot instead and
 // write just its changes, in one IndexedDB transaction. A session is compared
@@ -937,12 +959,12 @@ function sessionFileSystem(idbfs) {
   const store = (db, mode) => db.transaction(["FILE_DATA"], mode).objectStore("FILE_DATA");
   // quick: the writes go out at once, so that a page that closes has sent them, and what is
   // stored is only asked for its time. If that time is not the one this tab knows, nothing of
-  // it is kept and the sessions are compared first.
+  // it is kept, and the sessions and cards are compared first.
   function writeChanges(db, local, done, quick = true) {
     const changed = Object.keys(local).filter((path) => +local[path].timestamp !== +(baseline[path]?.timestamp ?? NaN));
     const removed = Object.keys(baseline).filter((path) => !local[path]);
     if (!changed.length && !removed.length) return done(null);
-    const files = store(db, "readwrite"), taken = [];
+    const files = store(db, "readwrite"), taken = [], cards = new Map(), moved = [];
     let failed = false, doubt = false;
     const fail = (err) => {
       if (failed) return;
@@ -960,39 +982,84 @@ function sessionFileSystem(idbfs) {
     files.transaction.oncomplete = () => {
       if (failed || doubt) return;
       baseline = local;
+      for (const [path, { sum, time }] of cards) { cardSums.set(path, sum); cardTimes.set(path, time); }
+      for (const path of removed) { cardSums.delete(path); cardTimes.delete(path); }
+      for (const [path, copy, stored, time] of moved) {
+        cardKept(cardBase(path), cardBase(copy));       // first: the page can end here
+        if (!moveCard(path, copy)) { delete baseline[path]; continue; }   // the next save tries again
+        cardSums.set(path, cardSum(stored.contents));
+        cardTimes.set(path, +stored.timestamp);
+        baseline[copy] = { timestamp: time };
+        idbfs.storeLocalEntry(path, stored, (err) => { if (!err) baseline[path] = { timestamp: stored.timestamp }; });
+      }
       for (const [path, stored] of taken) {
         savedElsewhere.add(path);
         idbfs.storeLocalEntry(path, stored, (err) => { if (!err) baseline[path] = { timestamp: stored.timestamp }; });
       }
       done(null);
     };
+    const expectTime = (path, time) => {
+      const ask = time ? files.index("timestamp").getAllKeys(new Date(time)) : files.getKey(path);
+      ask.onsuccess = () => {
+        if (doubt || (time ? ask.result.includes(path) : ask.result === undefined)) return;
+        doubt = true;
+        files.transaction.abort();
+      };
+    };
     const unlessTaken = (path, write) => {
       if (!isSession(path)) return write();
-      if (quick) {
-        const time = baseline[path]?.timestamp;
-        const ask = time ? files.index("timestamp").getAllKeys(new Date(+time)) : files.getKey(path);
-        ask.onsuccess = () => {
-          if (doubt || (time ? ask.result.includes(path) : ask.result === undefined)) return;
-          doubt = true;
-          files.transaction.abort();
-        };
-        return write();
-      }
+      if (quick) { expectTime(path, +(baseline[path]?.timestamp ?? 0)); return write(); }
       idbfs.loadRemoteEntry(files, path, (err, stored) => {
         if (err) fail(err);
         else if (stored && !isOwnTime(path, +stored.timestamp)) taken.push([path, stored]);
         else write();
       });
     };
+    const storeCard = (path, entry) => {
+      const sum = cardSum(entry.contents), known = cardSums.get(path);
+      if (sum === known) return;                        // written again without a change
+      const put = (to) => { cards.set(to, { sum, time: +entry.timestamp }); idbfs.storeRemoteEntry(files, to, entry, check); };
+      // The card of a calculator that another tab has saved belongs to that one.
+      const othersCard = () => (taken.length || keptElsewhere()) && !ownCards.has(path);
+      if (quick && !othersCard()) { expectTime(path, cardTimes.get(path)); return put(path); }
+      entry = { ...entry, contents: entry.contents.slice() };   // the calculator can write to the file meanwhile
+      idbfs.loadRemoteEntry(files, path, (err, stored) => {
+        if (err) return fail(err);
+        const there = stored?.contents && cardSum(stored.contents);
+        if (!there) ownCards.add(path);
+        if (!there || there === sum || there === known && !othersCard()) return put(path);
+        const next = (n) => {
+          const copy = `${CARD_DIR}/${cardCopyName(path.split("/").pop(), n)}`;
+          if (Mod.FS.analyzePath(copy).exists) return next(n + 1);
+          idbfs.loadRemoteEntry(files, copy, (err, other) => {
+            if (err) return fail(err);
+            if (other && cardSum(other.contents) !== sum) return next(n + 1);
+            moved.push([path, copy, stored, entry.timestamp]);
+            ownCards.add(copy);
+            put(copy);
+          });
+        };
+        next(1);
+      });
+    };
     // No await in here: a drive image and its journal are read at one moment.
-    for (const path of changed.sort()) idbfs.loadLocalEntry(path, (err, entry) => {
+    // The sessions first: what is known of them decides about the cards.
+    for (const path of changed.sort((a, b) => isSession(b) - isSession(a) || (a < b ? -1 : 1))) idbfs.loadLocalEntry(path, (err, entry) => {
       if (err) return fail(err);
+      if (isCard(path) && entry.contents) return storeCard(path, entry);
       unlessTaken(path, () => {
         if (isSession(path)) addOwnTimes(path, +entry.timestamp);
         idbfs.storeRemoteEntry(files, path, entry, check);
       });
     });
-    for (const path of removed) unlessTaken(path, () => idbfs.removeRemoteEntry(files, path, check));
+    for (const path of removed) if (isCard(path) && quick) {
+      expectTime(path, cardTimes.get(path));
+      idbfs.removeRemoteEntry(files, path, check);
+    } else if (isCard(path)) idbfs.loadRemoteEntry(files, path, (err, stored) => {
+      if (err) fail(err);
+      else if (!stored?.contents || cardSum(stored.contents) === cardSums.get(path)) idbfs.removeRemoteEntry(files, path, check);
+    });
+    else unlessTaken(path, () => idbfs.removeRemoteEntry(files, path, check));
   }
   return { ...idbfs,
     syncfs(mount, populate, done) {
@@ -1005,6 +1072,13 @@ function sessionFileSystem(idbfs) {
               mounted = mount;
               savedElsewhere.clear();
               toldElsewhere.clear();
+              cardSums.clear();
+              cardTimes.clear();
+              ownCards.clear();
+              for (const path of Object.keys(baseline)) if (isCard(path)) {
+                cardSums.set(path, cardSum(Mod.FS.readFile(path)));
+                cardTimes.set(path, +baseline[path].timestamp);
+              }
               for (const path of Object.keys(baseline)) if (isSession(path)) ownTimes.set(path, new Set([+baseline[path].timestamp]));
             }
             done(err);
@@ -2226,6 +2300,7 @@ async function startModel(entry) {
       const running = runningSkin();
       await commitIdentity(gen, running);
       if (gen !== loadGen) return false;
+      if (HAS_CARDS) tellCardNews();
       romStatus(running, `${running.title} resumed — ${LITE ? "New" : "Factory reset"} clears its memory`);
       if (running.kml !== entry.kml && running.modelId === entry.modelId && running.ram === entry.ram)
         return changeFace(entry);
@@ -2437,10 +2512,31 @@ const followsKey = (key) => key.replace(":checkpoint", ":checkpoint-follows");
 // one first, stand beside it with the copy's own time (version 1.0 writes none;
 // 1.0.1 wrote them into the copy, between the time and the state file).
 function readCheckpoint(text, beside) {
-  const parts = (text || "").split(":"), timestamp = Number(parts[0]), [of, times] = (beside || "").split(":");
+  const parts = (text || "").split(":"), timestamp = Number(parts[0]), [of, times, cards] = (beside || "").split(":");
   if (parts.length < 2 || !(timestamp > 0)) return null;
   const follows = parts.length > 2 ? parts[1] : of === parts[0] ? times : "";
-  return { timestamp, follows: follows ? follows.split(",").map(Number) : null, data: parts.at(-1) };
+  return { timestamp, follows: follows ? follows.split(",").map(Number) : null, data: parts.at(-1), cards: of === parts[0] && cards || "" };
+}
+// After the times stand the RAM cards of the calculator, each with the sum of its image in
+// the library as the last finished save left it. If the library still has that image, the
+// card in the copy is the newer one of the two and goes back into it.
+const cardNoteKey = (modelId) => `${EMU}:card-note:${modelId}`;
+function cardNote() {
+  if (!isCardModel()) return "";
+  const { port1, port2 } = cardsInfo();
+  return [port1.file, port2.file].filter((file) => file && cardSums.has(file))
+    .map((file) => `${cardBase(file)}=${cardSums.get(file)}`).join(",");
+}
+// The note stays when the copy has become the stored session, for the start that opens it.
+function keepCardNote(modelId, path, copy) {
+  if (copy.cards) writePref(cardNoteKey(modelId), `${Mod.FS.stat(path).mtime.getTime()}:${copy.cards}`);
+  else clearPref(cardNoteKey(modelId));
+}
+function sessionCardNote(path, entry) {
+  if (!entry?.modelId || path !== sessionPath(entry.modelId)) return null;
+  const [time, cards] = (readPref(cardNoteKey(entry.modelId), "") || "").split(":");
+  const sums = new Map(cards && Number(time) === Mod.FS.stat(path).mtime.getTime() ? cards.split(",").map((card) => card.split("=")) : []);
+  return { sums, model: entry.modelName || entry.title };
 }
 const storedCheckpoint = (key) => readCheckpoint(readPref(key, ""), readPref(followsKey(key), ""));
 function dropCheckpoint(key) { clearPref(key); clearPref(followsKey(key)); }
@@ -2493,6 +2589,7 @@ function restoreCheckpoints(modelId = "") {
       fs.writeFile(path, bytes);
       fs.utime(path, timestamp, timestamp);
       addOwnTimes(path, ...copy.follows || [], timestamp);
+      if (HAS_CARDS) keepCardNote(key.slice(start.length), path, copy);
       restored.push([key, timestamp]);
     } catch (error) {
       console.warn("could not restore the copy of a calculator", error);
@@ -2522,7 +2619,7 @@ async function saveSession(leaving = false) {
   if (resumeGuardTripped(entry.modelId)) clearPref(RESUME_GUARD);
   const previous = Mod.FS.analyzePath(path);
   const timestamp = Math.max(Date.now(), Number(previous.object?.mtime ?? 0) + 1);
-  const follows = [storedTime(path), ...[...ownTimes.get(path) || []].slice(-6)].join(",");
+  const follows = [storedTime(path), ...[...ownTimes.get(path) || []].slice(-6)].join(",") + (HAS_CARDS ? `:${cardNote()}` : "");
   addOwnTimes(path, timestamp);
   const checkpoint = originalUnstored() ? undefined : LITE?.checkpoint(bytes, timestamp, follows);
   if (!LITE && leaving && !originalUnstored()) writeCheckpoint(copyKey, bytes, timestamp, follows);
@@ -3758,18 +3855,64 @@ function restoreLegacyCard(entry) {
   if (card) cc("emuSetPort2", "number", ["string", "number"], [card.file, card.write]);
 }
 
-function saveCardFile(name, bytes, reuse = false, exclude = "") {
+// session: the model that is resumed, and the sums that came with the browser's own copy of
+// it (null for a state file that the user opens)
+function saveCardFile(name, bytes, reuse = false, exclude = "", session = null) {
   Mod.FS.mkdirTree(CARD_DIR);
-  const stem = name.replace(/\.bin$/i, "").slice(0, 48);
   for (let n = 0; ; n++) {
-    const candidate = n ? `${stem}-${n}.bin` : name;
-    const path = `${CARD_DIR}/${candidate}`;
+    const path = cardPath(n ? cardCopyName(name, n) : name);
     if (!Mod.FS.analyzePath(path).exists) {
       Mod.FS.writeFile(path, bytes);
+      if (n && session) cardKept(name, cardBase(path), session.model);
       return path;
     }
     if (reuse && path !== exclude && Mod.FS.stat(path).size === bytes.length &&
         Mod.FS.readFile(path).every((byte, i) => byte === bytes[i])) return path;
+    if (!n && path !== exclude && Mod.FS.stat(path).size === bytes.length && session?.sums.get(name) === cardSum(Mod.FS.readFile(path))) {
+      Mod.FS.writeFile(path, bytes);
+      return path;
+    }
+  }
+}
+
+// Two cards of one name with different contents are both kept, and the user is told once:
+// now, or when a page is seen again.
+const CARD_NEWS = "emu48:card-news";
+let cardNewsShown = "";
+function cardKept(name, copy, model = currentModel?.modelName || currentModel?.title) {
+  const text = `The RAM card “${name}” in this browser's library and the one in the ${model ? `${model}'s` : "calculator's"} port are different: ` +
+    `both were changed. Both are kept. The calculator now uses “${copy}”.`;
+  const news = readPref(CARD_NEWS, "");
+  if (!news.includes(text)) writePref(CARD_NEWS, [news, text].filter(Boolean).join("\n\n"));
+  setTimeout(tellCardNews);
+}
+async function tellCardNews() {
+  if (!HAS_CARDS || document.visibilityState === "hidden" || cardNewsShown) return;
+  cardNewsShown = readPref(CARD_NEWS, "");
+  if (!cardNewsShown) return;
+  clearPref(CARD_NEWS);
+  await askDialog("RAM Cards", cardNewsShown, "OK", null);
+  cardNewsShown = "";
+  void tellCardNews();
+}
+// A page that goes before the answer leaves it for the next one.
+window.addEventListener("pagehide", () => {
+  if (!cardNewsShown) return;
+  writePref(CARD_NEWS, [cardNewsShown, readPref(CARD_NEWS, "")].filter(Boolean).join("\n\n"));
+  cardNewsShown = "";
+});
+// This tab's card has been stored under another name. The calculator keeps it, in its port.
+function moveCard(path, copy) {
+  try {
+    const slots = isCardModel() ? cardsInfo() : null;
+    if (slots && [slots.port1.file, slots.port2.file].includes(path)) {
+      if (cc("emuCardsRename", "number", ["string", "string"], [path, copy]) !== 1) return false;
+      setTimeout(() => void saveSession(document.visibilityState === "hidden").catch(() => {}));   // with the card's new name
+    } else Mod.FS.rename(path, copy);
+    return true;
+  } catch (err) {
+    console.warn("could not rename a RAM card", err);
+    return false;
   }
 }
 
@@ -3798,10 +3941,10 @@ function freeCardName(stem) {
 // The card in port 1 gets a library image holding the same data. An image
 // that already holds it is reused; otherwise the card is kept as a separate
 // image, as port 2 is when an older state is opened.
-function adoptPort1(name) {
+function adoptPort1(name, session) {
   const { port1: { size, plugged }, port2 } = cardsInfo();
   if (!size || !plugged) return "";
-  const path = saveCardFile(name || `port1-${size}k.bin`, exportPort1(), true, port2.file);
+  const path = saveCardFile(name || `port1-${size}k.bin`, exportPort1(), true, port2.file, session);
   if (cc("emuPort1Attach", "number", ["string"], [path]) !== 1)
     throw new Error("could not file the port 1 card in the library");
   return path;
@@ -3810,8 +3953,8 @@ function adoptPort1(name) {
 // A new calculator and an opened state file the card they bring in port 1.
 // Failing that must not stop the calculator; Remove, a swap and Download
 // ask again.
-function settlePort1(name) {
-  try { adoptPort1(name); } catch (err) { status(err.message, true); }
+function settlePort1(name, session) {
+  try { adoptPort1(name, session); } catch (err) { status(err.message, true); }
 }
 
 async function preserveCards() {
@@ -3962,8 +4105,8 @@ function openDocument(path, entry) {
   if (legacy) card = { port2: entry ? legacyCard(entry) : null, port1: null };
   // Compare the snapshot with library files only after the native bridge
   // has paused the outgoing calculator and flushed its live card contents.
-  const slot = card.port2;
-  if (slot?.image) emuBridge.restoreCardImage = () => saveCardFile(slot.name, slot.image, true);
+  const slot = card.port2, session = sessionCardNote(path, entry);
+  if (slot?.image) emuBridge.restoreCardImage = () => saveCardFile(slot.name, slot.image, true, "", session);
   stateSkinHint = entry;
   let result;
   try {
@@ -3974,7 +4117,7 @@ function openDocument(path, entry) {
     delete emuBridge.restoreCardImage;
   }
   if (result !== 1) return result;
-  settlePort1(card.port1);
+  settlePort1(card.port1, session);
   if (legacy) restoreLegacyCard(entry || runningSkin());
   return result;
 }
@@ -5237,6 +5380,7 @@ function wireUI() {
       hiddenSaveFailed = false;
       status("The browser could not save this calculator. Use Save state to download a copy.", true);
     } else void checkOtherTabs();
+    tellCardNews();
   });
   window.addEventListener("focus", () => void checkOtherTabs());
   // Firefox can lose what a page writes at pagehide while its tab closes; it
