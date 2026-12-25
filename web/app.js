@@ -6202,7 +6202,8 @@ const SELFTEST_FAMILY = {
            beep: [48, 13, 48, 111], promptBtn: 0 },
 };
 
-if (new URLSearchParams(location.search).get("selftest") === "1")
+// Not on a released page: the test starts new calculators and saves them.
+if (!BUILD && new URLSearchParams(location.search).get("selftest") === "1")
   window.addEventListener("load", () => setTimeout(runSelfTest, 1500));
 
 // END HOSTED ONLY

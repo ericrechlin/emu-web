@@ -164,6 +164,8 @@ CHECKS = [
     ("large-screen-zoom", "release", [PY, "tools/test_emu71_zoom.py", "--base", BASE]),
     ("ports", "release", [PY, "tools/test_emu71_ports.py", "--base", BASE]),
     ("about-package", "release", [PY, "tools/test_about.py", BASE, "--package"]),
+    ("no-selftest", "release", [PY, "tools/test_no_selftest.py", BASE]),
+    ("no-selftest-firefox", "release", [PY, "tools/test_no_selftest.py", BASE, "--browser", "firefox"]),
     ("package-notices", "release", [PY, "tools/check_artifact_notices.py", "--hosted", "{package}"]),
     ("package-privacy", "release", [PY, "tools/check_package_privacy.py", "--require-terms", "{package}"]),
     ("lite-sizes", "lite", [PY, "tools/test_lite_sizes.py"]),
