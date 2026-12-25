@@ -303,10 +303,14 @@ class Folder:
         pass
 
 
-def kept_28c(page, before, report, what):
+def kept_28c(page, before, report, what, pictures=None):
     """The state as 1.0 saved it is kept, and said once."""
     page.wait_for_function("() => $('confirmdlg').open", timeout=30000)
     said = page.evaluate("$('confirm-text').textContent")
+    print(f"  the message, {what}: {said}", flush=True)
+    if pictures:
+        pictures.mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=str(pictures / f"28c-message-{what.replace(' ', '-').replace(chr(39), '')}.png"))
     page.locator("#confirm-ok").click()
     names = [name for name, data in page.evaluate(STORED) if bytes(data) == before]
     report(len(names) == 1 and f"kept in this browser as {names[0]}." in said, f"28C, the original is stored as it was and named: {what}", [names, said])
@@ -380,7 +384,7 @@ def stack_28c(playwright, args, port, report):
             try:
                 if what == "the state file":
                     opened(page, "saved.bin", state)
-                kept_28c(page, old, report, what)
+                kept_28c(page, old, report, what, args.pictures)
                 total(page, "saved by 1.0 in its first pause")
                 hide(page)
                 show(page)
@@ -479,6 +483,7 @@ def main():
     parser.add_argument("--port", type=int, default=8460)
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--lite", action="store_true")
+    parser.add_argument("--pictures", type=Path, help="a folder for pictures of the HP-28C's message")
     parser.add_argument("--same-names", action="store_true", help="control: the originals of two tabs have one name, and one is lost")
     args = parser.parse_args()
     results = []
