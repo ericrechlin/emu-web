@@ -247,6 +247,7 @@ const C = {
 function ccall0(name) { cc(name, null, [], []); }
 
 // ---- callbacks from C (see EM_JS in the bridge) -------------------------
+let alerts = 0;   // messages of the engine so far
 globalThis.emuBridge = {
   onUpdate(w, h) { resizeScreen(w, h); },
   romDigest(bytes) {
@@ -256,7 +257,7 @@ globalThis.emuBridge = {
     for (let i = 0; i < words.length; i++) if (words[i] !== known.words[i]) return null;
     return known.digest;
   },
-  onAlert(msg) { status(msg, true); console.warn("[emu]", msg); },
+  onAlert(msg) { alerts++; status(msg, true); console.warn("[emu]", msg); },
   onClipboardCopy(text) {
     lastCopied = text;
 
@@ -5076,6 +5077,7 @@ function wireUI() {
     if (DIRECT_PASTE) { try { text = await navigator.clipboard.readText(); } catch (e) { /* refused */ } }
     if (!text) text = prompt("Paste text into the calculator:");
     if (!text || gen !== loadGen || !C.docAvail()) return;
+    const before = alerts;
     if (KEY_PASTE_MODELS.has(currentModel?.modelId)) {
       if (typing39) return;
       await type39(text, gen);
@@ -5094,6 +5096,7 @@ function wireUI() {
       cc("emuSetPasteText", null, ["string"], [text]);
       cc("emuStackPaste", null, [], []);
     }
+    if (alerts !== before) return;   // the calculator did not take it, and its message stands
     // Clipboard paste has no key-up event. Commit the Lite session before
     // reporting completion so an immediate reload restores the pasted value.
     if (LITE && SESSIONS) await saveSession();
