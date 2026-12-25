@@ -241,7 +241,7 @@ SECONDS = {"keyboard-symbols-graphing": 870, "keyboard-symbols-49": 275, "keyboa
            "two-tabs": 420, "two-tabs-firefox": 420, "two-tabs-card": 900, "two-tabs-card-firefox": 900, "card-quick-copy": 900, "closing-save": 400, "closing-save-2mb": 500, "closing-save-tabs": 300, "regular-save": 2700, "regular-save-firefox": 2700, "lite-two-tabs": 180,
            "open-state": 420, "state-models": 300, "open-state-firefox": 420, "lite-open-state": 200, "lite-open-state-firefox": 200,
            "own-rom": 150, "own-rom-firefox": 150, "lite-own-rom": 60,
-           "28c-memory": 270, "28c-memory-firefox": 270, "lite-28c-memory": 150,
+           "28c-memory": 480, "28c-memory-firefox": 480, "lite-28c-memory": 360,
            "emu71-paste": 240, "emu71-paste-large-screen": 300, "emu71-paste-coop": 240, "lite-paste": 240,
            "emu71-drive-write": 180, "emu71-drive-write-coop": 180, "lite-drive-write": 180,
            "emu71-cut-disk": 120, "emu71-cut-disk-coop": 120, "lite-cut-disk": 120, "emu71-first-disk": 240, "emu71-missing-image": 300, "emu71-missing-image-coop": 300, "lite-missing-image": 240, "emu71-first-disk-coop": 240, "lite-first-disk": 60,

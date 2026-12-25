@@ -11,9 +11,12 @@ all of them are still there. The display alone does not: it shows the old
 numbers until the next key.
 """
 import sys
+import time
 
+import test_two_tabs
 from test_two_tabs import choose, enter, expect, hide, main, show, value
 
+test_two_tabs.LIMIT = 600     # the full stack takes its time
 POINT = """id => {
     const [x, y] = faceButtonRects().get(id), box = canvas.getBoundingClientRect();
     return [box.left + x * box.width / canvas.width, box.top + y * box.height / canvas.height];
@@ -50,6 +53,58 @@ def case_new(tabs):
     hide(page)
     show(page)
     total(page, "after the tab was hidden")
+
+
+def still(page, limit=90):
+    """The calculator rests, and two pictures a second apart are the same."""
+    end, last = time.monotonic() + limit, None
+    while time.monotonic() < end:
+        now = page.locator("#screen").screenshot() if page.evaluate("Mod._emuIsAsleep()") == 1 else None
+        if now and now == last:
+            return
+        last = now
+        page.wait_for_timeout(1000)
+    raise AssertionError(f"the calculator is busy for more than {limit} seconds")
+
+
+def ask(page, commands):
+    enter(page, commands)
+    still(page)
+    got = value(page)
+    enter(page, "drop")
+    still(page)
+    return got
+
+
+def case_full(tabs):
+    """A matrix of 20 x 20 and thirty numbers, saved and opened three times in a row."""
+    page = tabs.open("28c")
+    page.locator("#screen").focus()
+    page.keyboard.press("Escape", delay=200)
+    page.wait_for_timeout(1500)
+    enter(page, "20 idn")
+    still(page)
+    for number in range(201, 231):
+        enter(page, str(number))
+    still(page)
+    for way in ("hidden", "closed", "reload"):
+        if way == "hidden":
+            hide(page)
+            show(page)
+        elif way == "closed":
+            with page.expect_event("close"):
+                page.close(run_before_unload=True)
+            page = tabs.open("28c")
+        else:
+            page.reload()
+            tabs.wait(page)
+        page.locator("#screen").focus()
+        page.keyboard.press("Escape", delay=200)
+        still(page)
+        got = {what: ask(page, commands) for what, commands in (("depth", "depth"), ("last number", "1 pick"),
+               ("first number", "30 pick"), ("matrix whole", "31 pick 20 idn same"))}
+        print(f"      {way}: {got}", flush=True)
+        expect(got, {"depth": "31", "last number": "230", "first number": "201", "matrix whole": "1"}, f"the full stack, {way}")
 
 
 def case_reload(tabs):
@@ -89,5 +144,5 @@ def case_reset(tabs):
 
 
 if __name__ == "__main__":
-    sys.exit(1 if main({"new": case_new, "reload": case_reload, "factory-reset": case_factory_reset},
+    sys.exit(1 if main({"new": case_new, "full": case_full, "reload": case_reload, "factory-reset": case_factory_reset},
                        {"reset": case_reset, "switch": case_switch}) else 0)
