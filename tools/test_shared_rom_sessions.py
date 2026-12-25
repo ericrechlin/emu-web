@@ -6,7 +6,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 import topbar_controls
-from browser_helpers import finish_memory_recovery, stack, stack_x
+from browser_helpers import finish_memory_recovery, stack, stack_x, upload_state
 
 
 ROM39 = ('39G', '40G', '39g+', '39gs', '40gs')
@@ -160,8 +160,7 @@ def cropped(browser, url, saved=None):
         page = context.new_page()
         page.goto(f'{url}#39g', wait_until='domcontentloaded')
         ready(page, '39G')
-        page.locator('#f-state').set_input_files({'name': 'cropped.e48', 'mimeType': 'application/octet-stream',
-                                                  'buffer': saved or bytes(made)})
+        upload_state(page, 'cropped.e48', saved or bytes(made))
         page.wait_for_function("$('status').textContent === 'opened cropped.e48'")
         ready(page, '48gII')
         kept(page, 'opened from a file')

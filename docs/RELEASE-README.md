@@ -178,6 +178,8 @@ You can type on the PC keyboard or click the keys on the faceplate.
 **Resume state**. **Open state** loads a state file from disk; a state file
 dropped on the calculator opens too, under any of the names the Windows
 programs give them (`.e28`, `.e42`, `.e48`, `.e49`, `.e71` and the others).
+Each model has one saved calculator, and an opened state takes its place; emu-web
+asks first and can save the calculator that would be replaced as a file.
 
 **Copy stack** (Emu71: **Copy display**) puts the text straight on the
 clipboard. **Paste** reads the clipboard directly on https and localhost.

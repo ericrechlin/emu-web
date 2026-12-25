@@ -28,6 +28,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 import topbar_controls
+from browser_helpers import open_without_saving, upload_state
 
 ROOT = Path(__file__).resolve().parent.parent
 # The base URL: the first argument, else EMU_WEB_BASE.
@@ -222,7 +223,7 @@ def main():
             r.type("10 A=99\n")
             r.type("RUN\n")
             mutated = r.wait_display("198")
-            page.set_input_files("#f-state", str(state))
+            upload_state(page, "state.e71", state.read_bytes())
             page.wait_for_function("document.getElementById('status').textContent.startsWith('opened')", timeout=20000)
             r.type("RUN\n")
             got = r.wait_display("628", timeout=10)
@@ -234,7 +235,9 @@ def main():
             boot(page)                                  # same context: same IDB
             page.wait_for_function("!document.getElementById('b-resume').disabled", timeout=10000)
             page.evaluate("window.__emuwebPane.show('stackfiles')")
+            page.evaluate("status('')")
             topbar_controls.click(page, "#b-resume")
+            open_without_saving(page)
             page.wait_for_function("document.getElementById('status').textContent.startsWith('opened')", timeout=20000)
             r.type("RUN\n")
             got = r.wait_display("628", timeout=10)

@@ -51,6 +51,7 @@ import test_emu71 as t71                                           # noqa: E402
 from playwright.sync_api import sync_playwright                    # noqa: E402
 
 import topbar_controls
+from browser_helpers import open_without_saving
 
 ROOT = Path(__file__).resolve().parent.parent
 t71.SPECIAL.update({"(": "Shift+Digit9", ")": "Shift+Digit0"})
@@ -220,7 +221,9 @@ def save_reload_resume(r, page, base):
     page.wait_for_function("globalThis.__emuwebReady === true", timeout=90000)
     page.wait_for_function("!document.getElementById('b-resume').disabled", timeout=10000)
     page.evaluate("window.__emuwebPane.show('stackfiles')")
+    page.evaluate("status('')")
     topbar_controls.click(page, "#b-resume")
+    open_without_saving(page)
     page.wait_for_function("document.getElementById('status').textContent.startsWith('opened')", timeout=30000)
     page.focus("#screen")
 

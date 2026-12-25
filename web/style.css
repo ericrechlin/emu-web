@@ -133,6 +133,7 @@ dialog h3 { margin: 4px 0 8px; font-size: 15px; }
 #cardsdlg select, #sddlg select { max-width: 100%; }
 #sddlg h3 { margin: 4px 0 8px; }
 #confirm-input { width: 100%; margin-top: 6px; }
+#confirmdlg .dialog-actions { flex-wrap: wrap; }
 button.primary { border-color: var(--accent); }
 button.danger { border-color: #c0573f; }
 

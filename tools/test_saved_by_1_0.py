@@ -26,7 +26,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from browser_helpers import lcd_hash
+from browser_helpers import lcd_hash, upload_state
 from test_28c_memory import fill, total
 from test_two_tabs import hide, show
 
@@ -75,8 +75,7 @@ def go_on(page):
 
 
 def open_state(page, state):
-    page.evaluate("status('')")
-    page.locator("#f-state").set_input_files(dict(name="saved.bin", mimeType="application/octet-stream", buffer=state))
+    upload_state(page, "saved.bin", state)
     page.wait_for_function("() => $('status').textContent === 'opened saved.bin'", timeout=60000)
     ready(page)
     page.wait_for_timeout(1500)
@@ -316,7 +315,7 @@ def stack_28c(playwright, args, port, report):
         for what in ("the calculator in the browser", "the state file"):
             try:
                 if what == "the state file":
-                    page.locator("#f-state").set_input_files(dict(name="saved.bin", mimeType="application/octet-stream", buffer=state))
+                    upload_state(page, "saved.bin", state)
                     page.wait_for_function("() => $('status').textContent === 'opened saved.bin'", timeout=60000)
                 ready(page, "28C")
                 page.wait_for_timeout(2000)

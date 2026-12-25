@@ -33,6 +33,20 @@ def running(page, timeout=60):
                            timeout=timeout * 1000)
 
 
+def open_without_saving(page):
+    """After a state file was given or Resume pressed, with an empty status line: answer the question if it comes."""
+    page.wait_for_function("""() => $("confirmdlg").open || /^opened |^state |needs the ROM/.test($("status").textContent)""",
+                           timeout=60000)
+    if page.evaluate("$('confirmdlg').open"):
+        page.locator("#confirm-ok").click()
+
+
+def upload_state(page, name, state):
+    page.evaluate("status('')")
+    page.locator("#f-state").set_input_files({"name": name, "mimeType": "application/octet-stream", "buffer": state})
+    open_without_saving(page)
+
+
 def finish_memory_recovery(page, rpn=False):
     """Answer the native recovery question in tests that need a fresh stack."""
     model = page.evaluate("currentModel.model")

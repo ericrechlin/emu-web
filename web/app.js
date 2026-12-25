@@ -135,6 +135,7 @@ function sendCalculatorKey(event, down, code) {
     if (code === undefined || heldKeys.has(physical)) return;
     const alreadyDown = [...heldKeys.values()].includes(code);
     heldKeys.set(physical, code);
+    calculatorUsed = true;
     if (!alreadyDown) C.keyDown(code);
   } else if (heldKeys.has(physical)) {
     code = heldKeys.get(physical);
@@ -148,6 +149,7 @@ async function replayStartupInput(input) {
     const event = input.events.shift();
     if (event.pointerId !== undefined) {
       if (event.down) {
+        calculatorUsed = true;
         pressOnKey = C.buttonDown(event.x, event.y) === 1;
         if (pressOnKey) heldPointer = event.pointerId;
       } else if (heldPointer === event.pointerId) {
@@ -155,6 +157,7 @@ async function replayStartupInput(input) {
         C.buttonUp(event.x, event.y);
       }
     } else if (terminalFace && terminal.dos) {
+      calculatorUsed = true;
       if (event.down) terminalKeyDown(event);
       else terminalKeyUp(event);
     } else sendCalculatorKey(event, event.down, event.down ? calculatorKeyCode(event) : undefined);
@@ -2291,6 +2294,7 @@ async function newCalculator(entry, gen = ++loadGen, { manual = false } = {}) {
     // The native engine initializes its clock from the host when it starts.
     // Open the cold document and leave the firmware's menus and notices to the user.
     r = C.fileNew(entry.coreKml || entry.kml, entry.folder || "");
+    if (r === 1) calculatorUsed = false;
     if (r === 1 && LITE?.withoutCards)
       cc("emuSetPort1", "number", ["number", "number", "string"], [0, 0, ""]);
     if (r === 1 && profile) {
@@ -2581,7 +2585,8 @@ async function restartCalculator(entry) {
 
 // ---- confirmation dialog -------------------------------------------------------
 // confirmdlg asks for OK or Cancel. With a starting value it asks for text
-// instead and resolves that text, or null when cancelled.
+// instead and resolves that text, or null when cancelled. With saveLabel it has
+// a third button and resolves "save" for it.
 // There is one dialog for all questions, and its close event comes a moment
 // after it has closed. So the next question waits until the one before has its
 // answer; otherwise that event, or that answer, would be taken for both.
@@ -2591,7 +2596,7 @@ function askDialog(...question) {
   lastQuestion = answer.catch(() => {});
   return answer;
 }
-function showQuestion(title, text, okLabel, cancelLabel, value) {
+function showQuestion(title, text, okLabel, cancelLabel, value, saveLabel) {
   const dlg = $("confirmdlg"), input = $("confirm-input");
   const typing = value !== undefined;
   $("confirm-title").textContent = title;
@@ -2600,6 +2605,9 @@ function showQuestion(title, text, okLabel, cancelLabel, value) {
   $("confirm-cancel").textContent = cancelLabel || "Cancel";
   $("confirm-cancel").hidden = cancelLabel === null;   // nothing to decide: only OK
   $("confirm-ok").classList.toggle("danger", !typing && cancelLabel !== null);
+  $("confirm-save").textContent = saveLabel || "";
+  $("confirm-save").hidden = !saveLabel;
+  $("confirm-ok")[saveLabel ? "after" : "before"]($("confirm-cancel"));
   input.hidden = !typing;
   input.value = typing ? value : "";
   return new Promise((resolve) => {
@@ -2611,7 +2619,7 @@ function showQuestion(title, text, okLabel, cancelLabel, value) {
       if (![...document.querySelectorAll("dialog")].some((open) => open.open))
         canvas.focus({ preventScroll: true });
       const ok = dlg.returnValue === "ok";
-      resolve(typing ? (ok ? input.value : null) : ok);
+      resolve(typing ? (ok ? input.value : null) : saveLabel && dlg.returnValue === "save" ? "save" : ok);
     };
     dlg.addEventListener("close", onClose);
     dlg.returnValue = "";
@@ -3259,7 +3267,79 @@ async function changeEmulator(family, modelId) {
 // Kept for the self-test and older runners: a new calculator with this KML.
 function newModel(kml) { return selectKml(kml, { fresh: true }); }
 
-async function openStatePath(path, displayName, gen = ++loadGen) {
+// Has somebody done something with the calculator that runs, since it began?
+let calculatorUsed = false;
+
+// The model of a state file, read from its head as the cores do: signature,
+// name of the skin, chipset with the calculator type (and the memory of port
+// 0, which tells a 48G from a 48GX). Null if the core will refuse the file.
+const STATE_SIGNATURES = { emu28: /^Emu28 /, emu42: /^Emu42 /, emu48: /^(Emu(38|39|48|49)|Win48) /, emu71: /^Emu71 / };
+function stateModel(path, skin) {
+  const bytes = Mod.FS.readFile(path), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (bytes.length < 32 || bytes[14] < 0xfe || !STATE_SIGNATURES[EMU].test(String.fromCharCode(...bytes.subarray(0, 15)))) return null;
+  const at = 16 + (bytes[14] === 0xfe ? 4 + view.getUint32(16, true) : 0);
+  if (at + 16 > bytes.length || at + 4 + view.getUint32(at, true) > bytes.length) return null;
+  const type = String.fromCharCode(bytes[at + 8]).toUpperCase(), is48G = type === "G" && view.getUint32(at + 12, true) === 32;
+  const matches = EMU === "emu28" || EMU === "emu71" ? () => true
+    : (entry) => entry.model?.toUpperCase() === type && (entry.modelId === "48G") === (EMU === "emu48" && is48G);
+  return skin?.modelId && matches(skin) ? skin : standardSkin(matches);
+}
+
+// The saved calculator of a model as it is stored now, also if another tab
+// stored it, or its copy outside IndexedDB when that is the newer one.
+async function savedCalculator(modelId) {
+  const fs = Mod.FS, path = sessionPath(modelId);
+  let bytes = null, time = 0;
+  if (fs.analyzePath(path).exists) { bytes = fs.readFile(path); time = +fs.stat(path).mtime; }
+  if (storageReady) {
+    const other = await Mod.sessionFiles.fromElsewhere(path);
+    if (other) { bytes = other.contents; time = +other.timestamp; }
+  }
+  const copy = LITE ? LITE.storedCheckpoint() : storedCheckpoint(checkpointKey(EMU, modelId));
+  if (copy && (!bytes || followsStored(copy, time))) bytes = Uint8Array.from(atob(copy.data), (c) => c.charCodeAt(0));
+  return bytes;
+}
+
+// Each model has one saved calculator, and an opened state takes its place.
+// Ask before that, and offer the calculator that goes as a file: the one that
+// runs, or the saved one of the state's model. True: open the state.
+async function mayReplace(entry, displayName, gen) {
+  const running = C.docAvail() ? currentModel : null, same = running?.modelId === entry.modelId;
+  let kept;
+  try { kept = await savedCalculator(entry.modelId); } catch (err) { console.warn("could not read the saved calculator", err); kept = true; }
+  if (gen !== loadGen) return false;
+  if (!kept && !(same && calculatorUsed)) return true;
+  const name = entry.modelName || entry.title;
+  const answer = await askDialog(same ? `Replace this ${name}?` : `Replace the saved ${name}?`,
+    (same ? `“${displayName}” takes the place of the ${name} that is running, and everything in that one is lost. `
+      : `“${displayName}” is the state of another model: it takes the place of the ${name} that is saved here, and everything ` +
+        `in that one is lost.${running ? ` The ${running.modelName || running.title} on the screen stays saved.` : ""} `) +
+    `Save as a File downloads the ${name} first. The page can't see whether the download arrives.`,
+    "Open Without Saving", "Cancel", undefined, "Save as a File");
+  if (gen !== loadGen) return false;
+  if (answer !== "save") {
+    if (!answer) status(`“${displayName}” was not opened; the ${name} is as it was`);
+    return answer;
+  }
+  let bytes = null;
+  try {
+    if (same) {
+      const tmp = `/tmp/replaced.${STATE_EXT}`;
+      if (C.fileSaveAs(tmp) === 1) { bytes = savedStateBytes(tmp); Mod.FS.unlink(tmp); }
+    } else bytes = await savedCalculator(entry.modelId);
+  } catch (err) { console.warn("could not read the calculator", err); }
+  if (gen !== loadGen) return false;
+  if (!bytes) { status(`The ${name} could not be saved as a file, so “${displayName}” was not opened.`, true); return false; }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
+  a.download = `${entry.modelId}-replaced.${STATE_EXT}`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  return true;
+}
+
+// ask: the user opens a file, or resumes one, over what is saved.
+async function openStatePath(path, displayName, gen = ++loadGen, ask = false) {
   // A state names its KML only inside the file: stage that KML and its ROM
   // (user ROMs keep precedence). A state of a skin that is not shipped
   // names its model only once the core has read it; the core then asks for
@@ -3274,7 +3354,17 @@ async function openStatePath(path, displayName, gen = ++loadGen) {
   // must leave that input file intact.
   if (currentModel?.modelId && path === sessionPath(currentModel.modelId)) {
     if (HAS_CARDS && !await preserveCards()) return false;
-  } else if (!await saveBeforeSwitch()) return false;
+  } else {
+    const entry = ask && stateModel(path, stateEntry);
+    if (entry && entry.modelId === currentModel?.modelId && C.docAvail()) {
+      // Another tab may have saved this calculator: then saveBeforeSwitch
+      // asks about the one that runs here, and the saved one stays.
+      if (SESSIONS && storageReady && (calculatorUsed || savedElsewhere.has(sessionPath(entry.modelId))))
+        await saveSession().catch((err) => console.warn("session save failed", err));
+      if (keptElsewhere()) { if (!await saveBeforeSwitch()) return false; }
+      else if (!await mayReplace(entry, displayName, gen) || HAS_CARDS && !await preserveCards()) return false;
+    } else if (!await saveBeforeSwitch() || gen !== loadGen || entry && !await mayReplace(entry, displayName, gen)) return false;
+  }
   if (gen !== loadGen) return false;
   wantedSkin = null;
   drainPrinter();
@@ -3333,7 +3423,7 @@ async function loadObject(file) {
   const before = $("status").textContent;
   const r = cc("emuObjectLoad", "number", ["string"], [path]);
   try { Mod.FS.unlink(path); } catch (e) { /* gone */ }
-  if (r === 1) { status(`${file.name} loaded onto the stack`); return true; }
+  if (r === 1) { calculatorUsed = true; status(`${file.name} loaded onto the stack`); return true; }
   // The core said why (busy, not enough memory, ...) through the status line.
   if ($("status").textContent === before) status(`${file.name} could not be loaded`, true);
   return false;
@@ -3973,7 +4063,7 @@ async function uploadState(file) {
     const bytes = new Uint8Array(await file.arrayBuffer());
     if (gen !== loadGen) return;
     Mod.FS.writeFile(staging, bytes);
-    await openStatePath(staging, file.name, gen);
+    await openStatePath(staging, file.name, gen, true);
   } catch (err) {
     if (gen === loadGen) status(`state upload failed: ${err.message}`, true);
   } finally {
@@ -5036,7 +5126,7 @@ function wireUI() {
   $("b-resume").onclick = async () => {
     if (stackStartup) await stackStartup;
     if (!Mod.FS.analyzePath(STATE_PERSIST).exists) return;
-    await openStatePath(STATE_PERSIST, "saved state");
+    await openStatePath(STATE_PERSIST, "saved state", undefined, true);
   };
 
   $("b-save").onclick = async () => {
@@ -5100,6 +5190,7 @@ function wireUI() {
       }
     } else {
       cc("emuSetPasteText", null, ["string"], [text]);
+      calculatorUsed = true;
       cc("emuStackPaste", null, [], []);
     }
     if (alerts !== before) return;   // the calculator did not take it, and its message stands
@@ -5186,6 +5277,7 @@ function wireUI() {
       e.preventDefault();
       canvas.focus({ preventScroll: true });
       const [x, y] = expandTouch(...toSkin(e));
+      calculatorUsed = true;
       if (cc("emuRightButtonDown", "number", ["number", "number"], [x, y]) === 1) {
         if (navigator.vibrate) navigator.vibrate(8);
         holdStatus(true);
@@ -5203,6 +5295,7 @@ function wireUI() {
       pressOnKey = false;
       return;
     }
+    calculatorUsed = true;
     pressOnKey = C.buttonDown(...expandTouch(x, y)) === 1;
     if (pressOnKey || mouseHold) heldPointer = e.pointerId;
     if (pressOnKey && navigator.vibrate) navigator.vibrate(8);
@@ -7775,6 +7868,7 @@ async function keepLoadedDisks(root, before) {
   return lines.join("\n");
 }
 async function loadPrograms(files) {
+  calculatorUsed = true;
   if (!HAS_LIF || !files.length) return;
   if (!C.docAvail()) { status("no calculator running", true); return; }
   if (loadBusy) { status("a program is being loaded"); return; }

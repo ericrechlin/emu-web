@@ -7,7 +7,7 @@ from playwright.sync_api import expect, sync_playwright
 
 import topbar_controls
 
-from browser_helpers import CHROME, finish_memory_recovery
+from browser_helpers import CHROME, finish_memory_recovery, upload_state
 from test_emu48_sd_card import Calculator
 from test_shared_rom_sessions import pick
 
@@ -43,9 +43,7 @@ def download(page):
 
 
 def upload(page, state):
-    page.locator("#f-state").set_input_files({
-        "name": "flash.e48", "mimeType": "application/octet-stream", "buffer": state,
-    })
+    upload_state(page, "flash.e48", state)
     expect(page.locator("#status")).to_have_text("opened flash.e48")
 
 

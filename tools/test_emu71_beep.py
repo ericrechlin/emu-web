@@ -5,7 +5,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from browser_helpers import CHROME
+from browser_helpers import CHROME, upload_state
 from test_emu71 import Run
 from test_emu71_main_ram import prompt
 
@@ -113,10 +113,7 @@ def replay(browser, url, speed, matrix, program_state):
               return Array.from(Mod.FS.readFile('/tmp/beep-program.e71'));
             }"""))
         else:
-            page.locator("#f-state").set_input_files({
-                "name": "beep-program.e71", "mimeType": "application/octet-stream",
-                "buffer": program_state,
-            })
+            upload_state(page, "beep-program.e71", program_state)
             page.wait_for_function("() => $('status').textContent === 'opened beep-program.e71'")
         measured(page, native, True)
         assert page.evaluate(CALIBRATION) == "00890"
