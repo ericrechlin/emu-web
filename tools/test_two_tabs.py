@@ -1,0 +1,474 @@
+#!/usr/bin/env python3
+"""Two tabs with the same calculator: neither loses the other one's.
+GPL-2.0-or-later.
+
+    python3 tools/test_two_tabs.py http://127.0.0.1:8000/ [--browser firefox] [--only NAME...]
+    python3 tools/test_two_tabs.py --lite PACKAGE
+
+A tab that was loaded before another tab saved must not write its calculator
+over that one. It keeps its own, says so, and offers to reload.
+"""
+import argparse
+import os
+import signal
+import sys
+import time
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+from browser_helpers import finish_memory_recovery, stack_x
+from lite_pages import lite_pages
+
+LIMIT = 300     # seconds for one case; a page that hangs has no limit of its own
+SETTLED = """async () => {
+    for (let i = 0; i < 4; i++) { await new Promise(done => setTimeout(done, 150)); await persistQueue; }
+}"""
+
+
+class Tabs:
+    """Pages of one browser profile."""
+
+    def __init__(self, browser, base, lite=False):
+        self.ctx = browser.new_context(viewport=dict(width=1100, height=800), accept_downloads=True)
+        self.base, self.lite, self.errors = base, lite, []
+
+    def open(self, model="42s", query=""):
+        page = self.ctx.new_page()
+        page.on("pageerror", lambda error: self.errors.append(str(error)[:200]))
+        page.goto(f"{self.base}/{model}.html" if self.lite else f"{self.base}{query}#{model}", wait_until="domcontentloaded")
+        self.wait(page)
+        return page
+
+    def wait(self, page):
+        page.wait_for_function("() => globalThis.__emuwebReady && C.docAvail()", timeout=120000)
+        page.wait_for_timeout(1000)
+
+
+def start(page, value, model="42s"):
+    """A new calculator, past its first screen, with a value."""
+    page.locator("#screen").focus()
+    if model == "42s":
+        page.keyboard.press("Escape", delay=120)
+        page.wait_for_timeout(800)
+    else:
+        finish_memory_recovery(page, rpn=True)
+    enter(page, value)
+
+
+def enter(page, value):
+    page.locator("#screen").focus()
+    for key in value:
+        page.keyboard.press(key, delay=90)
+        page.wait_for_timeout(120)
+    page.keyboard.press("Enter", delay=90)
+    page.wait_for_timeout(600)
+
+
+def value(page):
+    last = (stack_x(page) or "").replace("\r", "").split("\n")[-1].strip().rstrip(".")
+    return last.split(":")[-1].strip()
+
+
+def hide(page, settle=True):
+    page.evaluate("""() => {
+        Object.defineProperty(document, "visibilityState", { get: () => "hidden", configurable: true });
+        document.dispatchEvent(new Event("visibilitychange"));
+    }""")
+    if settle:
+        page.evaluate(SETTLED)
+
+
+def show(page):
+    page.evaluate("""() => {
+        Object.defineProperty(document, "visibilityState", { get: () => "visible", configurable: true });
+        document.dispatchEvent(new Event("visibilitychange"));
+    }""")
+
+
+def leave(page):
+    """Close the tab as a user does."""
+    hide(page)
+    with page.expect_event("close"):
+        page.close(run_before_unload=True)
+
+
+def question(page, words, seconds=6):
+    """Wait for the page's question; its text, or None."""
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        text = page.evaluate("""() => $("confirmdlg").open
+            ? $("confirm-title").textContent + " | " + $("confirm-text").textContent : null""")
+        if text and words in text:
+            return text
+        page.wait_for_timeout(100)
+    return None
+
+
+def answer(page, ok):
+    title = page.locator("#confirm-title").text_content()
+    page.locator("#confirm-ok" if ok else "#confirm-cancel").click()
+    # Another question can follow at once.
+    page.wait_for_function("title => !$('confirmdlg').open || $('confirm-title').textContent !== title", arg=title)
+
+
+def expect(got, wanted, what):
+    if got != wanted:
+        raise AssertionError(f"{what}: {got!r}, not {wanted!r}")
+
+
+def told(page):
+    assert question(page, "Another tab has saved"), "the tab does not say that another tab has saved"
+
+
+def overtaken(tabs):
+    """Tab A has 111; tab B, opened later, has saved 222."""
+    a = tabs.open()
+    start(a, "111")
+    hide(a)
+    b = tabs.open()
+    expect(value(b), "111", "the second tab starts with the saved calculator")
+    enter(b, "222")
+    leave(b)
+    return a
+
+
+def case_stay(tabs):
+    a = overtaken(tabs)
+    show(a)
+    told(a)
+    answer(a, False)
+    expect(value(a), "111", "the tab keeps its own calculator")
+    assert "not saved" in a.locator("#status").text_content(), "the tab does not say that it is not saved"
+    with a.expect_download() as download:
+        a.evaluate("$('b-save').click()")
+    assert Path(download.value.path()).stat().st_size > 1000, "Save state gave no file"
+    enter(a, "333")
+    leave(a)
+    expect(value(tabs.open()), "222", "the next visit")
+
+
+def case_reload(tabs):
+    a = overtaken(tabs)
+    show(a)
+    told(a)
+    with a.expect_navigation():
+        a.locator("#confirm-ok").click()
+    tabs.wait(a)
+    expect(value(a), "222", "after Reload")
+    enter(a, "444")
+    leave(a)
+    expect(value(tabs.open()), "444", "the reloaded tab saves again")
+
+
+def case_untold(tabs):
+    """The tab is left before it was looked at again."""
+    a = overtaken(tabs)
+    enter(a, "333")
+    leave(a)
+    expect(value(tabs.open()), "222", "the next visit")
+
+
+def case_killed(tabs):
+    """Tab B is gone before IndexedDB answers: only its copy in localStorage is there."""
+    a = tabs.open()
+    start(a, "111")
+    hide(a)
+    b = tabs.open()
+    b.evaluate("persistQueue.then(() => { Mod.FS.syncfs = () => {}; })")
+    enter(b, "222")
+    hide(b, settle=False)
+    b.wait_for_timeout(500)
+    b.close()
+    leave(a)
+    expect(value(tabs.open()), "222", "the next visit")
+
+
+def case_both_new(tabs):
+    """Nothing is stored yet; the first tab that saves is kept."""
+    a, b = tabs.open(), tabs.open()
+    start(a, "111")
+    hide(a)
+    start(b, "222")
+    hide(b)
+    show(b)
+    if tabs.lite:   # it saves, and is told, while the keys are typed: Enter chose Stay here
+        assert "not saved" in b.locator("#status").text_content(), "the tab does not say that it is not saved"
+        enter(b, "222")   # the question took the keys
+    else:
+        told(b)
+        answer(b, False)
+    expect(value(b), "222", "the second tab keeps its own calculator")
+    leave(b)
+    expect(value(tabs.open()), "111", "the next visit")
+
+
+def case_same_moment(tabs):
+    a = tabs.open()
+    start(a, "111")
+    hide(a)
+    b = tabs.open()
+    enter(b, "222")
+    for page in (a, b):
+        page.evaluate("persistQueue")
+        page.evaluate("globalThis.saves = 0; setTimeout(() => saveSession().then(ok => { saves = ok ? 1 : -1; }), 700)")
+    for page in (a, b):
+        page.wait_for_function("() => saves !== 0")
+    saves = [page.evaluate("saves") for page in (a, b)]
+    expect(sorted(saves), [-1, 1], "two saves at the same moment")
+    a.close()
+    b.close()
+    expect(value(tabs.open()), ("111", "222")[saves.index(1)], "the tab that was told it had saved")
+
+
+def case_rightful(tabs):
+    """What a tab that was overtaken leaves in localStorage does not stop the other one."""
+    a = tabs.open()
+    start(a, "111")
+    hide(a)
+    b = tabs.open()
+    enter(b, "222")
+    hide(b)
+    a.evaluate("persistQueue.then(() => { Mod.FS.syncfs = () => {}; })")   # its save hangs, its copy stays
+    enter(a, "333")
+    hide(a, settle=False)
+    a.wait_for_timeout(500)
+    show(b)
+    enter(b, "444")
+    leave(b)
+    a.close()
+    expect(value(tabs.open()), "444", "the next visit")
+
+
+def case_own_saves(tabs):
+    """A tab never stands in its own way."""
+    # Without threads: saves as close as these can hang the build with threads.
+    a = tabs.open(query="?build=coop")
+    start(a, "111")
+    a.evaluate("""() => { globalThis.saves = [];
+        for (const wait of [0, 60, 120]) setTimeout(() => saveSession(wait === 60).then(ok => saves.push(ok)), wait); }""")
+    a.wait_for_function("() => saves.length === 3")
+    expect(a.evaluate("saves"), [True] * 3, "three saves in a row")
+    enter(a, "222")
+    hide(a, settle=False)
+    show(a)
+    enter(a, "333")
+    hide(a)
+    show(a)
+    a.wait_for_timeout(2500)
+    assert not question(a, "", 0.3), "the tab takes its own save for another tab's"
+    a.reload()
+    tabs.wait(a)
+    expect(value(a), "333", "after a reload")
+    leave(a)
+    expect(value(tabs.open()), "333", "the next visit")
+
+
+def failing(page):
+    """One tab; storage takes no session for four saves. The page must not blame another tab."""
+    start(page, "111")
+    hide(page)
+    show(page)
+    page.evaluate("""() => {
+        const put = IDBObjectStore.prototype.put;
+        globalThis.storageWorks = () => { IDBObjectStore.prototype.put = put; };
+        IDBObjectStore.prototype.put = function (value, key) {
+            if (String(key).includes("/sessions/")) throw new DOMException("full", "QuotaExceededError");
+            return put.apply(this, arguments);
+        };
+    }""")
+    for number in ("222", "333", "444", "555"):
+        enter(page, number)
+        hide(page)
+        show(page)
+        assert not question(page, "", 2.5), f"a question after a save that failed ({number})"
+    copy, stored = page.evaluate("""() => { const path = sessionPath("42S");
+        return [readCheckpoint(LITE ? LITE.checkpointText() : readPref(checkpointKey(EMU, "42S"), "")), storedTime(path)]; }""")
+    assert copy and stored in copy["follows"], f"the copy does not name the stored session: {copy and copy['follows']}, {stored}"
+
+
+def case_storage_fails(tabs):
+    a = tabs.open()
+    failing(a)
+    a.evaluate("storageWorks()")
+    enter(a, "666")
+    leave(a)
+    expect(value(tabs.open()), "666", "the next visit")
+
+
+def case_storage_fails_killed(tabs):
+    a = tabs.open()
+    failing(a)
+    a.close()
+    a = tabs.open()
+    expect(value(a), "555", "the copy after the tab was closed")
+    enter(a, "666")
+    leave(a)
+    expect(value(tabs.open()), "666", "the next visit")
+
+
+def case_old_copy(tabs):
+    """A copy that follows an older session than the stored one is not used; one of version 1.0 still is."""
+    a = tabs.open()
+    start(a, "111")
+    assert a.evaluate("saveSession()")
+    key, copy, plain = a.evaluate("""() => {
+        const path = sessionPath("42S"), key = checkpointKey(EMU, "42S"), at = Mod.FS.stat(path).mtime.getTime();
+        writeCheckpoint(key, Mod.FS.readFile(path), at + 3600000, String(at));
+        const copy = readPref(key), parts = copy.split(":");
+        clearPref(key);
+        return [`${PREF}:${key}`, copy, `${at + 3600000}:${parts.at(-1)}`];
+    }""")
+    enter(a, "222")
+    leave(a)
+    for saved, wanted in ((copy, "222"), (plain, "111")):
+        page = tabs.ctx.new_page()
+        page.goto(f"{tabs.base}no-such-page")
+        page.evaluate("([key, saved]) => localStorage.setItem(key, saved)", [key, saved])
+        page.close()
+        page = tabs.open()
+        expect(value(page), wanted, "a copy that follows an older session" if saved == copy else "a copy of version 1.0")
+        leave(page)
+
+
+def choose(page, model):
+    page.evaluate("""model => {
+        const calc = $("calc"), option = [...calc.options].find(o => parsePickerValue(o.value)[1].toLowerCase() === model);
+        calc.value = option.value;
+        calc.dispatchEvent(new Event("change", { bubbles: true }));
+    }""", model)
+
+
+def case_switch(tabs):
+    """A model is opened as it is stored now, also when the page was loaded before."""
+    a = tabs.open()
+    start(a, "111")
+    choose(a, "17bii")
+    a.wait_for_function("() => currentModel?.modelId === '17BII' && C.docAvail()")
+    a.wait_for_timeout(1500)
+    b = tabs.open()
+    enter(b, "222")
+    leave(b)
+    choose(a, "42s")
+    a.wait_for_function("() => currentModel?.modelId === '42S' && C.docAvail()")
+    a.wait_for_timeout(1500)
+    expect(value(a), "222", "the calculator that another tab saved")
+    enter(a, "333")
+    leave(a)
+    expect(value(tabs.open()), "333", "it is saved from this tab again")
+
+
+def case_leave_model(tabs, other="17bii"):
+    """A tab that no longer saves can still go to another calculator."""
+    a = overtaken(tabs)
+    if question(a, "Another tab has saved", 3):   # the browser gave the tab the focus
+        answer(a, False)
+    choose(a, other)
+    assert question(a, "without saving"), "the tab does not ask before it leaves the calculator"
+    answer(a, False)
+    a.wait_for_timeout(500)
+    expect(a.evaluate("currentModel.modelId"), "42S", "after Cancel")
+    expect(value(a), "111", "after Cancel")
+    choose(a, other)
+    assert question(a, "without saving"), "the tab does not ask again"
+    answer(a, True)
+    a.wait_for_function("id => currentModel?.modelId.toLowerCase() === id && C.docAvail()", arg=other, timeout=60000)
+    expect(value(tabs.open()), "222", "the other tab's calculator")
+
+
+def case_leave_family(tabs):
+    case_leave_model(tabs, "28c")
+
+
+def case_other_files(tabs):
+    """Only the calculator is held back; other files of the tab are stored."""
+    a = overtaken(tabs)
+    hide(a)
+    assert a.evaluate("persistBytes('states/kept.bin', new Uint8Array([1, 2, 3]))"), "the file was not stored"
+    leave(a)
+    page = tabs.open()
+    expect(page.evaluate("[...Mod.FS.readFile('/persist/states/kept.bin')]"), [1, 2, 3], "the file on the next visit")
+    expect(value(page), "222", "the next visit")
+
+
+def case_reset(tabs):
+    """Factory reset in the other tab: this one is saved until the new calculator is."""
+    a = tabs.open()
+    start(a, "111")
+    hide(a)
+    b = tabs.open()
+    assert b.evaluate("restartCalculator(currentModel)")
+    b.evaluate(SETTLED)
+    enter(a, "222")
+    hide(a)
+    start(b, "333")
+    hide(b)
+    show(b)
+    told(b)
+    answer(b, False)
+    expect(value(b), "333", "the reset tab keeps its own calculator")
+    leave(b)
+    expect(value(tabs.open()), "222", "the next visit")
+
+
+def case_reset_here(tabs):
+    """Factory reset in the tab that was overtaken leaves the other tab's calculator alone."""
+    a = overtaken(tabs)
+    assert a.evaluate("restartCalculator(currentModel)")
+    start(a, "333")
+    leave(a)
+    expect(value(tabs.open()), "222", "the next visit")
+
+
+BOTH = {"stay": case_stay, "reload": case_reload, "untold": case_untold, "both-new": case_both_new,
+        "same-moment": case_same_moment, "rightful": case_rightful, "own-saves": case_own_saves, "killed": case_killed,
+        "storage-fails": case_storage_fails, "storage-fails-killed": case_storage_fails_killed}
+HOSTED = {"old-copy": case_old_copy, "switch": case_switch, "leave-model": case_leave_model, "leave-family": case_leave_family,
+          "other-files": case_other_files, "reset": case_reset, "reset-here": case_reset_here}
+
+
+def run(playwright, name, cases, base, lite=False):
+    """Each case in a profile of its own; how many failed."""
+    failed = 0
+
+    def stop(*_):
+        print(f"FAIL {title}: no end after {LIMIT} seconds; the cases after it were not run", flush=True)
+        os._exit(1)
+
+    signal.signal(signal.SIGALRM, stop)
+    with getattr(playwright, name).launch() as browser:
+        for title, case in cases.items():
+            signal.alarm(LIMIT)
+            tabs = Tabs(browser, base, lite)
+            try:
+                case(tabs)
+                assert not tabs.errors, f"page errors: {tabs.errors}"
+                print(f"PASS {title}", flush=True)
+            except Exception as error:
+                failed += 1
+                print(f"FAIL {title}: {str(error).splitlines()[0][:300]}", flush=True)
+            tabs.ctx.close()
+            signal.alarm(0)
+    print(f"{len(cases) - failed} passed, {failed} failed, {name}{', Lite' if lite else ''}", flush=True)
+    return failed
+
+
+def main(both, hosted):
+    parser = argparse.ArgumentParser(description="See the head of this file.")
+    parser.add_argument("base", nargs="?")
+    parser.add_argument("--browser", default="chromium", choices=("chromium", "firefox"))
+    parser.add_argument("--lite", type=Path, help="the Lite package (ZIP or folder)")
+    parser.add_argument("--only", nargs="+", help="these cases")
+    args = parser.parse_args()
+    cases = {name: case for name, case in (both if args.lite else {**both, **hosted}).items()
+             if not args.only or name in args.only}
+    assert cases and (args.lite or args.base)
+    with sync_playwright() as playwright:
+        if args.lite:
+            with lite_pages(args.lite) as folder:
+                return run(playwright, args.browser, cases, folder.as_uri(), True)
+        return run(playwright, args.browser, cases, args.base.rstrip("/") + "/")
+
+
+if __name__ == "__main__":
+    sys.exit(1 if main(BOTH, HOSTED) else 0)

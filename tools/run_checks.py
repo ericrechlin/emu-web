@@ -152,6 +152,8 @@ CHECKS = [
       for model in ("28c", "42s", "48gx", "71b")],
     ("emu71-first-start", "browser", [PY, "tools/test_emu71_first_start.py", BASE]),
     ("reset-memory", "browser", [PY, "tools/test_reset_memory.py", BASE]),
+    ("two-tabs", "browser", [PY, "tools/test_two_tabs.py", BASE]),
+    ("two-tabs-firefox", "browser", [PY, "tools/test_two_tabs.py", BASE, "--browser", "firefox"]),
     *[(f"typing-order-{model}", "browser", [PY, "tools/test_typing_order.py", BASE, "--repeats", "1", "--only", model.upper()])
       for model in ("17bii", "38g", "48gx")],
     ("make-deps", "browser", [PY, "tools/test_make_deps.py"]),
@@ -171,6 +173,7 @@ CHECKS = [
     ("lite-messages", "lite", [PY, "tools/test_lite_status.py", "{lite-package}"]),
     ("lite-display-timing", "lite", [PY, "tools/test_lite_timing.py", "--lite", "{lite-package}"]),
     ("lite-keys-after-pause", "lite", [PY, "tools/test_keys_after_pause.py", "--lite", "{lite-package}"]),
+    ("lite-two-tabs", "lite", [PY, "tools/test_two_tabs.py", "--lite", "{lite-package}"]),
     ("lite-first-start", "lite", [PY, "tools/test_emu71_first_start.py", "--lite", "{lite-package}"]),
 ]
 
@@ -187,6 +190,7 @@ SECONDS = {"keyboard-symbols-graphing": 870, "keyboard-symbols-49": 275, "keyboa
            "ports": 165, "large-screen-zoom": 95, "family-switch": 35, "lite-notices": 445,
            "loading-files": 510, "loading-files-firefox": 530,
            "keys-after-pause-71b": 300, "lite-keys-after-pause": 500, "reset-memory": 350,
+           "two-tabs": 420, "two-tabs-firefox": 420, "lite-two-tabs": 180,
            "emu71-first-start": 480, "lite-first-start": 120}
 
 MANUAL = {

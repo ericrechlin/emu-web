@@ -321,11 +321,15 @@
     });
   }
 
-  function checkpoint(data, timestamp) {
+  function checkpointText() {
+    try { return localStorage.getItem(checkpointKey) || ""; } catch { return ""; }
+  }
+
+  function checkpoint(data, timestamp, follows) {
     // The native IDBFS still holds the calculator and every peripheral. A
     // synchronous copy covers a reload before that transaction can finish.
     try {
-      const saved = `${timestamp}:${base64(data)}`;
+      const saved = `${timestamp}:${follows}:${base64(data)}`;
       localStorage.setItem(checkpointKey, saved);
       return saved;
     }
@@ -344,16 +348,16 @@
       const saved = localStorage.getItem(checkpointKey);
       if (!saved) return;
       const path = sessionPath(payload.model);
-      const separator = saved.indexOf(":");
-      const timestamp = Number(saved.slice(0, separator));
-      if (!(timestamp > 0)) return console.warn("The local checkpoint is not one of this version");
+      const copy = readCheckpoint(saved);
+      if (!copy) return console.warn("The local checkpoint is not one of this version");
       const fs = Mod.FS;
       // A browser reload can expose an older copy of localStorage even
-      // after IndexedDB has committed a newer session.
-      if (fs.analyzePath(path).exists && fs.stat(path).mtime >= timestamp)
-        return;
+      // after IndexedDB has committed a newer session, this tab's or another's.
+      if (fs.analyzePath(path).exists && !followsStored(copy, +fs.stat(path).mtime))
+        return clearCheckpoint(saved);
       fs.mkdirTree(path.slice(0, path.lastIndexOf("/")));
-      fs.writeFile(path, bytes(saved.slice(separator + 1)));
+      fs.writeFile(path, bytes(copy.data));
+      addOwnTimes(path, ...copy.follows || [], copy.timestamp);
     } catch (error) {
       clearCheckpoint();
       console.warn("Could not restore the local checkpoint", error);
@@ -380,7 +384,8 @@
         return;
       }
       checkpointDeadline = 0;
-      saveSession().catch(error => console.warn("Could not save the session", error));
+      saveSession().catch(error => console.warn("Could not save the session", error))
+        .then(() => { if (keptElsewhere()) return checkOtherTabs(false); });
     };
     saveTimer = setTimeout(saveWhenIdle, Math.max(0, Math.min(450, checkpointDeadline - now)));
   }
@@ -959,7 +964,7 @@
   globalThis.emuWebLite = { ...payload, copyValue, namespace, readAsset, fit, notice, ready: finishBoot,
     focusToolbar: () => (toolbar.hidden ? expandHeader : stackLink.hidden ? theme : stackLink).focus({ preventScroll: true }),
     preferredKml,
-    checkpoint, clearCheckpoint, restoreCheckpoint, documentChanged,
+    checkpointText, checkpoint, clearCheckpoint, restoreCheckpoint, documentChanged,
     prepareFace, loadFacePixels, storeFacePixels,
     pasteDigits: payload.model === "21S" ? paste21s : null };
 })();

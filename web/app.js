@@ -908,40 +908,116 @@ function emu48StateSkin(path) {
   return { standard };
 }
 
+// Two tabs can run the same model. Each knows the times of the sessions it
+// loaded or saved itself; a stored session with another time was saved by
+// another tab, and this tab must not write over it.
+const isSession = (path) => path.startsWith(`${PERSIST}/sessions/`) && !path.includes(".set-aside");
+const ownTimes = new Map();        // session path -> all times that are this tab's own
+const savedElsewhere = new Set();  // session paths another tab has saved since; this tab no longer saves them
+const toldElsewhere = new Set();   // those the user knows about
+const isOwnTime = (path, time) => !!ownTimes.get(path)?.has(time);
+// None is dropped: saves can fail for a long time, and the session that is
+// stored meanwhile is still this tab's own.
+function addOwnTimes(path, ...times) {
+  ownTimes.set(path, new Set([...ownTimes.get(path) || [], ...times]));
+}
+
 // IDBFS normally compares an entire mount with the latest contents of the
-// database. Compare against this tab's last successful snapshot instead:
-// reconcile writes just its changes, in one IndexedDB transaction.
+// database. Compare against this tab's last successful snapshot instead and
+// write just its changes, in one IndexedDB transaction. A session is compared
+// with the stored one in that same transaction; one that another tab saved
+// stays, and everything else is still written.
 function sessionFileSystem(idbfs) {
-  let baseline;
-  return { ...idbfs, syncfs(mount, populate, done) {
-    if (populate) {
-      idbfs.syncfs(mount, true, (err) => {
-        if (err) return done(err);
-        idbfs.getLocalSet(mount, (err, local) => {
-          if (!err) baseline = local.entries;
-          done(err);
-        });
+  let baseline, mounted;
+  const store = (db, mode) => db.transaction(["FILE_DATA"], mode).objectStore("FILE_DATA");
+  function writeChanges(db, local, done) {
+    const changed = Object.keys(local).filter((path) => +local[path].timestamp !== +(baseline[path]?.timestamp ?? NaN));
+    const removed = Object.keys(baseline).filter((path) => !local[path]);
+    if (!changed.length && !removed.length) return done(null);
+    const files = store(db, "readwrite"), taken = [];
+    let failed = false;
+    const fail = (err) => { if (!failed) { failed = true; done(err || new Error("the browser stopped the save")); } };
+    const check = (err) => { if (err) fail(err); };
+    files.transaction.onerror = files.transaction.onabort = (e) => { fail(e.target.error); e.preventDefault(); };
+    files.transaction.oncomplete = () => {
+      if (failed) return;
+      baseline = local;
+      for (const [path, stored] of taken) {
+        savedElsewhere.add(path);
+        idbfs.storeLocalEntry(path, stored, (err) => { if (!err) baseline[path] = { timestamp: stored.timestamp }; });
+      }
+      done(null);
+    };
+    const unlessTaken = (path, write) => {
+      if (!isSession(path)) return write();
+      idbfs.loadRemoteEntry(files, path, (err, stored) => {
+        if (err) fail(err);
+        else if (stored && !isOwnTime(path, +stored.timestamp)) taken.push([path, stored]);
+        else write();
       });
-      return;
-    }
-    if (!baseline) return done(new Error("Storage has not finished loading"));
-    idbfs.getDB(mount.mountpoint, (err, db) => {
-      if (err) return done(err);
-      idbfs.getLocalSet(mount, (err, local) => {
-        if (err) return done(err);
-        idbfs.reconcile(local, { type: "remote", db, entries: baseline }, (err) => {
-          if (!err) baseline = local.entries;
-          done(err);
-        });
+    };
+    for (const path of changed.sort()) idbfs.loadLocalEntry(path, (err, entry) => {
+      if (err) return fail(err);
+      unlessTaken(path, () => {
+        if (isSession(path)) addOwnTimes(path, +entry.timestamp);
+        idbfs.storeRemoteEntry(files, path, entry, check);
       });
     });
-  } };
+    for (const path of removed) unlessTaken(path, () => idbfs.removeRemoteEntry(files, path, check));
+  }
+  return { ...idbfs,
+    syncfs(mount, populate, done) {
+      if (populate) {
+        idbfs.syncfs(mount, true, (err) => {
+          if (err) return done(err);
+          idbfs.getLocalSet(mount, (err, local) => {
+            if (!err) {
+              baseline = local.entries;
+              mounted = mount;
+              savedElsewhere.clear();
+              toldElsewhere.clear();
+              for (const path of Object.keys(baseline)) if (isSession(path)) ownTimes.set(path, new Set([+baseline[path].timestamp]));
+            }
+            done(err);
+          });
+        });
+        return;
+      }
+      if (!baseline) return done(new Error("Storage has not finished loading"));
+      idbfs.getDB(mount.mountpoint, (err, db) => {
+        if (err) return done(err);
+        idbfs.getLocalSet(mount, (err, local) => {
+          if (err) return done(err);
+          try { writeChanges(db, local.entries, done); } catch (error) { done(error); }
+        });
+      });
+    },
+    timeOf: (path) => +(baseline?.[path]?.timestamp ?? 0),
+    // The session another tab has stored under this path since, or null.
+    fromElsewhere(path) {
+      return new Promise((resolve, reject) => idbfs.getDB(mounted.mountpoint, (err, db) => {
+        if (err) return reject(err);
+        idbfs.loadRemoteEntry(store(db, "readonly"), path, (err, stored) => {
+          if (err) reject(err);
+          else resolve(stored && !isOwnTime(path, +stored.timestamp) ? stored : null);
+        });
+      }));
+    },
+    take(path, stored) {
+      Mod.FS.mkdirTree(path.slice(0, path.lastIndexOf("/")));
+      idbfs.storeLocalEntry(path, stored, (err) => {
+        if (err) throw err;
+        baseline[path] = { timestamp: stored.timestamp };
+        ownTimes.set(path, new Set([+stored.timestamp]));
+      });
+    } };
 }
 
 async function rehydratePersisted() {
   Mod.FS.mkdirTree(PERSIST);
   try {
-    Mod.FS.mount(sessionFileSystem(Mod.IDBFS), {}, PERSIST);
+    Mod.sessionFiles = sessionFileSystem(Mod.IDBFS);
+    Mod.FS.mount(Mod.sessionFiles, {}, PERSIST);
   } catch (e) { console.warn("IDB mount failed", e); return false; }
   // Wait for the initial read before deciding whether to resume a saved model.
   await new Promise((resolve) => {
@@ -2078,6 +2154,11 @@ async function startModel(entry) {
       history.replaceState(history.state, "", url);
     }
   }
+  if (!LITE && !fresh && SESSIONS && entry.modelId && storageReady) {
+    await refreshSession(entry.modelId);
+    if (gen !== loadGen) return false;
+    restoreCheckpoints(entry.modelId);
+  }
   if (SESSIONS && entry.modelId && (storageReady || LITE) && Mod.FS.analyzePath(path).exists) {
     const name = entry.modelName || entry.title;
     if (fresh || (resumeGuardTripped(entry.modelId) && await confirmDialog(
@@ -2311,24 +2392,44 @@ const sessionPath = (modelId) =>
   `${PERSIST}/sessions/${EMU}-${String(modelId).replace(/[^A-Za-z0-9]/g, "_")}.${STATE_EXT}`;
 
 const checkpointKey = (family, modelId) => `${family}:checkpoint:${modelId}`;
+// A copy of the calculator outside IndexedDB: its time, the times of the
+// sessions it follows, the stored one first (missing in a copy of version
+// 1.0), and the state file.
+function readCheckpoint(text) {
+  const parts = (text || "").split(":"), timestamp = Number(parts[0]);
+  if (parts.length < 2 || !(timestamp > 0)) return null;
+  return { timestamp, follows: parts.length > 2 ? parts[1].split(",").map(Number) : null, data: parts.at(-1) };
+}
+// The time of the session in IndexedDB as this tab knows it; 0 if there is none.
+const storedTime = (path) => Mod.sessionFiles?.timeOf(path) || 0;
+// Is another tab saving this calculator? Its copy says so, unless that tab
+// loaded an older session than this one: then its save will be refused.
+function foreignCheckpoint(modelId) {
+  const copy = readCheckpoint(LITE ? LITE.checkpointText() : readPref(checkpointKey(EMU, modelId), ""));
+  const path = sessionPath(modelId);
+  return !!copy && !isOwnTime(path, copy.timestamp) && !(copy.follows?.[0] < storedTime(path));
+}
+const followsStored = (copy, stored) => copy.timestamp > stored && (!copy.follows || copy.follows.includes(stored));
 // BEGIN HOSTED ONLY
 // The browser drops a page that is reloaded or closed before IndexedDB has
 // taken its last save. So a page that is hidden or left also puts the
 // calculator in localStorage, which is written at once. The copy goes as soon
 // as IndexedDB has the calculator, and the next start uses it only when it is
-// newer than the session stored there. A calculator with a large card can be
-// more than localStorage takes; then there is no copy.
-function writeCheckpoint(key, bytes, timestamp) {
+// newer than the session stored there. It also names the times of the sessions
+// it follows: if another tab has stored one since, the copy is not used. A
+// calculator with a large card can be more than localStorage takes; then there
+// is no copy.
+function writeCheckpoint(key, bytes, timestamp, follows) {
   let text = "";
   for (let at = 0; at < bytes.length; at += 8192)
     text += String.fromCharCode(...bytes.subarray(at, at + 8192));
-  writePref(key, `${timestamp}:${btoa(text)}`);
+  writePref(key, `${timestamp}:${follows}:${btoa(text)}`);
 }
 // Removes a model's copy, or only one that is not newer than timestamp.
 function clearCheckpoint(key, timestamp = Infinity) {
   if (!(parseInt(readPref(key, ""), 10) > timestamp)) clearPref(key);
 }
-function restoreCheckpoints() {
+function restoreCheckpoints(modelId = "") {
   if (!SESSIONS || !storageReady) return;
   const fs = Mod.FS, start = checkpointKey(EMU, ""), restored = [];
   let keys = [];
@@ -2336,14 +2437,17 @@ function restoreCheckpoints() {
   for (const full of keys) {
     if (!full.startsWith(`${PREF}:${start}`)) continue;
     const key = full.slice(PREF.length + 1), path = sessionPath(key.slice(start.length));
+    if (modelId && key !== start + modelId) continue;
     try {
-      const saved = readPref(key, ""), colon = saved.indexOf(":"), timestamp = Number(saved.slice(0, colon));
-      if (colon < 1 || !(timestamp > 0)) throw new Error("not a saved calculator");
-      if (fs.analyzePath(path).exists && fs.stat(path).mtime.getTime() >= timestamp) { clearPref(key); continue; }
-      const bytes = Uint8Array.from(atob(saved.slice(colon + 1)), (c) => c.charCodeAt(0));
+      const copy = readCheckpoint(readPref(key, ""));
+      if (!copy) throw new Error("not a saved calculator");
+      const { timestamp } = copy;
+      if (fs.analyzePath(path).exists && !followsStored(copy, fs.stat(path).mtime.getTime())) { clearPref(key); continue; }
+      const bytes = Uint8Array.from(atob(copy.data), (c) => c.charCodeAt(0));
       fs.mkdirTree(path.slice(0, path.lastIndexOf("/")));
       fs.writeFile(path, bytes);
       fs.utime(path, timestamp, timestamp);
+      addOwnTimes(path, ...copy.follows || [], timestamp);
       restored.push([key, timestamp]);
     } catch (error) {
       console.warn("could not restore the copy of a calculator", error);
@@ -2362,31 +2466,83 @@ let checkpointKept = false;   // Lite: the last save reached only the page's che
 async function saveSession(leaving = false) {
   const entry = currentModel;
   if (!SESSIONS || !entry || !entry.modelId || !Mod || (!storageReady && !LITE) || !C.docAvail()) return false;
+  const path = sessionPath(entry.modelId), copyKey = checkpointKey(EMU, entry.modelId);
+  if (foreignCheckpoint(entry.modelId)) savedElsewhere.add(path);   // another tab is saving this calculator
+  if (savedElsewhere.has(path)) { if (HAS_CARDS) await preserveCards(); return false; }
   const tmp = `/tmp/session.${STATE_EXT}`;
   if (C.fileSaveAs(tmp) !== 1) return false;
   const bytes = savedStateBytes(tmp);
   Mod.FS.unlink(tmp);
   writePref(`${EMU}:session:${entry.modelId}`, entry.kml);
   if (resumeGuardTripped(entry.modelId)) clearPref(RESUME_GUARD);
-  const path = sessionPath(entry.modelId);
   const previous = Mod.FS.analyzePath(path);
   const timestamp = Math.max(Date.now(), Number(previous.object?.mtime ?? 0) + 1);
-  const checkpoint = LITE?.checkpoint(bytes, timestamp);
-  const copyKey = checkpointKey(EMU, entry.modelId);
-  if (!LITE && leaving) writeCheckpoint(copyKey, bytes, timestamp);
-  const persisted = await persistBytes(path.slice(PERSIST.length + 1), bytes, timestamp);
+  const follows = [storedTime(path), ...[...ownTimes.get(path) || []].slice(-6)].join(",");
+  addOwnTimes(path, timestamp);
+  const checkpoint = LITE?.checkpoint(bytes, timestamp, follows);
+  if (!LITE && leaving) writeCheckpoint(copyKey, bytes, timestamp, follows);
+  const persisted = await persistBytes(path.slice(PERSIST.length + 1), bytes, timestamp) && !savedElsewhere.has(path);
   checkpointKept = !persisted && checkpoint !== undefined;
   if (persisted && checkpoint !== undefined) LITE.clearCheckpoint(checkpoint);
-  if (!LITE && persisted) clearCheckpoint(copyKey, timestamp);
+  if (savedElsewhere.has(path)) {
+    checkpointKept = false;
+    if (LITE) LITE.clearCheckpoint(checkpoint);
+    else if (readCheckpoint(readPref(copyKey, ""))?.timestamp === timestamp) clearPref(copyKey);
+  } else if (!LITE && persisted) clearCheckpoint(copyKey, timestamp);
   return persisted;
 }
 globalThis.saveSession = saveSession;
+
+const keptElsewhere = () => !!currentModel?.modelId && savedElsewhere.has(sessionPath(currentModel.modelId));
+// When the page is seen again: has another tab saved this calculator meanwhile?
+// Its save may still be on the way, so the page looks twice.
+async function checkOtherTabs(again = true) {
+  const entry = currentModel, path = entry?.modelId && sessionPath(entry.modelId);
+  if (!SESSIONS || !path || emulatorSwitchPending || toldElsewhere.has(path)) return;
+  if (!savedElsewhere.has(path) && storageReady) {
+    try { if (await Mod.sessionFiles.fromElsewhere(path)) savedElsewhere.add(path); }
+    catch (err) { console.warn("could not read the saved calculator", err); }
+  }
+  if (entry !== currentModel || !C.docAvail() || toldElsewhere.has(path)) return;
+  if (!savedElsewhere.has(path)) {
+    if (again) setTimeout(checkOtherTabs, 1500, false);
+    return;
+  }
+  toldElsewhere.add(path);
+  const name = entry.modelName || entry.title;
+  if (await confirmDialog(`Another tab has saved the ${name}`,
+      `The ${name} was saved in another tab after this tab loaded it. The one in this tab still runs, ` +
+      `but it is not saved any more, so that the other one is not lost. Reload shows the ${name} of the ` +
+      `other tab, and the one in this tab is gone. To keep this one too, choose Stay here and then Save state.`,
+      "Reload", "Stay here")) location.reload();
+  else status(`The ${name} in this tab is not saved: another tab has saved it. Save state keeps a copy of this one, ` +
+    "a reload shows the other one.", true);
+}
+// A model is opened with what is stored now, not with what was stored when the page was loaded.
+async function refreshSession(modelId) {
+  const path = sessionPath(modelId);
+  try {
+    await persistQueue;
+    const stored = await Mod.sessionFiles.fromElsewhere(path);
+    if (stored) Mod.sessionFiles.take(path, stored);
+    savedElsewhere.delete(path);
+    toldElsewhere.delete(path);
+  } catch (err) { console.warn("could not read the saved calculator", err); }
+}
 
 async function saveBeforeSwitch() {
   if (!SESSIONS || !storageReady || !currentModel?.modelId || !C.docAvail())
     return !HAS_CARDS || await preserveCards();
   try { if (await saveSession()) return true; }
   catch (err) { console.warn("session save failed", err); }
+  if (keptElsewhere()) {
+    toldElsewhere.add(sessionPath(currentModel.modelId));   // this question says it
+    const name = currentModel.modelName || currentModel.title;
+    return confirmDialog(`Leave this ${name} without saving?`,
+      `Another tab has saved the ${name} after this tab loaded it, so the one in this tab is not saved. ` +
+      `If you go on, it is lost; the one of the other tab stays. To keep this one too, cancel and use Save state.`,
+      "Go on");
+  }
   status("The browser could not save this calculator. Use Save state to download a copy.", true);
   return false;
 }
@@ -2399,8 +2555,10 @@ async function restartCalculator(entry) {
   // A refused or superseded replacement must keep the last saved session.
   if (entry.modelId) {
     const path = sessionPath(entry.modelId);
-    if (LITE) LITE.clearCheckpoint();
-    else clearCheckpoint(checkpointKey(EMU, entry.modelId));
+    if (!foreignCheckpoint(entry.modelId)) {
+      if (LITE) LITE.clearCheckpoint();
+      else clearCheckpoint(checkpointKey(EMU, entry.modelId));
+    }
     if (Mod.FS.analyzePath(path).exists) {
       Mod.FS.unlink(path);
       await syncPersist();
@@ -3332,7 +3490,7 @@ function wireSdCards() {
     const path = image.value;
     if (!cc("emuSdCardSelect", "number", ["string", "number"], [path, 1]))
       throw new Error("The SD card image could not be opened.");
-    if (SESSIONS && !await saveSession())
+    if (SESSIONS && !await saveSession() && !keptElsewhere())
       throw new Error("The browser could not save the calculator session.");
     message.textContent = path ? `Inserted ${cardBase(path)}.` : "SD card removed.";
   });
@@ -3661,7 +3819,7 @@ async function applyCards() {
     cardPending = {};
     if (generation === cardDialogGeneration) renderCards();
     const cardsPersisted = storageReady && await syncPersist();
-    const persisted = cardsPersisted && (!SESSIONS || currentModel !== entry || await saveSession());
+    const persisted = cardsPersisted && (!SESSIONS || currentModel !== entry || await saveSession() || keptElsewhere());
     if (!persisted) messages.push("The browser could not save the card changes.");
     if (generation === cardDialogGeneration) cardNotice(messages.join(" ") || "No card changes.", fault || !persisted);
   } finally {
@@ -4832,15 +4990,16 @@ function wireUI() {
     if (emulatorSwitchPending) return;
     if (LITE) releaseHeldKeys();
     const due = SESSIONS && !!currentModel?.modelId && (storageReady || !!LITE) && C.docAvail();
-    saveSession(true).catch(() => false).then((saved) => { hiddenSaveFailed = due && !saved && !checkpointKept; });
+    saveSession(true).catch(() => false).then((saved) => { hiddenSaveFailed = due && !saved && !checkpointKept && !keptElsewhere(); });
   };
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") { if (!left) saveOnHide(); }
     else if (hiddenSaveFailed) {
       hiddenSaveFailed = false;
       status("The browser could not save this calculator. Use Save state to download a copy.", true);
-    }
+    } else void checkOtherTabs();
   });
+  window.addEventListener("focus", () => void checkOtherTabs());
   // Firefox can lose what a page writes at pagehide while its tab closes; it
   // waits for beforeunload before it takes the tab away. A page that saved
   // there must not save again at pagehide and at the hide that follows: in

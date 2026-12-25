@@ -374,6 +374,9 @@ You can then print stack level 1 with `PR1`.
   unavailable (see above). Each browser profile
   keeps its own added ROMs and saved state. To go back to an included ROM
   after adding your own, clear this site's data in the browser.
+- Two tabs with the same calculator: the tab that saves first is kept. The
+  other one goes on running, but says that it is not saved any more. Reload
+  it, or use **Save state** first to keep its calculator too.
 
 Please report problems with the browser name and version, the family and
 model, and what you pressed.
