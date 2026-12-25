@@ -163,7 +163,8 @@ def ready(page, args, first=None):
 def plug_hpil(page, args):
     """The HP-IL module in port 0, as the Ports dialog plugs it. Without it no command reaches a drive."""
     if args.lite:
-        page.locator("#stack-link").click()
+        if not page.locator("select[data-port='0']").is_visible():      # the side pane can be open from the last visit
+            page.locator("#stack-link").click()
     else:
         page.evaluate("() => { renderPorts(); $('portdlg').showModal(); }")
     page.locator("select[data-port='0']").select_option("hpil")
