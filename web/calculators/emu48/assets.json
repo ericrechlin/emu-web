@@ -505,9 +505,9 @@
   "sha256": "ea12c61620b9f322d54f7775376627a273f18428b721556c12a62cec238d7e4c"
  },
  "real48g-adaptive-landscape.face": {
-  "bytes": 117564,
+  "bytes": 117560,
   "path": "real48g-adaptive-landscape.face",
-  "sha256": "d09487911e618eb975d752b589e12d33705733a9913bc8b0f7fb432e3e524ef2"
+  "sha256": "905e496f862a77d7c9b7d734eb4fc26ed6d55412b28bd3d614ee075685ae4cec"
  },
  "real48g-adaptive-landscape.kml": {
   "bytes": 146,
@@ -515,9 +515,9 @@
   "sha256": "8ad11d46cc03ad5df6b2aebc535960f78b681a07d2c4844faf0c78080acd87eb"
  },
  "real48g-adaptive.face": {
-  "bytes": 117444,
+  "bytes": 117440,
   "path": "real48g-adaptive.face",
-  "sha256": "234cb7fb57188e14d82968a3ed14abae83b33c9cca1e7647259b8088fcf4e750"
+  "sha256": "535672dfa2048b56626c586a0cc6fe3cbce359564170433ac56e0ff4f6d0b157"
  },
  "real48g-adaptive.kml": {
   "bytes": 126,
@@ -600,9 +600,9 @@
   "sha256": "d28be9e2f89c44e4cc7ce1deea70b3c883cd7d444109f5e7c2b2f62e7af5ba39"
  },
  "real48gp-adaptive-landscape.face": {
-  "bytes": 121440,
+  "bytes": 121436,
   "path": "real48gp-adaptive-landscape.face",
-  "sha256": "d4972b9af423b599658af6cdaa63f948dd968b18952c0c6f6d17f016dcda3856"
+  "sha256": "b09926d00d3ebec6be4c7e9c5e1404564d2393a74e3daf16e9cc797cb5219740"
  },
  "real48gp-adaptive-landscape.kml": {
   "bytes": 148,
@@ -610,9 +610,9 @@
   "sha256": "f6ac70a65dca044c9819165e127304a03527d69add077fed384dc4273350ca32"
  },
  "real48gp-adaptive.face": {
-  "bytes": 121266,
+  "bytes": 121262,
   "path": "real48gp-adaptive.face",
-  "sha256": "fe684a9140b1e4c1586de59b232a23ecec0bf583d685ba776c482b69758f20dc"
+  "sha256": "625974e0a7ba5c67f847660519716ccb635f8c93eea791133ce82c509a8c1150"
  },
  "real48gp-adaptive.kml": {
   "bytes": 128,
@@ -662,7 +662,7 @@
  "real48gx-adaptive-landscape.face": {
   "bytes": 122758,
   "path": "real48gx-adaptive-landscape.face",
-  "sha256": "12dcd0eef1cd30a048e03379ee8d6411ae9e45f8fb60fd71c54f10b5b0a8485d"
+  "sha256": "db2d11e8498efa2b520b2fe89d938129eac9555e14418e4f9def6d69c867fec4"
  },
  "real48gx-adaptive-landscape.kml": {
   "bytes": 148,
@@ -672,7 +672,7 @@
  "real48gx-adaptive.face": {
   "bytes": 122803,
   "path": "real48gx-adaptive.face",
-  "sha256": "f3b31331e30f8ce89e52036d722c29a0ea5d6d8a26cfca5704d6c6b82d84aa00"
+  "sha256": "41adcb06a479a6b4f475bfafbe8709bea2e2e1c91fb26018f8d4a5de46485d71"
  },
  "real48gx-adaptive.kml": {
   "bytes": 128,

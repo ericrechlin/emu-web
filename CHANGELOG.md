@@ -2,6 +2,7 @@
 
 ## [1.1]
 
+- HP 48G, 48G+ and 48GX: the DEL legend is centered on its key.
 - The rounded corners of the photo-realistic faceplates no longer have a light rim. The pixels at the edge now have the color of the case.
 - When the connection breaks while a calculator loads, the message says so. Before, the page could ask for a ROM file that the site has, or show the text of a programming error in Firefox.
 
