@@ -21,7 +21,7 @@ LITE_EXCLUDED_EXPORTS := _getKMLLog _emuDbgDescribe _emuDbgRegs _emuDbgSetReg _e
 LITE_EXPORTS := $(subst $(space),$(comma),$(filter-out $(LITE_EXCLUDED_EXPORTS),$(subst $(comma),$(space),$(EXPORTS))))
 
 # The browser builds are a port of the Windows programs: the guards in the cores (docs/CORES.md).
-PORT_FLAGS := -DEMUPLUS_PORT -DEMUPLUS_PORT_WEB -DNP_FACE_BACKGROUND_ALPHA
+PORT_FLAGS := -DEMUPLUS_PORT -DEMUPLUS_PORT_WEB -DSHAREDRAM_BY_PORT -DNP_FACE_BACKGROUND_ALPHA
 SHIM_SRC := shim/emscripten/web-kml.c shim/emscripten/web-window.c shim/emscripten/web-cache.c shim/win32-layer.c shim/emscripten/android-compat.c shim/emscripten/webaudio.c shim/emscripten/emu-settings.c shim/emscripten/key-hold.c shim/emscripten/run-state.c shim/emscripten/emu-debug.c
 # Every change of the cores' run state passes shim/emscripten/run-state.c.
 STATE_LINK := -Wl,--wrap=SwitchToState

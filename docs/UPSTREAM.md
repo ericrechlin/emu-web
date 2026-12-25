@@ -4,7 +4,7 @@ The threaded and cooperative WebAssembly targets use the following Windows emula
 
 | Emulator | Version | Source tree | Source commit |
 |---|---|---|---|
-| Emu28+ | 1.41.0.0 | emu28plus | `08a291c402f3f7fa86c9bf292475b366bdc19e94` (pinned in `cores/cores.ini`) |
+| Emu28+ | 1.41.0.0 | emu28plus | `f654da81e278cfd4894d29819bae3301e657c13a` (pinned in `cores/cores.ini`) |
 | Emu42+ | 1.34.0.0 | emu42plus | `fc651978f48907eae621d30db3c0b12b2f570d54` (pinned in `cores/cores.ini`; has the Stack and Registers text, `core/registers.c`, which the Stack and registers panel shows, including the HP-42S's complex numbers and a fraction as it is typed on the HP 32SII, and the HP-42S keyboard map that types letters through the ALPHA menus) |
 | Emu48+ | 1.69.0.0 | emu48plus | `19d7584d209d2670bac4968ad3b5a930148725fd` (pinned in `cores/cores.ini`) |
 | Emu71+ | 1.20.0.0 | emu71plus | `18ffb620788be2fafe4ce52e97d63003f0d257a6` (pinned in `cores/cores.ini`) |

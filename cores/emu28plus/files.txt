@@ -1,10 +1,11 @@
 # vendored path (under third_party/emu28plus)\tpath in the upstream repository
 core/Emu28.h	EMU28.H
 core/FACE.H	FACE.H
-core/face/face_compat.h	face/face_compat.h
 core/FACEWIN.H	FACEWIN.H
 core/Opcodes.h	OPCODES.H
 core/SCALE.H	SCALE.H
+core/SHAREDRAM.H	SHAREDRAM.H
+core/VC6COMPAT.H	VC6COMPAT.H
 core/annunc.c	ANNUNC.C
 core/annunc.h	ANNUNC.H
 core/ddeserv.c	DDESERV.C
@@ -19,12 +20,13 @@ core/document.c	DOCUMENT.C
 core/engine.c	ENGINE.C
 core/face.c	FACE.C
 core/face/VENDOR.md	face/VENDOR.md
-core/face/np_face.c	face/np_face.c
 core/face/face.h	face/face.h
+core/face/face_compat.h	face/face_compat.h
 core/face/face_font_validate.h	face/face_font_validate.h
-core/face/np_face_raster.c	face/np_face_raster.c
 core/face/face_raster.h	face/face_raster.h
 core/face/nonpareil-revision	face/nonpareil-revision
+core/face/np_face.c	face/np_face.c
+core/face/np_face_raster.c	face/np_face_raster.c
 core/face/strict_assert.h	face/strict_assert.h
 core/facewin.c	FACEWIN.C
 core/fetch.c	FETCH.C
@@ -60,4 +62,3 @@ core/third_party/stb/README.md	third_party/stb/README.md
 core/third_party/stb/stb_truetype.h	third_party/stb/stb_truetype.h
 core/timer.c	TIMER.C
 core/types.h	TYPES.H
-core/VC6COMPAT.H	VC6COMPAT.H

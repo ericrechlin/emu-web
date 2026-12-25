@@ -21,7 +21,7 @@
 
 - Two tabs with the same calculator: a tab no longer writes its calculator over one that another tab has saved since. It keeps its own calculator, says that it is not saved, and offers to reload.
 - A ROM file of the wrong size is refused, and the message names the right size. **Use included ROM** removes a ROM file of your own again; the saved calculators stay.
-- HP-28C: a new or reset calculator no longer loses its stack when the page first saves it. An HP-28C that lost its stack in 1.0 gets it back when it is opened, if the calculator was at rest when 1.0 saved it and was not used or reset since.
+- HP-28C: a new or reset calculator no longer loses its stack when the page first saves it. An HP-28C that lost its stack in 1.0 gets it back when it is opened, if the calculator was at rest when 1.0 saved it and was not used or reset since. The page keeps the saved state as it was, and says under which name.
 - HP-71B, HP-IL drives: writing to a disk image (`INITIALIZE`, `COPY`, `CREATE DATA`) could stop or crash the page, show a wrong drive status, and leave a disk with which the HP-71B did not start again. It no longer does, and the HP-71B starts with such a disk.
 - HP-71B: a disk image on which one file was not completely written, because the page stopped or was closed in the middle of it, can be used again. The missing part is blank, the other files are unchanged, and a message names the file.
 - HP-71B: when a disk image cannot be opened at the start, a message now names it and says why. The file is kept as it is.

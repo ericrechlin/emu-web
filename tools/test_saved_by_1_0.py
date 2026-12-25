@@ -278,6 +278,21 @@ def hosted(playwright, args, family, port, report):
         shutil.rmtree(profile, ignore_errors=True)
 
 
+ORIGINALS = """() => { const d = "/persist/originals"; return !Mod.FS.analyzePath(d).exists ? []
+    : Mod.FS.readdir(d).filter(f => f[0] !== ".").sort().map(f => [f, [...Mod.FS.readFile(`${d}/${f}`)]]); }"""
+
+
+def original_28c(page, before, name, report, what):
+    """The state as 1.0 saved it is kept, and said once."""
+    page.wait_for_function("() => $('confirmdlg').open", timeout=30000)
+    said = page.evaluate("$('confirm-text').textContent")
+    page.locator("#confirm-ok").click()
+    page.evaluate("persistQueue")
+    kept = {file: bytes(data) for file, data in page.evaluate(ORIGINALS)}
+    report(kept.get(name) == before and f"kept in this browser as {name}." in said, f"28C, the original is kept as it was and named: {what}",
+           [sorted(kept), said])
+
+
 def stack_28c(playwright, args, port, report):
     """HP-28C: 1.0 saved a new calculator with the data of both modules in one."""
     profile = tempfile.mkdtemp(prefix="emu-web-profile-")
@@ -312,6 +327,7 @@ def stack_28c(playwright, args, port, report):
         page.goto(site.address + "#28c", wait_until="domcontentloaded")
         ready(page)
         runs(page, args.new)
+        session = bytes(page.evaluate("[...Mod.FS.readFile(sessionPath('28C'))]"))      # not saved again yet
         for what in ("the calculator in the browser", "the state file"):
             try:
                 if what == "the state file":
@@ -319,12 +335,29 @@ def stack_28c(playwright, args, port, report):
                     page.wait_for_function("() => $('status').textContent === 'opened saved.bin'", timeout=60000)
                 ready(page, "28C")
                 page.wait_for_timeout(2000)
+                old = state if what == "the state file" else session
+                name = "28C-original-2.e28" if what == "the state file" else "28C-original.e28"
+                original_28c(page, old, name, report, what)
                 total(page, "saved by 1.0 in its first pause")
                 hide(page)
                 show(page)
                 report(True, f"28C, 24 numbers on the stack: {what}")
+                # The same file again: no second copy and no second message.
+                upload_state(page, "again.bin", old)
+                page.wait_for_function("() => $('status').textContent === 'opened again.bin'", timeout=60000)
+                page.wait_for_timeout(2500)
+                told, kept = page.evaluate("$('confirmdlg').open"), len(page.evaluate(ORIGINALS))
+                report(not told and kept == (2 if what == "the state file" else 1), f"28C, opened again without a word: {what}", [told, kept])
+                total(page, "opened a second time")
             except Exception as error:
                 report(False, f"28C, 24 numbers on the stack: {what}", str(error).splitlines()[0][:200])
+        # Nothing can be kept without the browser's storage: the core then changes nothing.
+        page.evaluate("storageReady = false")
+        upload_state(page, "unkept.bin", state)
+        page.wait_for_function("() => $('status').textContent === 'opened unkept.bin'", timeout=60000)
+        page.wait_for_timeout(2500)
+        now = [page.evaluate("$('confirmdlg').open"), len(page.evaluate(ORIGINALS))]
+        report(now == [False, 2], "28C, without browser storage it opens without a word and keeps nothing", now)
     finally:
         try:
             ctx.close()

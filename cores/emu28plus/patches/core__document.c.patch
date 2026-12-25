@@ -1,5 +1,5 @@
 diff --git a/core/document.c b/core/document.c
-index 9977cb9..f278a2c 100644
+index ac736a3..6817fff 100644
 --- a/core/document.c
 +++ b/core/document.c
 @@ -8,8 +8,8 @@

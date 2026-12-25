@@ -2495,9 +2495,10 @@ async function saveSession(leaving = false) {
   const timestamp = Math.max(Date.now(), Number(previous.object?.mtime ?? 0) + 1);
   const follows = [storedTime(path), ...[...ownTimes.get(path) || []].slice(-6)].join(",");
   addOwnTimes(path, timestamp);
-  const checkpoint = LITE?.checkpoint(bytes, timestamp, follows);
-  if (!LITE && leaving) writeCheckpoint(copyKey, bytes, timestamp, follows);
+  const checkpoint = originalUnstored() ? undefined : LITE?.checkpoint(bytes, timestamp, follows);
+  if (!LITE && leaving && !originalUnstored()) writeCheckpoint(copyKey, bytes, timestamp, follows);
   const persisted = await persistBytes(path.slice(PERSIST.length + 1), bytes, timestamp) && !savedElsewhere.has(path);
+  if (persisted && keptOriginal) keptOriginal.stored = true;
   checkpointKept = !persisted && checkpoint !== undefined;
   if (persisted && checkpoint !== undefined) LITE.clearCheckpoint(checkpoint);
   if (savedElsewhere.has(path)) {
@@ -3330,11 +3331,7 @@ async function mayReplace(entry, displayName, gen) {
   } catch (err) { console.warn("could not read the calculator", err); }
   if (gen !== loadGen) return false;
   if (!bytes) { status(`The ${name} could not be saved as a file, so “${displayName}” was not opened.`, true); return false; }
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
-  a.download = `${entry.modelId}-replaced.${STATE_EXT}`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  downloadState(bytes, `${entry.modelId}-replaced.${STATE_EXT}`);
   return true;
 }
 
@@ -3818,7 +3815,59 @@ function stateCard(path) {
   return { port2: { name: meta.name, image, write: meta.write }, port1 };
 }
 
+// Version 1.0 could save an HP-28C with part of its memory in the wrong place. The core
+// puts it right only after the page has kept the state as it was, under a name of its own
+// that is never written over. The original and the first save of the calculator go to the
+// browser's storage in one transaction, and until then there is no quick copy that could
+// take the original's place without it.
+const ORIGINALS = `${PERSIST}/originals`;
+let keptOriginal = null;    // { name, bytes, stored, told }
+function keepOriginal(bytes, modelId) {
+  if (!storageReady) return 0;
+  Mod.FS.mkdirTree(ORIGINALS);
+  for (let n = 1; ; n++) {
+    const name = `${modelId}-original${n > 1 ? `-${n}` : ""}.${STATE_EXT}`, path = `${ORIGINALS}/${name}`;
+    const known = Mod.FS.analyzePath(path).exists;
+    if (known && !sameBytes(Mod.FS.readFile(path), bytes)) continue;
+    if (!known) Mod.FS.writeFile(path, bytes);
+    keptOriginal = { name, bytes, stored: false, told: false };
+    return 1;
+  }
+}
+const sameBytes = (a, b) => a.length === b.length && a.every((byte, i) => byte === b[i]);
+const originalUnstored = () => !!keptOriginal && !keptOriginal.stored;
+async function tellKeptOriginal(kept) {
+  if (await syncPersist().catch(() => false)) kept.stored = true;
+  const toldKey = `${EMU}:original-told:${kept.name}`;
+  if (kept.stored && readPref(toldKey)) return;
+  const answer = await askDialog("Calculator from an earlier version",
+    "This file was saved by an earlier version with part of its memory in the wrong place. It has been put right. " +
+    (kept.stored ? `The original file was kept in this browser as ${kept.name}.` :
+      "The browser could not store the original file, so save it as a file now."), "OK", null, undefined, "Save as a File");
+  if (kept.stored) writePref(toldKey, 1);
+  if (answer === "save") downloadState(kept.bytes, kept.name);
+}
+function downloadState(bytes, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+}
+
 function openDocument(path, entry) {
+  if (EMU === "emu28") {
+    const bytes = Mod.FS.readFile(path);
+    emuBridge.keepOriginal = () => keepOriginal(bytes, "28C");
+    try { return C.fileOpen(path, ""); }
+    finally {
+      delete emuBridge.keepOriginal;
+      if (keptOriginal && !keptOriginal.told) {
+        keptOriginal.told = true;
+        setTimeout(tellKeptOriginal, 0, keptOriginal);
+      }
+    }
+  }
   if (!HAS_CARDS) return C.fileOpen(path, "");
   let card;
   try { card = stateCard(path); } catch (err) {
