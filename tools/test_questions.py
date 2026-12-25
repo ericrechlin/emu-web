@@ -7,6 +7,7 @@ A dialog's close event comes after the dialog has closed, on a busy computer
 clearly later. Here it comes 400 ms late, and ROM files are dropped on the
 calculator so that a second question arrives in that time, or while the first
 one is still open. The browser's own ROM files are not touched.
+The files have the size of the HP-42S ROM: another size is refused.
 """
 import sys
 
@@ -24,7 +25,7 @@ LATE_CLOSE = """() => window.addEventListener('close', event => {
 }, true)"""
 DROP = """names => names.forEach(name => {
   const data = new DataTransfer();
-  data.items.add(new File([new Uint8Array(4096)], name));
+  data.items.add(new File([new Uint8Array(65536)], name));
   document.getElementById('face-frame').dispatchEvent(new DragEvent('drop', {dataTransfer: data, bubbles: true, cancelable: true}));
 })"""
 STORED = "() => [...userRoms].sort()"
