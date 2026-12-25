@@ -142,8 +142,13 @@ def run(page, args):
           f"{name}: the longer image is in the browser's store, without the journal")
     said = open_again(page, args)
     check(said == [] and status(page)["files"] == 41, f"{name}: the next time nothing is said {said}")
-    good = [command(page, line) for line in ('PURGE "BIG:HDRIVE1"', 'COPY "KEEP" TO "AFTER:HDRIVE1"', 'COPY "AFTER:HDRIVE1" TO "BACK"')]
-    check(all(ended and "ERR" not in shown.upper() for ended, shown in good), f"{name}: the file is purged, a new one is written and read back")
+    good = []
+    for line, files in (('PURGE "BIG:HDRIVE1"', 40), ('COPY "KEEP" TO "AFTER:HDRIVE1"', 41), ('COPY "AFTER:HDRIVE1" TO "BACK"', 41)):
+        ended, shown = command(page, line)
+        good.append(ended and "ERR" not in shown.upper() and status(page)["files"] == files)
+        if not good[-1]:
+            print(f"  {line}: ended {ended}, display {shown!r}, {status(page)['files']} files on the disk, not {files}", flush=True)
+    check(all(good), f"{name}: the file is purged, a new one is written and read back")
     page.evaluate("async () => persistDrives()")
     said = open_again(page, args)
     found = disks.contents(stored(page))
