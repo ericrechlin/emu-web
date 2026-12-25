@@ -53,7 +53,7 @@ BOOL InitKML(LPCTSTR name, BOOL quiet) {
 BOOL ScaleKmlButtonRect(UINT id, RECT *rc);   // a scaled face (Emu71 Large Screen)
 
 const char *emuButtonGeometry(void) {
-    static char json[12288];
+    static char json[ARRAYSIZEOF(pButton) * 64 + 3];   // a button takes 61 characters at most
     size_t used = 0;
     json[used++] = '[';
     for (UINT i = 0; i < nButtons; ++i) {
