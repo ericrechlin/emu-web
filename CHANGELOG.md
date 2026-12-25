@@ -12,6 +12,11 @@
 - HP 48G, 48G+ and 48GX: the DEL legend is centered on its key.
 - The rounded corners of the photo-realistic faceplates no longer have a light rim. The pixels at the edge now have the color of the case.
 - When the connection breaks while a calculator loads, the message says so. Before, the page could ask for a ROM file that the site has, or show the text of a programming error in Firefox.
+- Your own faceplates: buttons whose scripts press or release each other no longer stop the page, a script with many buttons and very large numbers no longer overruns the button list, and a bitmap whose header does not fit its data is refused.
+- Load object: a file with objects nested more than about 1,000 deep is refused instead of stopping the page.
+- HP 50g: a damaged SD card, whose directory runs in a circle or names clusters outside the card, no longer stops the page or changes other files.
+- HP 39g+, 48gII, 49g+ and 50g: a division by zero in one of the additional processor instructions gives 0 instead of stopping the page.
+- HP 48 and 49 family: a damaged state file without main memory is refused.
 
 ## [1.0]
 
