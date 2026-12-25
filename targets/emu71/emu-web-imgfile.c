@@ -65,15 +65,11 @@ static int WebWrite(void *file, uint64_t pos, const void *buf, uint32_t len)
 
 static int WebFlush(void *file)
 {
-#ifdef EMUWEB_COOP
-	// pwrite() has already updated the memory filesystem. As with
-	// FlushFileBuffers, leave the asynchronous sync to persistDrives
-	// so the cooperative worker can finish committing the journal.
+	// pwrite() has already updated the memory filesystem; persistDrives stores
+	// it in IndexedDB. Not fsync(): it answers only when the page is idle, and
+	// the page may be waiting for this drive, which is held during the call.
 	struct stat info;
 	return fstat(FD(file), &info) == 0 ? IMGFILE_OK : IMGFILE_EIO;
-#else
-	return fsync(FD(file)) == 0 ? IMGFILE_OK : IMGFILE_EIO;
-#endif
 }
 
 static int WebResize(void *file, uint64_t size) { return ftruncate(FD(file), (off_t) size) == 0 ? IMGFILE_OK : IMGFILE_EIO; }

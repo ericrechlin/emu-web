@@ -149,6 +149,8 @@ CHECKS = [
     ("emu71-beep", "browser", [PY, "tools/test_emu71_beep.py", BASE]),
     ("emu71-drive-write", "browser", [PY, "tools/test_emu71_drive_write.py", "--base", BASE]),
     ("emu71-drive-write-coop", "browser", [PY, "tools/test_emu71_drive_write.py", "--base", BASE, "--build", "coop"]),
+    ("emu71-drive-close", "browser", [PY, "tools/test_emu71_drive_close.py", "--base", BASE]),
+    ("emu71-drive-close-coop", "browser", [PY, "tools/test_emu71_drive_close.py", "--base", BASE, "--build", "coop"]),
     ("emu71-bracket-keys", "browser", [PY, "tools/test_emu71_bracket_rollover.py", BASE]),
     *[(f"keys-after-pause-{model}", "browser", [PY, "tools/test_keys_after_pause.py", BASE, "--model", model])
       for model in ("28c", "42s", "48gx", "71b")],
@@ -184,6 +186,7 @@ CHECKS = [
     ("lite-two-tabs", "lite", [PY, "tools/test_two_tabs.py", "--lite", "{lite-package}"]),
     ("lite-28c-memory", "lite", [PY, "tools/test_28c_memory.py", "--lite", "{lite-package}"]),
     ("lite-drive-write", "lite", [PY, "tools/test_emu71_drive_write.py", "--lite", "{lite-package}/71b.html"]),
+    ("lite-drive-close", "lite", [PY, "tools/test_emu71_drive_close.py", "--lite", "{lite-package}/71b.html"]),
     ("lite-own-rom", "lite", [PY, "tools/test_own_rom.py", "--lite", "{lite-package}"]),
     ("lite-first-start", "lite", [PY, "tools/test_emu71_first_start.py", "--lite", "{lite-package}"]),
 ]
@@ -205,9 +208,11 @@ SECONDS = {"keyboard-symbols-graphing": 870, "keyboard-symbols-49": 275, "keyboa
            "own-rom": 150, "own-rom-firefox": 150, "lite-own-rom": 60,
            "28c-memory": 270, "28c-memory-firefox": 270, "lite-28c-memory": 150,
            "emu71-drive-write": 180, "emu71-drive-write-coop": 180, "lite-drive-write": 180,
+           "emu71-drive-close": 240, "emu71-drive-close-coop": 240, "lite-drive-close": 240,
            "emu71-first-start": 480, "lite-first-start": 120}
 
 MANUAL = {
+    "test_emu71_drive_from_1_0.py": "needs the packages of version 1.0 and of this one; a drive image that 1.0 wrote to",
     "test_hosting.py": "needs --package DIR (an unpacked release); each hosting path, Chromium and Firefox",
     "test_saved_by_1_0.py": "needs the unpacked packages of version 1.0 and of this one, web and Lite, Chromium and Firefox",
     "test_update_cache.py": "stages two releases; the update shows the new faceplate",

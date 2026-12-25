@@ -957,6 +957,7 @@ function sessionFileSystem(idbfs) {
         else write();
       });
     };
+    // No await in here: a drive image and its journal are read at one moment.
     for (const path of changed.sort()) idbfs.loadLocalEntry(path, (err, entry) => {
       if (err) return fail(err);
       unlessTaken(path, () => {

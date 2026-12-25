@@ -87,9 +87,10 @@ LONG CompareFileTime(const FILETIME *a, const FILETIME *b) {
 }
 BOOL FlushFileBuffers(HANDLE file) {
     if (!file || file == INVALID_HANDLE_VALUE) return FALSE;
-#ifdef EMUWEB_COOP
+#if defined(EMUWEB_COOP) || EMUXX == 71
     // write() is unbuffered in the memory filesystem. Emscripten's fsync()
-    // would suspend the caller before the temporary disk can be renamed.
+    // answers only when the page is idle: the caller would be suspended before
+    // the temporary disk can be renamed.
     // persistDrives queues the IndexedDB sync after the rename and attach.
     struct stat info;
     return fstat(file->fileDescriptor, &info) == 0;
