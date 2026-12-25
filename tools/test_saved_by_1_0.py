@@ -14,6 +14,7 @@ file and setting must still be there, and every state file must open. A saved
 calculator that is damaged is set aside with all its bytes, not written over.
 """
 import argparse
+import re
 import shutil
 import subprocess
 import sys
@@ -114,6 +115,15 @@ def ready(page, model=None):
         page.wait_for_function("id => currentModel.modelId === id", arg=model, timeout=60000)
 
 
+def runs(page, folder):
+    """This version, and no other, is in the browser: one address serves both here, and a server
+    answers "not changed" for files that are older than the browser's copy."""
+    meant = re.search(r'emu-web-build" content="(\w+)"', (folder / "index.html").read_text(encoding="utf-8"))[1]
+    build = page.evaluate("BUILD")
+    print(f"  runs {build[:8]}", flush=True)
+    assert build == meant, f"the wrong version runs: {build[:8]}, not {meant[:8]}"
+
+
 class Site:
     """The package at an address that stays the same."""
 
@@ -180,6 +190,7 @@ def hosted(playwright, args, family, port, report):
         page = ctx.new_page()
         page.goto(site.address + "#" + models[0].split("/")[1].lower().replace("+", "plus"), wait_until="domcontentloaded")
         ready(page)
+        runs(page, args.old)
         add_things(page, family)
         for value in models:
             choose(page, value)
@@ -211,6 +222,7 @@ def hosted(playwright, args, family, port, report):
         page = ctx.new_page()
         page.goto(site.address + "#" + models[-1].split("/")[1].lower().replace("+", "plus"), wait_until="domcontentloaded")
         ready(page)
+        runs(page, args.new)
         version = page.evaluate("BUILD")
         now, kept = page.evaluate(FILES), page.evaluate(PREFS)
         lost = [path for path in files if "/sessions/" not in path and now.get(path) != files[path]]
@@ -278,6 +290,7 @@ def stack_28c(playwright, args, port, report):
         page = ctx.new_page()
         page.goto(site.address + "#28c", wait_until="domcontentloaded")
         ready(page, "28C")
+        runs(page, args.old)
         page.wait_for_timeout(1500)
         fill(page)
         with page.expect_download() as download:     # its first pause
@@ -298,6 +311,8 @@ def stack_28c(playwright, args, port, report):
         ctx = kind.launch_persistent_context(profile, **options)
         page = ctx.new_page()
         page.goto(site.address + "#28c", wait_until="domcontentloaded")
+        ready(page)
+        runs(page, args.new)
         for what in ("the calculator in the browser", "the state file"):
             try:
                 if what == "the state file":
