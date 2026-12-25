@@ -276,6 +276,9 @@ def case_two_tabs(tabs):
     enter(a, "222")
     leave(a)
     enter(b, "333")
+    if tabs.lite:   # it saves after a key and says at once that another tab has saved
+        assert question(b, "Another tab has saved"), "the tab does not say that another tab has saved"
+        answer(b, False)
     give(b, state)
     assert question(b, "without saving"), "tab B does not say that another tab has saved"
     answer(b, True)
