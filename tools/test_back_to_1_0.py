@@ -26,6 +26,14 @@ WEB = "emu42/42S emu42/17BII emu28/28C emu48/48GX emu48/50g emu71/71B".split()
 LITE = "42s 28c 48gx 50g 71b".split()
 REFUSE = """() => { IDBObjectStore.prototype.put = () => { throw new DOMException("refused", "QuotaExceededError"); }; }"""
 
+# Before the page's own programs: the copies that it finds, without the calculators in them.
+COPIES = """globalThis.copiesFound = Object.keys(localStorage).filter(key => /:checkpoint(:|$)/.test(key))
+    .map(key => [key, localStorage.getItem(key).split(":").slice(0, -1).join(":")]);"""
+STORED = """async () => { await persistQueue; const path = sessionPath(currentModel.modelId);
+    const db = await new Promise(done => Mod.IDBFS.getDB("/persist", (error, db) => done(db)));
+    return new Promise(done => { const ask = db.transaction("FILE_DATA").objectStore("FILE_DATA").get(path);
+        ask.onsuccess = () => done(+ask.result?.timestamp || 0); }); }"""
+
 
 def digit(page, key):
     page.locator("#screen").focus()
@@ -46,7 +54,9 @@ def way(kind, place, value, refused, report):
     profile = tempfile.mkdtemp(prefix="emu-web-back-")
     try:
         ctx = kind.launch_persistent_context(profile, viewport=dict(width=1500, height=1050))
+        ctx.add_init_script(COPIES)
         page = place.show("new", ctx, True)
+        builds = dict(new=page.evaluate("BUILD"))
         assert use(page), "nothing typed"
         assert page.evaluate("saveSession()"), "not saved"
         first = displays(page, 4)
@@ -55,9 +65,20 @@ def way(kind, place, value, refused, report):
         was = digit(page, "7")
         assert not was & first, "the digit changes nothing"
         files, prefs = page.evaluate(FILES), page.evaluate(PREFS)
+        stored = page.evaluate(STORED)
+        if refused:
+            hide(page, False)
+            page.wait_for_timeout(1500)
+            assert page.evaluate(STORED) == stored, "the save was not refused"
         leave(page)
         for version, key in (("old", "8"), ("new", "9"), ("old", "3"), ("new", "4")):
             page = place.show(version, ctx, False)
+            build = page.evaluate("BUILD")
+            assert builds.setdefault(version, build) == build and len(set(builds.values())) == len(builds), f"not the version meant: {builds}"
+            copies = page.evaluate("copiesFound")
+            if refused and len(builds) == 2 and key == "8":
+                assert copies, "1.0 found no copy"
+                print(f"{what}: stored {stored}, 1.0 found {copies}, warned {place.warned}", flush=True)
             extra = displays(page, 4) - was
             report(not extra, f"{what}: {'1.0' if version == 'old' else 'this version'} shows the last calculator", len(extra))
             now, kept = page.evaluate(FILES), page.evaluate(PREFS)
@@ -71,6 +92,12 @@ def way(kind, place, value, refused, report):
         shutil.rmtree(profile, ignore_errors=True)
 
 
+def watched(place, ctx):
+    page, place.warned = ctx.new_page(), []
+    page.on("console", lambda message: message.type == "warning" and "copy" in message.text + "checkpoint" and place.warned.append(message.text[:160]))
+    return page
+
+
 class Hosted:
     def __init__(self, args, value, port):
         self.args, self.value, self.port, self.site = args, value, port, None
@@ -78,7 +105,7 @@ class Hosted:
     def show(self, version, ctx, first):
         self.stop()
         self.site = Site(getattr(self.args, version), self.port)
-        page, model = ctx.new_page(), self.value.split("/")[1]
+        page, model = watched(self, ctx), self.value.split("/")[1]
         page.goto(f"{self.site.address}#{model.lower()}", wait_until="domcontentloaded")
         ready(page, model)
         if first:
@@ -99,7 +126,7 @@ class Lite:
 
     def show(self, version, ctx, first):
         shutil.copy(getattr(self.args, version) / self.name, self.folder / self.name)
-        page = ctx.new_page()
+        page = watched(self, ctx)
         page.goto((self.folder / self.name).as_uri())
         ready(page)
         page.wait_for_timeout(2000)
