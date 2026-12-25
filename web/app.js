@@ -3816,25 +3816,26 @@ function stateCard(path) {
 }
 
 // Version 1.0 could save an HP-28C with part of its memory in the wrong place. The core
-// puts it right only after the page has kept the state as it was, under a name of its own
-// that is never written over. The original and the first save of the calculator go to the
-// browser's storage in one transaction, and until then there is no quick copy that could
-// take the original's place without it.
+// puts it right only after the page has kept the state as it was. The name holds a sum of
+// the contents, so that no other state is written over, not even one that another tab kept.
+// The original and the first save of the calculator go to the browser's storage in one
+// transaction, and until then there is no quick copy that could take the original's place
+// without it.
 const ORIGINALS = `${PERSIST}/originals`;
 let keptOriginal = null;    // { name, bytes, stored, told }
+function originalSum(bytes) {
+  let a = 0x811c9dc5, b = 0x41c6ce57;
+  for (const byte of bytes) { a = Math.imul(a ^ byte, 0x01000193); b = Math.imul(b ^ byte, 0x5bd1e995); }
+  return [a, b].map((sum) => (sum >>> 0).toString(16).padStart(8, "0")).join("");
+}
 function keepOriginal(bytes, modelId) {
   if (!storageReady) return 0;
+  const name = `${modelId}-original-${originalSum(bytes)}.${STATE_EXT}`, path = `${ORIGINALS}/${name}`;
   Mod.FS.mkdirTree(ORIGINALS);
-  for (let n = 1; ; n++) {
-    const name = `${modelId}-original${n > 1 ? `-${n}` : ""}.${STATE_EXT}`, path = `${ORIGINALS}/${name}`;
-    const known = Mod.FS.analyzePath(path).exists;
-    if (known && !sameBytes(Mod.FS.readFile(path), bytes)) continue;
-    if (!known) Mod.FS.writeFile(path, bytes);
-    keptOriginal = { name, bytes, stored: false, told: false };
-    return 1;
-  }
+  if (!Mod.FS.analyzePath(path).exists) Mod.FS.writeFile(path, bytes);
+  keptOriginal = { name, bytes, stored: false, told: false };
+  return 1;
 }
-const sameBytes = (a, b) => a.length === b.length && a.every((byte, i) => byte === b[i]);
 const originalUnstored = () => !!keptOriginal && !keptOriginal.stored;
 async function tellKeptOriginal(kept) {
   if (await syncPersist().catch(() => false)) kept.stored = true;

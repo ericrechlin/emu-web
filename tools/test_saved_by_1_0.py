@@ -280,32 +280,68 @@ def hosted(playwright, args, family, port, report):
 
 ORIGINALS = """() => { const d = "/persist/originals"; return !Mod.FS.analyzePath(d).exists ? []
     : Mod.FS.readdir(d).filter(f => f[0] !== ".").sort().map(f => [f, [...Mod.FS.readFile(`${d}/${f}`)]]); }"""
+# The same, as the browser has stored it: Lite and the page keep it in IndexedDB, each under a name of its own.
+STORED = """async () => { await persistQueue; const name = (await indexedDB.databases()).map(db => db.name).find(name => name.endsWith("/persist"));
+    const db = await new Promise(done => { const open = indexedDB.open(name); open.onsuccess = () => done(open.result); });
+    const files = await new Promise(done => { const out = [], ask = db.transaction("FILE_DATA").objectStore("FILE_DATA").openCursor();
+        ask.onsuccess = () => { const at = ask.result; if (!at) return done(out);
+            if (/^\\/persist\\/originals\\/./.test(at.key)) out.push([at.key.split("/").pop(), [...at.value.contents]]); at.continue(); }; });
+    db.close(); return files; }"""
+SESSION = "[...Mod.FS.readFile(sessionPath('28C'))]"
+QUICK = "Object.keys(localStorage).filter(key => /:checkpoint(:|$)/.test(key))"
+REFUSE = """() => { IDBObjectStore.prototype.put = () => { throw new DOMException("refused", "QuotaExceededError"); }; }"""
 
 
-def original_28c(page, before, name, report, what):
+class Folder:
+    """A Lite page in a folder of its own, replaced at the same place."""
+
+    def __init__(self, folder, place):
+        shutil.copy(folder / "28c.html", place / "28c.html")
+        self.address = (place / "28c.html").as_uri()
+
+    def stop(self):
+        pass
+
+
+def kept_28c(page, before, report, what):
     """The state as 1.0 saved it is kept, and said once."""
     page.wait_for_function("() => $('confirmdlg').open", timeout=30000)
     said = page.evaluate("$('confirm-text').textContent")
     page.locator("#confirm-ok").click()
-    page.evaluate("persistQueue")
-    kept = {file: bytes(data) for file, data in page.evaluate(ORIGINALS)}
-    report(kept.get(name) == before and f"kept in this browser as {name}." in said, f"28C, the original is kept as it was and named: {what}",
-           [sorted(kept), said])
+    names = [name for name, data in page.evaluate(STORED) if bytes(data) == before]
+    report(len(names) == 1 and f"kept in this browser as {names[0]}." in said, f"28C, the original is stored as it was and named: {what}", [names, said])
 
 
 def stack_28c(playwright, args, port, report):
     """HP-28C: 1.0 saved a new calculator with the data of both modules in one."""
-    profile = tempfile.mkdtemp(prefix="emu-web-profile-")
+    profile, place = tempfile.mkdtemp(prefix="emu-web-profile-"), Path(tempfile.mkdtemp(prefix="emu-lite-place-"))
     options = dict(viewport=dict(width=1100, height=800), accept_downloads=True)
     kind = getattr(playwright, args.browser)
-    site = Site(args.old, port)
+    serve = (lambda folder: Folder(folder, place)) if args.lite else (lambda folder: Site(folder, port))
+    say = report
+    report = lambda good, what, detail=None: say(good, ("Lite, " if args.lite else "") + what, detail)
+    site = serve(args.old)
     ctx = kind.launch_persistent_context(profile, **options)
-    try:
+
+    def visit(folder, refuse=False, query=""):
         page = ctx.new_page()
-        page.goto(site.address + "#28c", wait_until="domcontentloaded")
+        if refuse:
+            page.add_init_script(f"({REFUSE})()")
+        page.goto(site.address + query + ("" if args.lite else "#28c"), wait_until="domcontentloaded")
         ready(page, "28C")
-        runs(page, args.old)
+        if not args.lite:
+            runs(page, folder)
         page.wait_for_timeout(1500)
+        return page
+
+    def opened(page, name, state):
+        upload_state(page, name, state)
+        page.wait_for_function("name => $('status').textContent === `opened ${name}`", arg=name, timeout=60000)
+        ready(page, "28C")
+        page.wait_for_timeout(2500)
+
+    try:
+        page = visit(args.old)
         fill(page)
         with page.expect_download() as download:     # its first pause
             page.evaluate("$('b-save').click()")
@@ -321,43 +357,67 @@ def stack_28c(playwright, args, port, report):
         page.close(run_before_unload=True)
         ctx.close()
         site.stop()
-        site = Site(args.new, port)
+        site = serve(args.new)
         ctx = kind.launch_persistent_context(profile, **options)
-        page = ctx.new_page()
-        page.goto(site.address + "#28c", wait_until="domcontentloaded")
-        ready(page)
-        runs(page, args.new)
-        session = bytes(page.evaluate("[...Mod.FS.readFile(sessionPath('28C'))]"))      # not saved again yet
-        for what in ("the calculator in the browser", "the state file"):
+
+        # The browser refuses to store anything: the original stays what is stored.
+        page = visit(args.new, True)
+        session = bytes(page.evaluate(SESSION))      # not saved again yet
+        page.wait_for_function("() => $('confirmdlg').open", timeout=30000)
+        said = page.evaluate("$('confirm-text').textContent")
+        with page.expect_download() as download:
+            page.locator("#confirm-save").click()
+        file = Path(download.value.path()).read_bytes()
+        hide(page)
+        copies = page.evaluate(QUICK)
+        report("could not store" in said and file == session and not copies, "28C, storage refused: the original is offered as a file, and no quick copy takes its place",
+               [said, file == session, copies])
+        page.close()
+        page = visit(args.new)
+        report(bytes(page.evaluate(SESSION)) == session, "28C, storage refused: the next visit finds the original")
+
+        for what, old in (("the calculator in the browser", session), ("the state file", state)):
             try:
                 if what == "the state file":
-                    upload_state(page, "saved.bin", state)
-                    page.wait_for_function("() => $('status').textContent === 'opened saved.bin'", timeout=60000)
-                ready(page, "28C")
-                page.wait_for_timeout(2000)
-                old = state if what == "the state file" else session
-                name = "28C-original-2.e28" if what == "the state file" else "28C-original.e28"
-                original_28c(page, old, name, report, what)
+                    opened(page, "saved.bin", state)
+                kept_28c(page, old, report, what)
                 total(page, "saved by 1.0 in its first pause")
                 hide(page)
                 show(page)
                 report(True, f"28C, 24 numbers on the stack: {what}")
                 # The same file again: no second copy and no second message.
-                upload_state(page, "again.bin", old)
-                page.wait_for_function("() => $('status').textContent === 'opened again.bin'", timeout=60000)
-                page.wait_for_timeout(2500)
-                told, kept = page.evaluate("$('confirmdlg').open"), len(page.evaluate(ORIGINALS))
-                report(not told and kept == (2 if what == "the state file" else 1), f"28C, opened again without a word: {what}", [told, kept])
+                count = len(page.evaluate(STORED))
+                opened(page, "again.bin", old)
+                told, now = page.evaluate("$('confirmdlg').open"), len(page.evaluate(STORED))
+                report(not told and now == count, f"28C, opened again without a word: {what}", [told, count, now])
                 total(page, "opened a second time")
             except Exception as error:
-                report(False, f"28C, 24 numbers on the stack: {what}", str(error).splitlines()[0][:200])
+                report(False, f"28C, {what}", str(error).splitlines()[0][:200])
+
+        # Two tabs, each with another file, and neither knows what the other one keeps.
+        at = 20 + int.from_bytes(state[16:20], "little") + 4        # the window's place, the first field of the calculator
+        files = [state[:at] + bytes([number]) + state[at + 1:] for number in (101, 102)]
+        page.close()
+        pages = [visit(args.new, query="?sessions=off") for _ in range(2)]
+        if args.same_names:
+            for tab in pages:
+                tab.evaluate("() => { originalSum = () => 'same'; }")
+        for tab, file in zip(pages, files):
+            opened(tab, "tab.bin", file)
+            tab.wait_for_function("() => $('confirmdlg').open", timeout=30000)
+            tab.evaluate("persistQueue")
+        stored = [bytes(data) for _, data in pages[1].evaluate(STORED)]
+        report(all(file in stored for file in files), "28C, two tabs keep two originals", [file in stored for file in files])
+        for tab in pages:
+            tab.evaluate("$('confirmdlg').close('')")
+
         # Nothing can be kept without the browser's storage: the core then changes nothing.
+        page = pages[0]
+        pages[1].close()
         page.evaluate("storageReady = false")
-        upload_state(page, "unkept.bin", state)
-        page.wait_for_function("() => $('status').textContent === 'opened unkept.bin'", timeout=60000)
-        page.wait_for_timeout(2500)
-        now = [page.evaluate("$('confirmdlg').open"), len(page.evaluate(ORIGINALS))]
-        report(now == [False, 2], "28C, without browser storage it opens without a word and keeps nothing", now)
+        opened(page, "unkept.bin", state[:at] + bytes([103]) + state[at + 1:])
+        now = [page.evaluate("$('confirmdlg').open"), any(bytes(data)[at] == 103 for _, data in page.evaluate(ORIGINALS))]
+        report(now == [False, False], "28C, without browser storage it opens without a word and keeps nothing", now)
     finally:
         try:
             ctx.close()
@@ -365,6 +425,7 @@ def stack_28c(playwright, args, port, report):
             pass
         site.stop()
         shutil.rmtree(profile, ignore_errors=True)
+        shutil.rmtree(place, ignore_errors=True)
 
 
 def lite(playwright, args, name, report):
@@ -418,6 +479,7 @@ def main():
     parser.add_argument("--port", type=int, default=8460)
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--lite", action="store_true")
+    parser.add_argument("--same-names", action="store_true", help="control: the originals of two tabs have one name, and one is lost")
     args = parser.parse_args()
     results = []
 
@@ -429,17 +491,17 @@ def main():
         number, name = item
         try:
             with sync_playwright() as playwright:
-                if args.lite:
-                    lite(playwright, args, name, report)
-                elif name == "28c-stack":
+                if name == "28c-stack":
                     stack_28c(playwright, args, args.port + number, report)
+                elif args.lite:
+                    lite(playwright, args, name, report)
                 else:
                     hosted(playwright, args, name, args.port + number, report)
         except Exception as error:
             report(False, name, f"{str(error).splitlines()[0][:250]} ({traceback.extract_tb(error.__traceback__)[-1].lineno})")
 
     names = [page.name for page in sorted(args.old.glob("*.html")) if page.name != "index.html"
-             and (not args.models or page.stem in args.models)] if args.lite else [
+             and (not args.models or page.stem in args.models)] + ["28c-stack"] * (not args.models or "28c-stack" in args.models) if args.lite else [
         name for name in [*MODELS, "28c-stack"] if not args.models or name in args.models
         or any(model.startswith(name + "/") for model in args.models)]
     with ThreadPoolExecutor(args.jobs) as pool:
