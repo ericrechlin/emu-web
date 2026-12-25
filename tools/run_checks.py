@@ -232,7 +232,7 @@ SECONDS = {"keyboard-symbols-graphing": 870, "keyboard-symbols-49": 275, "keyboa
            "ports": 165, "large-screen-zoom": 95, "family-switch": 35, "lite-notices": 445,
            "loading-files": 510, "loading-files-firefox": 530,
            "keys-after-pause-71b": 300, "lite-keys-after-pause": 500, "reset-memory": 350,
-           "two-tabs": 420, "two-tabs-firefox": 420, "regular-save": 1500, "regular-save-firefox": 1500, "lite-two-tabs": 180,
+           "two-tabs": 420, "two-tabs-firefox": 420, "regular-save": 2700, "regular-save-firefox": 2700, "lite-two-tabs": 180,
            "open-state": 420, "state-models": 300, "open-state-firefox": 420, "lite-open-state": 200, "lite-open-state-firefox": 200,
            "own-rom": 150, "own-rom-firefox": 150, "lite-own-rom": 60,
            "28c-memory": 270, "28c-memory-firefox": 270, "lite-28c-memory": 150,

@@ -944,7 +944,13 @@ function sessionFileSystem(idbfs) {
     if (!changed.length && !removed.length) return done(null);
     const files = store(db, "readwrite"), taken = [];
     let failed = false, doubt = false;
-    const fail = (err) => { if (!failed) { failed = true; done(err || new Error("the browser stopped the save")); } };
+    const fail = (err) => {
+      if (failed) return;
+      failed = true;
+      // All files of a save or none: a card must not become newer than its calculator.
+      try { files.transaction.abort(); } catch { /* it has ended */ }
+      done(err || new Error("the browser stopped the save"));
+    };
     const check = (err) => { if (err && !doubt) fail(err); };
     files.transaction.onerror = files.transaction.onabort = (e) => {
       e.preventDefault();

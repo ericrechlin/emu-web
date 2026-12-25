@@ -10,6 +10,12 @@ program   a program that runs is saved from time to time, not without end
 clock     a clock in the display alone is no reason to save
 idle      an unused calculator is not saved
 other     two tabs, each with a card of its own: the closing one takes nothing from the other
+held      a key that is held while the page saves is neither released nor doubled
+typing    fast typing and pasting while the page saves
+sound     a tone and the calculator's clock while the page saves (Chromium)
+unopened  a saved calculator that cannot be opened (no ROM file, damaged) is never written over
+question  a question or a dialog that stands open while a save is due: Cancel leaves what was there
+taking    cards are put in and taken out while the page saves (disk images are not covered)
 refused   a save that fails is said once
 time      how long a save holds up the page, and how long it takes, also on a processor four times slower (Chromium)
 """
@@ -24,7 +30,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from browser_helpers import click_key
+from browser_helpers import click_key, stack_x
 from test_back_to_1_0 import REFUSE, displays
 from test_two_tabs import SETTLED, enter, value
 from test_two_tabs_card import TOLD, Tabs, asleep
@@ -256,6 +262,238 @@ def other(browser, _):
     page.wait_for_function("() => $('confirmdlg').open && /Another tab has saved/.test($('confirm-title').textContent)", timeout=15000)
 
 
+SAVING = """ms => { globalThis.often = setInterval(() => { globalThis.done = (globalThis.done || 0) + 1; void saveSession(); }, ms); }"""
+SILENT = """registerProcessor("gap", class extends AudioWorkletProcessor {
+    constructor() { super(); this.now = this.most = this.heard = 0; this.port.onmessage = () => this.port.postMessage([this.heard, this.most]); }
+    process(inputs) { for (const v of inputs[0][0] || new Float32Array(128)) {
+        if (Math.abs(v) > 0.01) { if (this.heard) this.most = Math.max(this.most, this.now); this.heard++; this.now = 0; } else this.now++; }
+        return true; } });"""
+
+
+def held(browser, _):
+    """A key that is held while the page saves gives what it gives without a save."""
+    for model in ("48gx", "42s", "28c"):
+        page = browser.tabs.open(model)
+        enter(page, "5")
+        settled(page)
+        page.evaluate(WATCH)
+        page.locator("#screen").focus()
+        page.keyboard.down("7")
+        page.wait_for_timeout(8000)             # longer than SAVE_LATEST: the page saves by itself
+        during = len(page.evaluate("saves"))
+        page.keyboard.up("7")
+        page.wait_for_timeout(300)
+        enter(page, "1")
+        assert during, f"VOID: {model}, no save while the key was down"
+        assert value(page) == "71", f"{model}: a held 7, then 1 gave {value(page)!r}"
+        assert page.evaluate("heldKeys.size") == 0, f"{model}: a key is still down"
+        page.close()
+    # A key that repeats: digits left after Backspace was held, without and with a save each half second.
+    page = browser.tabs.open("48gx")
+    enter(page, "5")
+    left = []
+    for saving in (False, True):
+        settled(page)
+        page.evaluate("on => { regularSave.running = !on; }", saving)
+        for _ in range(60):
+            page.keyboard.press("1", delay=60)
+            page.wait_for_timeout(40)
+        if saving:
+            page.evaluate(SAVING, 500)
+        page.keyboard.down("Backspace")
+        page.wait_for_timeout(3000)
+        page.keyboard.up("Backspace")
+        page.evaluate("clearInterval(globalThis.often)")
+        page.wait_for_timeout(1000)
+        for key in ("Enter",):
+            page.keyboard.press(key, delay=90)
+        page.wait_for_timeout(1000)
+        got = value(page)
+        left.append(len(got.split("E")[0].replace(".", "")) + 0 if "E" not in got else 1 + int(got.split("E")[1]))
+    page.evaluate("regularSave.running = false")
+    print(f"      digits left of 60 after 3 s of Backspace: {left[0]} without a save, {left[1]} with six", flush=True)
+    assert left[0] < 55 and abs(left[0] - left[1]) <= 3, f"the repeat differs: {left}"
+    # The HP-71B cannot be read as text: the key repeats, and nothing goes on after it.
+    page = browser.tabs.open("71b")
+    settled(page)
+    page.evaluate(WATCH)
+    page.locator("#screen").focus()
+    page.keyboard.press("7", delay=90)
+    page.wait_for_timeout(500)
+    once = displays(page, 3)
+    page.keyboard.down("7")
+    page.wait_for_timeout(8000)
+    page.keyboard.up("7")
+    page.wait_for_timeout(500)
+    after = displays(page, 3)
+    page.wait_for_timeout(3000)
+    assert page.evaluate("saves.length"), "VOID: 71B, no save"
+    assert not once & after and after & displays(page, 3), "71B: the key did not repeat, or went on after its release"
+
+
+def typing(browser, _):
+    """Fast typing and pasting while the page saves all the time."""
+    for size in (0, 4096):
+        page = browser.tabs.open("48gx")
+        if size:
+            card(page, size)
+            if browser.kind.name == "chromium":
+                browser.ctx.new_cdp_session(page).send("Emulation.setCPUThrottlingRate", dict(rate=4))
+        page.evaluate(SAVING, 400)
+        wrong = []
+        for number in range(50 if not size else 20):
+            digits = str(1234567890 + number * 97654321)[-10:].replace("0", "7")
+            page.locator("#screen").focus()
+            for key in digits:
+                page.keyboard.press(key, delay=30)
+                page.wait_for_timeout(20)
+            asleep(page)
+            page.keyboard.press("Enter", delay=90)
+            asleep(page)
+            if value(page) != digits:
+                wrong.append((digits, value(page)))
+        text = "".join(chr(65 + n % 26) for n in range(2000))
+        for _ in range(5):
+            page.evaluate("""t => { cc("emuSetPasteText", null, ["string"], [t]); cc("emuStackPaste", null, [], []); }""", f'"{text}"')
+            page.wait_for_timeout(1500)
+            asleep(page)
+            if text not in (stack_x(page) or ""):
+                wrong.append("a pasted text")
+        count = page.evaluate("clearInterval(globalThis.often), globalThis.done")
+        print(f"      card {size} KB: {count} saves while typing", flush=True)
+        assert count > 20 and not wrong, f"card {size} KB, {len(wrong)} wrong, first {wrong[:2]}"
+        page.close()
+
+
+def sound(browser, _):
+    """The longest silence in a tone of five seconds, and the calculator's clock, with and without saves; 4 MB card."""
+    if browser.kind.name != "chromium":
+        print("      SKIPPED in Firefox: it has no sound output here", flush=True)
+        return
+    page = browser.tabs.open("48gx")
+    card(page, 4096)
+    x, y = page.locator("#screen").bounding_box()["x"], page.locator("#screen").bounding_box()["y"]
+    page.mouse.click(x + 5, y + 5)
+    enter(page, "5")
+    gaps, clocks = [], []
+    for saving in (False, True):
+        settled(page)
+        run_text(page, "TICKS B\u2192R")
+        asleep(page)
+        begin = float(value(page)) / 8192, time.time()
+        page.evaluate("on => { regularSave.running = !on; }", saving)
+        page.evaluate("""async code => { const a = globalThis.__emuwebAudio; if (!globalThis.gap) {
+            await a.ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([code], { type: "text/javascript" }))); }
+            globalThis.gap = new AudioWorkletNode(a.ctx, "gap"); a.node.connect(gap); }""", SILENT)
+        if saving:
+            page.evaluate(SAVING, 1000)
+        run_text(page, "1000 5 BEEP")
+        page.wait_for_timeout(9000)
+        page.evaluate("clearInterval(globalThis.often)")
+        heard, most = page.evaluate("new Promise(done => { gap.port.onmessage = event => done(event.data); gap.port.postMessage(0); })")
+        rate = page.evaluate("globalThis.__emuwebAudio.ctx.sampleRate")
+        assert heard > rate, f"VOID: no tone was heard ({heard} samples)"
+        gaps.append(round(1000 * most / rate))
+        run_text(page, "TICKS B\u2192R")
+        asleep(page)
+        clocks.append(round(float(value(page)) / 8192 - begin[0] - (time.time() - begin[1]), 2))
+    page.evaluate("regularSave.running = false")
+    print(f"      longest silence in the tone: {gaps[0]} ms without a save, {gaps[1]} ms with one each second; "
+          f"the clock differs by {clocks[0]} s and {clocks[1]} s", flush=True)
+    assert abs(clocks[1] - clocks[0]) < 0.5, f"the clock: {clocks}"
+
+
+FILES = """async () => { await persistQueue; const name = (await indexedDB.databases()).map(db => db.name).find(name => name.endsWith("/persist"));
+    const db = await new Promise(done => { const open = indexedDB.open(name); open.onsuccess = () => done(open.result); });
+    const files = await new Promise(done => { const out = {}, ask = db.transaction("FILE_DATA").objectStore("FILE_DATA").openCursor();
+        ask.onsuccess = () => { const at = ask.result; if (!at) return done(out);
+            if (at.key.includes("/sessions/") && at.value.contents) out[at.key.split("/").pop()] = [at.value.contents.length, [...at.value.contents.slice(0, 3000)]]; at.continue(); }; });
+    db.close(); return files; }"""
+
+
+def unopened(browser, _):
+    """A saved calculator that cannot be opened stays as it is, whatever is typed afterwards."""
+    page = browser.tabs.open("48gx")
+    enter(page, "111")
+    settled(page)
+    rom, name = page.evaluate("[currentModel.rom, sessionPath(currentModel.modelId).split('/').pop()]")
+    whole = page.evaluate(FILES)[name]
+    page.close()
+    # The ROM file does not come.
+    page = browser.ctx.new_page()
+    page.route(lambda url: rom.lower() in url.lower(), lambda route: route.abort())
+    page.goto(browser.base + "#48gx", wait_until="domcontentloaded")
+    page.wait_for_timeout(15000)
+    assert not page.evaluate("Boolean(globalThis.Mod && C.docAvail())"), "VOID: the calculator runs without its ROM"
+    for key in "222":
+        page.keyboard.press(key, delay=90)
+    page.wait_for_timeout(10000)
+    assert page.evaluate(FILES).get(name) == whole, "without the ROM: the saved calculator changed"
+    page.close()
+    # The state is damaged.
+    page = browser.tabs.open("48gx")
+    assert value(page) == "111", "VOID: the calculator did not come back"
+    settled(page)
+    page.evaluate("""async () => { regularSave.running = true; const path = sessionPath(currentModel.modelId);
+        Mod.FS.writeFile(path, Mod.FS.readFile(path).slice(0, 2500)); await syncPersist(); globalThis.saveSession = async () => false; }""")
+    damaged = page.evaluate(FILES)[name]
+    assert damaged[0] == 2500, "VOID: the state is not damaged"
+    page.close()
+    page = browser.tabs.open("48gx")
+    enter(page, "333")
+    settled(page)
+    files = page.evaluate(FILES)
+    aside = [key for key, one in files.items() if one == damaged]
+    assert aside and name not in aside, f"the damaged state is not set aside: {[(key, one[0]) for key, one in files.items()]}"
+
+
+def question(browser, _):
+    """A question and a dialog that stand open while a save is due."""
+    page = browser.tabs.open("48gx")
+    enter(page, "111")
+    settled(page)
+    state = page.evaluate("[...Mod.FS.readFile(sessionPath(currentModel.modelId))]")
+    enter(page, "222")
+    page.locator("#f-state").set_input_files(dict(name="other.e48", mimeType="application/octet-stream", buffer=bytes(state)))
+    page.wait_for_function("() => $('confirmdlg').open", timeout=15000)
+    page.evaluate("queueSave()")
+    page.wait_for_timeout(8000)
+    page.locator("#confirm-cancel").click()
+    page.wait_for_timeout(1000)
+    assert value(page) == "222", f"after Cancel: {value(page)!r}"
+    page.evaluate("""() => { $("b-cards").click(); cardPending[2] = { name: "not-wanted.bin", size: 128, bytes: new Uint8Array(128 * 2048) }; renderCards(false); queueSave(); }""")
+    page.wait_for_timeout(8000)
+    page.evaluate("$('cardsdlg').close()")
+    settled(page)
+    browser.kill()
+    page = browser.tabs.open("48gx")
+    got = value(page), page.evaluate("cardsInfo().port2.file") or ""
+    assert got == ("222", ""), f"the next visit has {got}"
+
+
+def taking(browser, _):
+    """Cards put in and taken out while the page saves all the time; then the browser is killed."""
+    page = browser.tabs.open("48gx")
+    enter(page, "111")
+    settled(page)
+    page.evaluate(SAVING, 40)
+    for name in ("first.bin", "second.bin", "third.bin"):
+        card(page, 128, name)
+        page.evaluate("""async () => { $("b-cards").click(); cardPending[2] = null; renderCards(false); await applyCards(); $("cardsdlg").close(); }""")
+        asleep(page)
+    card(page, 128, "last.bin")
+    enter(page, "222")
+    count = page.evaluate("clearInterval(globalThis.often), globalThis.done")
+    settled(page)
+    browser.kill()
+    page = browser.tabs.open("48gx")
+    got = value(page), (page.evaluate("cardsInfo().port2.file") or "").split("/")[-1]
+    sizes = page.evaluate("Object.fromEntries(Mod.FS.readdir('/persist/cards').filter(name => name[0] !== '.').map(name => [name, Mod.FS.stat(`/persist/cards/${name}`).size]))")
+    print(f"      {count} saves meanwhile, cards {sizes}", flush=True)
+    assert got == ("222", "last.bin"), f"the next visit has {got}"
+    assert sizes == {name: 128 * 2048 for name in ("first.bin", "second.bin", "third.bin", "last.bin")}, f"cards: {sizes}"
+
+
 def times(browser, _):
     rows = [("48gx", 0), ("48gx", 4096), ("50g", 0), ("71b", 0)]
     for model, size in rows:
@@ -287,7 +525,8 @@ def times(browser, _):
 
 CASES = {"killed-42s": killed("42s"), "killed-48gx": killed("48gx"), "killed-50g": killed("50g"), "killed-71b": killed_71b, "killed-28c": killed("28c"),
          "killed-1s": killed("48gx", wait=1), "killed-4mb": killed("48gx", 4096, 10),
-         "half": half, "program": program, "clock": clock, "idle": idle, "refused": refused, "other": other, "time": times}
+         "half": half, "program": program, "clock": clock, "idle": idle, "refused": refused, "other": other, "held": held, "typing": typing,
+         "sound": sound, "unopened": unopened, "question": question, "taking": taking, "time": times}
 
 
 def main():
