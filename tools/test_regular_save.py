@@ -495,7 +495,7 @@ def taking(browser, _):
 
 
 def times(browser, _):
-    rows = [("48gx", 0), ("48gx", 4096), ("50g", 0), ("71b", 0)]
+    rows = [("48gx", 0), ("48gx", 2048), ("48gx", 4096), ("50g", 0), ("71b", 0)]
     for model, size in rows:
         browser.end()
         browser.profile = tempfile.mkdtemp(prefix="emu-web-kill-")
@@ -524,7 +524,7 @@ def times(browser, _):
 
 
 CASES = {"killed-42s": killed("42s"), "killed-48gx": killed("48gx"), "killed-50g": killed("50g"), "killed-71b": killed_71b, "killed-28c": killed("28c"),
-         "killed-1s": killed("48gx", wait=1), "killed-4mb": killed("48gx", 4096, 10),
+         "killed-1s": killed("48gx", wait=1), "killed-2mb": killed("48gx", 2048, 10), "killed-4mb": killed("48gx", 4096, 10),
          "half": half, "program": program, "clock": clock, "idle": idle, "refused": refused, "other": other, "held": held, "typing": typing,
          "sound": sound, "unopened": unopened, "question": question, "taking": taking, "time": times}
 
