@@ -26,7 +26,7 @@ BOOL SharedExtRamLost(VOID)
 		p = (p << 4) | (Chipset.RamS[0x5F + i] & 0xF);
 	if (p <= 0x50000 || p > 0x60000)		// nothing of module 1 in use
 		return FALSE;
-	for (i = Chipset.Ext2Size; i < EXTMEM; ++i)
+	for (i = Chipset.Ext2Size; i < Chipset.Ext1Size + Chipset.Ext2Size; ++i)
 		if (pbyRamExt[i]) return FALSE;		// module 1 has its own data
 	end = p - 0x50000;
 	for (i = end < 4 ? 0 : end - 4; i < end; ++i)
