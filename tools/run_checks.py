@@ -132,6 +132,7 @@ CHECKS = [
     ("loading-failures", "browser", [PY, "tools/test_loading.py", "--web", "web", "--part", "starts"]),
     ("sound-output", "browser", [PY, "tools/test_sound_output.py", BASE]),
     ("pioneer-resize", "browser", [PY, "tools/test_pioneer_resize.py", BASE]),
+    ("emu42-statistics", "browser", [PY, "tools/test_emu42_statistics.py", BASE, "--full"]),
     ("emu42-registers", "browser", [PY, "tools/test_emu42_registers.py", "--base", BASE]),
     ("sidepane", "browser", [PY, "tools/test_sidepane.py", "--base", BASE]),
     ("topbar", "browser", [PY, "tools/test_topbar.py", BASE]),
