@@ -452,13 +452,15 @@ CLOCK = """() => { const at = currentModel.model === "S" ? 0x70052 : 0x80058;
 
 
 def resume_at_clock(browser, _):
-    """The calculator stops and goes on between the time and its checksum: for a setting, for another faceplate."""
+    """The calculator stops and goes on between the time and its checksum: for a setting, for another faceplate.
+    It stays at the debugger's stop meanwhile."""
     base = browser.tabs.base
-    for model, codes in (("48gx", (0x1234, 0x124C)), ("48sx", (0x124C,))):
+    for model, build, codes in (("48gx", "threads", (0x1234, 0x124C)), ("48gx", "coop", (0x124C,)), ("48sx", "threads", (0x124C,))):
         for code in codes:
             for what in ("lcd-delay", "compact-mode"):
-                browser.tabs.base = base + "?sessions=off"
+                browser.tabs.base = f"{base}?sessions=off&build={build}"
                 page = browser.tabs.open(model)
+                assert page.evaluate("COOP") == (build == "coop")
                 for digit in "123":
                     enter(page, digit)
                 run_text(page, "« 123 5 WAIT 456 + » EVAL")
@@ -472,12 +474,18 @@ def resume_at_clock(browser, _):
                 page.evaluate("syncAppearance()")
                 page.evaluate("id => { $(id).checked = !$(id).checked; $(id).dispatchEvent(new Event('change', { bubbles: true })); }", what)
                 page.wait_for_timeout(2500)
+                here = page.evaluate("JSON.parse(Mod.UTF8ToString(Mod._emuDbgDescribe()))")
+                assert here["stopped"] == 1 and int(here["pc"], 16) == code, f"the stop at {code:05X} moved: {here}"
+                page.evaluate("cc('emuDbgStepInto', null, [], [])")
+                page.wait_for_function(STOPPED, timeout=5000)
+                then = page.evaluate("JSON.parse(Mod.UTF8ToString(Mod._emuDbgDescribe()))")
+                assert then["pc"] != here["pc"], "the step after it did nothing"
                 assert what != "compact-mode" or page.evaluate("currentModel.kml") != kml, "the faceplate did not change"
                 page.evaluate("cc('emuDbgOff', null, [], [])")
                 asleep(page)
                 page.wait_for_timeout(1500)
                 got, off = levels(page), page.evaluate(CLOCK)
-                print(f"  {model} at {code:05X}, {what}: {got}, clock off by {off:.3f} s", flush=True)
+                print(f"  {model} {build} at {code:05X}, {what}: {got}, clock off by {off:.3f} s", flush=True)
                 assert got == FOUR, got
                 assert abs(off) < 1, f"the clock is {off} s off"
                 page.close()

@@ -24,7 +24,7 @@ LITE_EXPORTS := $(subst $(space),$(comma),$(filter-out $(LITE_EXCLUDED_EXPORTS),
 PORT_FLAGS := -DEMUPLUS_PORT -DEMUPLUS_PORT_WEB -DNP_FACE_BACKGROUND_ALPHA
 SHIM_SRC := shim/emscripten/web-kml.c shim/emscripten/web-window.c shim/emscripten/web-cache.c shim/win32-layer.c shim/emscripten/android-compat.c shim/emscripten/webaudio.c shim/emscripten/emu-settings.c shim/emscripten/key-hold.c shim/emscripten/run-state.c shim/emscripten/snapshot.c shim/emscripten/emu-debug.c
 # Every change of the cores' run state passes shim/emscripten/run-state.c.
-STATE_LINK := -Wl,--wrap=SwitchToState,--wrap=EvalOpcode,--wrap=WaitForSingleObject,--wrap=SetHP48Time
+STATE_LINK := -Wl,--wrap=SwitchToState,--wrap=EvalOpcode,--wrap=WaitForSingleObject,--wrap=SetHP48Time,--wrap=SuspendDebugger,--wrap=WaitForSleepState
 # Per-target additions to EXPORTS (empty for targets that define none).
 emu42_EXTRA_EXPORTS := ,_emuObjectLoad,_emuObjectSave,_emuKeyHoldStat,_emuRegistersText,_emuRegistersShown
 emu28_EXTRA_EXPORTS := ,_emuModulesMisplaced,_emuObjectLoad,_emuObjectSave,_emuKeyHoldStat

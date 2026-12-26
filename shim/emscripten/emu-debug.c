@@ -29,6 +29,7 @@
 #include "core/annunc.h"
 #include "core/ops.h"          // FASTPTR (opcode peek for step over)
 #include "win32-layer.h"
+#include "run-state.h"
 #include <emscripten.h>
 #include <string.h>
 
@@ -94,6 +95,10 @@ VOID ReturnBackupBreakpointList(VOID) {}
 
 int emuProgramCounter(void) { return Chipset.pc; }
 BOOL DebuggerStopped(void) { return FALSE; }
+VOID DebuggerStopKeep(VOID) {}
+BOOL DebuggerStopRestore(VOID) { return FALSE; }
+VOID DebuggerStopWait(VOID) {}
+BOOL DebuggerStopBusy(VOID) { return FALSE; }
 
 #else
 // ---- breakpoint table (debugger.c, verbatim semantics) --------------------
@@ -136,6 +141,52 @@ VOID NotifyDebugger(INT nType) {
 
 // The CPU is parked inside Debugger()
 BOOL DebuggerStopped(void) { return nDbgStopped; }
+
+// The place of a stop while the CPU thread is out of SM_RUN
+static BOOL keptStop;
+static DWORD keptPc, keptStopPC;
+static unsigned long long keptCycles;
+
+VOID DebuggerStopKeep(VOID) {
+	if (nState != SM_RUN || !nDbgStopped) return;
+	keptStop = TRUE;
+	keptPc = Chipset.pc;
+	keptCycles = Chipset.cycles;
+}
+
+BOOL DebuggerStopRestore(VOID) {
+	const BOOL same = keptPc == Chipset.pc && keptCycles == Chipset.cycles;
+
+	if (!keptStop) return FALSE;
+	keptStop = FALSE;
+	nDbgStopped = 0;
+	// switched off meanwhile, or another calculator: that one runs
+	if (nDbgState != DBG_SUSPEND) return FALSE;
+	if (!same) {
+		nDbgState = DBG_RUN;
+		return FALSE;
+	}
+	// Step into stops before the next instruction; the step cursor also when
+	// steps through interrupts are skipped.
+	nDbgState = DBG_STEPINTO;
+	keptStopPC = dwDbgStopPC;
+	dwDbgStopPC = Chipset.pc;
+	return TRUE;
+}
+
+VOID DebuggerStopWait(VOID) {
+	const ULONGLONG start = GetTickCount64();
+
+	while (!nDbgStopped && GetTickCount64() - start < 1000) Sleep(0);
+	dwDbgStopPC = keptStopPC;
+}
+
+BOOL DebuggerStopBusy(VOID) {
+	if (!nDbgStopped) return FALSE;
+	if (!Chipset.Shutdn) return TRUE;
+	nDbgStopped = 0;						// goes on from its sleep
+	return FALSE;
+}
 
 // disable debugger (release a parked CPU and return to plain emulation)
 VOID DisableDebugger(VOID) {

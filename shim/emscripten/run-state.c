@@ -9,17 +9,43 @@
 // calls is running: a key pressed meanwhile comes after it, to a calculator
 // that runs.
 //
-// Linked with --wrap=SwitchToState (Makefile): every caller passes here.
+// A calculator that the debugger has stopped stays stopped where it is: the core
+// lets it run on after a setting, another faceplate or a card. Copy, Paste and
+// objects need a calculator that sleeps; at a stop elsewhere they find it busy
+// and leave the stop alone.
+//
+// Linked with --wrap=SwitchToState, --wrap=SuspendDebugger and
+// --wrap=WaitForSleepState (Makefile): every caller outside engine.c passes here.
 #include "core/pch.h"
 #include "core/scaleemu.h"
+#include "run-state.h"
 
 extern UINT __real_SwitchToState(UINT nNewState);
+extern VOID __real_SuspendDebugger(VOID);
+extern BOOL __real_WaitForSleepState(VOID);
 
 UINT __wrap_SwitchToState(UINT nNewState)
 {
-	const UINT nOldState = __real_SwitchToState(nNewState);
+	UINT nOldState;
+	BOOL bStop = FALSE;
+
+	if (nNewState != SM_RUN) DebuggerStopKeep();
+	else if (nState != SM_RUN) bStop = DebuggerStopRestore();
+
+	nOldState = __real_SwitchToState(nNewState);
 
 	if (nNewState == SM_RUN)
 		while (nState != SM_RUN && nNextState == SM_RUN) Sleep(0);
+	if (bStop) DebuggerStopWait();
 	return nOldState;
+}
+
+VOID __wrap_SuspendDebugger(VOID)
+{
+	if (!DebuggerStopBusy()) __real_SuspendDebugger();
+}
+
+BOOL __wrap_WaitForSleepState(VOID)
+{
+	return DebuggerStopBusy() || __real_WaitForSleepState();
 }
