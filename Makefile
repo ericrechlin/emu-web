@@ -54,7 +54,7 @@ define TARGET
 
 $(1)_TREE := third_party/$(1)plus
 $(1)_PORT := third_party/$(3)/app/src/main/cpp
-$(1)_HEADERS := targets/common/emu-web-output.inc $(wildcard targets/$(1)/*.h \
+$(1)_HEADERS := targets/common/emu-web-output.inc targets/common/emu-web-clipboard.inc $(wildcard targets/$(1)/*.h \
 	third_party/$(1)plus/core/*.h third_party/$(1)plus/core/*.H \
 	third_party/$(1)plus/core/*/*.h third_party/$(1)plus/core/third_party/stb/*.h) \
 	third_party/$(1)plus/core/kml.c third_party/$(1)plus/core/files.c $(wildcard third_party/$(1)plus/core/hpildisk.c)

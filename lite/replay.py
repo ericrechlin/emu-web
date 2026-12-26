@@ -135,6 +135,7 @@ def copy(page):
 
 def paste(page, value):
     clipboard(page, value)
+    page.evaluate('() => { $("status").textContent = ""; }')
     page.locator("#b-paste").click()
     expect(page.locator("#status")).to_contain_text("pasted")
     ready(page)
@@ -393,6 +394,62 @@ def check_cardless(page, model):
         assert not ports["cards"] and not ports["port1"]["size"], ports
 
 
+def saved_cpu(page):
+    # Native state layout from Emu48's WriteDocument and CHIPSET in types.h.
+    return page.evaluate("""() => {
+      const bytes = Mod.FS.readFile(sessionPath(currentModel.modelId));
+      const state = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      const chip = 24 + state.getUint32(16, true);
+      return [state.getUint32(chip + 32, true), state.getInt32(chip + 240, true)];
+    }""")
+
+
+def repeated_paste(page, model):
+    """Check what remains below six Pastes and a reload."""
+    is49 = model == "49g"
+    if is49:
+        assert page.evaluate(RPN_MODE)
+    for digit in ((92, 93, 94, 82) if is49 else (82, 83, 84, 72)):  # 1, 2, 3, 4
+        face_key(page, digit, scan=True)
+        previous = session_write(page)
+        face_key(page, 105 if is49 else 51, scan=True)  # ENTER
+    wait_session_write(page, previous)
+    pauses = [saved_cpu(page)]
+
+    # Paste treats list notation as text. Load a real list {{}} as well.
+    header = b"HPHP49-W" if is49 else b"HPHP48-W"
+    nested = header + (0x0312B0312B02A7402A74).to_bytes(10, "little")
+    object_file(page, "list.hp", nested)
+    ready(page)
+    values = ("123", "456", "first", "-12.5", "{ 5 9 }", "last")
+    for value in values:
+        paste(page, value)
+        pauses.append(saved_cpu(page))
+        if value == "456":
+            # The second Paste used to report success before the stack vanished.
+            page.wait_for_timeout(2200)
+            ready(page)
+    got = copy(page)
+    assert got == values[-1], (got, values[-1])
+    page.reload()
+    ready(page)
+    open_panel(page)
+    for expected in (*reversed(values), nested, "4", "3", "2", "1"):
+        if expected == nested:
+            with page.expect_download() as download:
+                page.locator("#b-obj-save").click()
+            got = download.value.path().read_bytes()
+        else:
+            got = copy(page)
+        assert got == expected, (got, expected)
+        face_key(page, 45 if is49 else 55, scan=True)  # DROP
+    # On these ROMs an idle input loop sleeps just after SHUTDN at 0497C.
+    # A scheduled save after a key can catch the CPU still working.
+    pc, asleep = pauses[0]
+    assert not asleep or pc == 0x0497F, pauses
+    assert pauses[1:] == [[0x0497F, 1]] * len(values), pauses
+
+
 def reload_with_checkpoint(page, saved):
     """Reload with this local checkpoint. The page saves itself while it goes, so the next one gets it as it starts."""
     devtools = page.context.new_cdp_session(page)
@@ -409,6 +466,8 @@ def reload_with_checkpoint(page, saved):
 def replay_rpl(page, model):
     ready(page)
     open_panel(page)
+    if model in ("48gx", "48sx", "49g"):
+        repeated_paste(page, model)
     if model == "48g":
         # Run MEM through the GX firmware on a fresh 32 KB calculator.
         keys(page, "F7", "F7", "m", "e", "m", "Enter", scan=True)
@@ -949,10 +1008,10 @@ def finish_rpl_recovery(page, model, output):
         keys(page, "Escape", scan=True)
     else:
         keys(page, "F6", scan=True)  # Dismiss Memory Clear.
-        for key in (22, 12, 111, 16, 16):
+        for key in ((22, 62, 16) if model == "49g" else (22, 12, 111, 16, 16)):
             if model == "50g":
                 before = page.evaluate(GRAPH_LCD)
-            face_key(page, key, scan=True)  # MODE → CHOOS → RPN → OK.
+            face_key(page, key, scan=True)  # MODE → +/- or CHOOS → RPN → OK.
             if model == "50g":
                 page.wait_for_function(f"before => ({GRAPH_LCD})() !== before", arg=before)
         if model == "50g":
