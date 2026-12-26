@@ -4976,6 +4976,13 @@ async function applyCards() {
     }, 5000);
     if (!current()) return;
     if (!ready) return cardNotice(CARD_BUSY, true);
+    // A two-tab save can rename a mounted card while Apply waits and
+    // put the other tab's image under the old name.
+    const live = cardsInfo();
+    if (slots.some(({ port, slot }) => live[`port${port}`].file !== slot.file)) {
+      renderCards(false);
+      return cardNotice("A card was renamed while Apply was waiting. Check the cards and try again.", true);
+    }
     for (const { port, inserted, slot, pending } of changes) {
       if (port === 1 && inserted && !slot.file && pending !== undefined) adoptPort1();
     }

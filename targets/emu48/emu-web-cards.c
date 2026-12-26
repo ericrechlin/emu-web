@@ -215,9 +215,10 @@ EMSCRIPTEN_KEEPALIVE int emuPort1Export(const char *path)
 static int checkCard2(const char *file)
 {
 	if (!*file) return pbyPort2 ? 1 : 0;
-	if (sameFile(file, szPort2Filename)) return 0;
 	size_t bytes = imageSize(file);
 	if (!validSize(cCurrentRomType, 2, bytes)) return -1;
+	BOOL current = sameFile(file, szPort2Filename);
+	if (current && (!pbyPort2 || bytes != dwPort2Size * 2048)) return -1;
 	FILE *image = fopen(file, "rb");
 	if (!image) return -1;
 	int changed = !pbyPort2 || bytes != dwPort2Size * 2048;
@@ -229,7 +230,9 @@ static int checkCard2(const char *file)
 		for (size_t i = 0; i < sizeof block; i++)
 			if (block[i] > 15) { changed = -1; break; }
 		if (changed < 0) break;
-		if (!changed && memcmp(block, pbyPort2 + pos, sizeof block)) changed = 1;
+		// A write switch keeps the live bytes. FlushCard2 writes them
+		// back to this file before the mapping is replaced.
+		if (!current && !changed && memcmp(block, pbyPort2 + pos, sizeof block)) changed = 1;
 	}
 	fclose(image);
 	return changed;

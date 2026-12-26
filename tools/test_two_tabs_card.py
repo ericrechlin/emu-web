@@ -15,7 +15,7 @@ from playwright.sync_api import sync_playwright
 
 from browser_helpers import wait_condition, click_key, finish_memory_recovery
 from test_emu48_flash import download, upload
-from test_two_tabs import SETTLED, hide, show, enter
+from test_two_tabs import SETTLED, hide, show, enter, value
 
 CARD = "shared.bin"
 FIRST, SECOND = "TEXTOFTHEFIRSTTAB", "TEXTOFTHESECONDTAB"
@@ -482,7 +482,67 @@ def card_warning(model, unused=False):
     return case
 
 
-CASES = {"shortened-names": shortened_names, "unused-card": card_warning("48gx", unused=True)}
+def card_during_apply(tabs, broken=False):
+    """Refuse a broken backing file and never switch to a competing tab's image."""
+    page = tabs.open("48gx")
+    hold(page)
+    cards_panel(page)
+    page.evaluate("""() => {
+        cardPending[2] = {name:"shared.bin", size:128, bytes:new Uint8Array(128*2048)};
+        renderCards(false);
+    }""")
+    assert "Port 2 card inserted." in card_answer(page, True)
+    if not page.url.startswith("file:"):
+        page.evaluate('$("cardsdlg").close()')
+    page.wait_for_timeout(2500)
+    page.locator("#screen").focus()
+    page.keyboard.press("Escape", delay=120)
+    page.wait_for_timeout(1300)
+    enter(page, "111")
+    asleep(page)
+    cards_panel(page)
+    page.locator("#card2-write").uncheck()
+    # The conflicting save moves our image and writes the other one
+    # under its old name while Apply waits for continuous sleep.
+    saved = page.evaluate("cardsInfo()")
+    for port in (() if broken else (2, 1)):
+        page.locator("#cards-apply").click()
+        page.locator("#confirm-ok").click()
+        saved = page.evaluate("""port => {
+            if (!$("cards-apply").disabled) throw Error("missed Apply");
+            const path = cardsInfo()[`port${port}`].file, copy = cardPath("mine" + port + ".bin");
+            if (!moveCard(path, copy)) throw Error("card was not moved");
+            const other = Mod.FS.readFile(copy);
+            other[other.length-1] ^= 1;
+            Mod.FS.writeFile(path, other);
+            return cardsInfo();
+        }""", port)
+        wait_condition(page, '() => !$("cards-apply").disabled')
+        now = page.evaluate("cardsInfo()")
+        text = page.locator("#cards-status").text_content()
+        assert "renamed" in text and now == saved and now["port2"]["write"], (text, saved, now)
+    if broken:
+        page.evaluate("""() => {
+            const path = cardsInfo().port2.file;
+            globalThis.mounted = Mod.FS.readFile(path);
+            const bad = mounted.slice();
+            bad[bad.length-1] = 16;
+            Mod.FS.writeFile(path, bad);
+            cardPending[1] = null;
+            renderCards(false);
+        }""")
+        assert "Could not read" in card_answer(page, None)
+        page.evaluate('Mod.FS.unlink(cardsInfo().port2.file)')
+        assert "Could not read" in card_answer(page, None)
+        page.evaluate('Mod.FS.writeFile(cardsInfo().port2.file, mounted)')
+    assert page.evaluate("cardsInfo()") == saved
+    if not page.url.startswith("file:"):
+        page.evaluate('$("cardsdlg").close()')
+    assert value(page) == "111"
+
+
+CASES = {"shortened-names": shortened_names, "unused-card": card_warning("48gx", unused=True),
+         "card-during-apply": card_during_apply, "broken-card": lambda tabs: card_during_apply(tabs, True)}
 for model in ("48gx", "48sx"):
     CASES[f"warning-{model}"] = card_warning(model)
 for model in ("50g", "48gx", "48sx"):
