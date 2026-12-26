@@ -12,6 +12,7 @@ same      a program that counts gives the same result in the same time while the
 off       a calculator that is switched off is not saved
 clock     a clock in the display alone is no reason to save
 idle      an unused calculator is not saved
+after-paste   a save as soon as Paste finishes must leave the stack intact
 other     two tabs, each with a card of its own: the closing one takes nothing from the other
 held      a key that is held while the page saves is neither released nor doubled
 typing    fast typing and pasting while the page saves
@@ -347,6 +348,28 @@ def idle(browser, _):
     settled(page)
     saves = counted(page, 20)
     assert not saves, f"{len(saves)} saves in 20 s without use"
+
+
+def after_paste(browser, _):
+    page = browser.tabs.open("48gx")
+    enter(page, "4")
+    asleep(page)
+    for text in ("123", "456"):
+        # Save in the same turn as Paste, before the next animation frame.
+        assert page.evaluate("""async text => {
+            Object.defineProperty(navigator, "clipboard", { configurable: true, value: {readText: async () => text} });
+            globalThis.prompt = () => text;
+            await $("b-paste").onclick();
+            return saveSession();
+        }""", text)
+    page.wait_for_timeout(2200)
+    asleep(page)
+    for wanted in ("456", "123", "4"):
+        got = stack_x(page)
+        assert got == wanted, (got, wanted)
+        page.locator("#screen").focus()
+        page.keyboard.press("Backspace", delay=150)  # DROP
+        asleep(page)
 
 
 def refused(browser, _):
@@ -741,7 +764,7 @@ def times(browser, _):
 CASES = {"killed-42s": killed("42s"), "killed-48gx": killed("48gx"), "killed-50g": killed("50g"), "killed-71b": killed_71b, "killed-28c": killed("28c"),
          "killed-1s": killed("48gx", wait=1), "killed-2mb": killed("48gx", 2048, 10), "killed-4mb": killed("48gx", 4096, 10),
          "half": half, "program": program, "killed-program": killed_program(), "killed-program-2mb": killed_program(2048, 150, 60), "killed-program-4mb": killed_program(4096, 150, 60), "same": same, "off": off, "clock": clock, "idle": idle, "refused": refused, "other": other, "held": held, "typing": typing,
-         "sound": sound, "unopened": unopened, "question": question, "taking": taking, "time": times}
+         "after-paste": after_paste, "sound": sound, "unopened": unopened, "question": question, "taking": taking, "time": times}
 
 
 def main():
