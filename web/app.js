@@ -3196,6 +3196,8 @@ async function requestPersistentStorage() {
 }
 
 let checkpointKept = false;   // Lite: the last save reached only the page's checkpoint, which keeps the calculator
+// The core could lose the stack when it opens a file made there: the saved calculator stays.
+const SAVE_REFUSED = "Not saved: the calculator stands at a place where it cannot be saved. The last save is kept. Let the calculator go on, then save again.";
 async function saveSession(leaving = false, closing = null) {
   const entry = currentModel;
   if (guardedLoad?.running) return false;                           // the calculator of before the load stays stored
@@ -3282,7 +3284,10 @@ function saveWhenDue() {
     regularSave.ended = performance.now();
     if (saved) regularSave.failed = false;
     else if (keptElsewhere()) void checkOtherTabs(false);
-    else if (!regularSave.failed && C.docAvail()) {
+    else if (C.docAvail() && Mod._emuSaveRefused()) {      // a stop of the debugger: again until it goes on
+      if ($("status").textContent !== SAVE_REFUSED) status(SAVE_REFUSED, true);
+      queueSave();
+    } else if (!regularSave.failed && C.docAvail()) {
       regularSave.failed = true;
       status("The browser could not save this calculator. Use Save state to download a copy.", true);
     }
@@ -3352,7 +3357,7 @@ async function saveBeforeSwitch() {
       `If you go on, it is lost; the one of the other tab stays. To keep this one too, cancel and use Save state.`,
       "Go on");
   }
-  status("The browser could not save this calculator. Use Save state to download a copy.", true);
+  status(Mod._emuSaveRefused() ? SAVE_REFUSED : "The browser could not save this calculator. Use Save state to download a copy.", true);
   return false;
 }
 
@@ -6210,7 +6215,12 @@ function wireUI() {
   // waits for beforeunload before it takes the tab away. A page that saved
   // there must not save again at pagehide and at the hide that follows: in
   // Chromium's threaded build that last save never ends, and the reload hangs.
-  if (!LITE) window.addEventListener("beforeunload", () => { savedBeforeUnload = true; saveOnHide(true); });
+  if (!LITE) window.addEventListener("beforeunload", (event) => {
+    savedBeforeUnload = true;
+    saveOnHide(true);
+    // Nothing could be saved where the calculator stands: the browser asks before it closes the tab.
+    if (Mod && C.docAvail() && calculatorUsed && Mod._emuSaveRefused()) event.preventDefault();
+  });
   window.addEventListener("pagehide", () => {
     // Even without beforeunload, the hide that follows pagehide must
     // not replace this snapshot with a second, differently timed save.
@@ -6236,7 +6246,7 @@ function wireUI() {
 
   $("b-save").onclick = async () => {
     if (!C.docAvail()) { status("no calculator running", true); return; }
-    if (C.fileSaveAs(STATE_TMP) !== 1) { status("save failed", true); return; }
+    if (C.fileSaveAs(STATE_TMP) !== 1) { status(Mod._emuSaveRefused() ? SAVE_REFUSED : "save failed", true); return; }
     const bytes = savedStateBytes(STATE_TMP);
     const persisted = await persistBytes(`states/state.${STATE_EXT}`, bytes);
     if (persisted) void requestPersistentStorage();

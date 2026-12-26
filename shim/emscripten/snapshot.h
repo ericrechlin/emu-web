@@ -1,7 +1,9 @@
-// See snapshot.c. FALSE: the calculator could not be held (it does not run, or
-// does not answer); the caller stops it with SwitchToState() instead.
+// See snapshot.c. HELD: write the file, then SnapshotEnd(). STOP: the caller stops
+// the calculator with SwitchToState() instead. REFUSED: no file may be written now,
+// one made here could lose the stack when it is opened.
 #pragma once
-BOOL SnapshotBegin(void);
+enum { SNAPSHOT_REFUSED = -1, SNAPSHOT_STOP, SNAPSHOT_HELD };
+int SnapshotBegin(void);
 void SnapshotEnd(void);
 
 // win32-layer.c: no timer callback runs between the two

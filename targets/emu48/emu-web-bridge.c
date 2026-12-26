@@ -485,7 +485,8 @@ int emuFileSave(void) {
 	// szBufferFilename must be set before calling this (open or saveAs).
 	BOOL result = FALSE;
 	if (bDocumentAvail) {
-		const BOOL live = SnapshotBegin();
+		const int live = SnapshotBegin();
+		if (live == SNAPSHOT_REFUSED) return FALSE;
 		if (!live) PauseForCards();
 		result = FlushCards() && WebFlashSave(szCurrentFilename, FALSE);
 		if (live) SnapshotEnd(); else SwitchToState(SM_RUN);
@@ -497,7 +498,8 @@ EMSCRIPTEN_KEEPALIVE
 int emuFileSaveAs(const char *newStateFilename) {
 	BOOL result = FALSE;
 	if (bDocumentAvail) {
-		const BOOL live = SnapshotBegin();
+		const int live = SnapshotBegin();
+		if (live == SNAPSHOT_REFUSED) return FALSE;
 		if (!live) PauseForCards();
 		_tcscpy(szBufferFilename, newStateFilename);
 		result = FlushCards() && WebFlashSave(szBufferFilename, TRUE);

@@ -420,7 +420,8 @@ int emuFileSave(void) {
 	BOOL result = FALSE;
 	if (bDocumentAvail) {
 		separateModules();
-		const BOOL live = SnapshotBegin();
+		const int live = SnapshotBegin();
+		if (live == SNAPSHOT_REFUSED) return FALSE;
 		if (!live) SwitchToState(SM_INVALID);
 		result = SaveDocument();
 		if (live) SnapshotEnd(); else SwitchToState(SM_RUN);
@@ -433,7 +434,8 @@ int emuFileSaveAs(const char *newStateFilename) {
 	BOOL result = FALSE;
 	if (bDocumentAvail) {
 		separateModules();
-		const BOOL live = SnapshotBegin();
+		const int live = SnapshotBegin();
+		if (live == SNAPSHOT_REFUSED) return FALSE;
 		if (!live) SwitchToState(SM_INVALID);
 		_tcscpy(szBufferFilename, newStateFilename);
 		result = SaveDocumentAs(szBufferFilename);

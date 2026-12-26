@@ -13,6 +13,7 @@ off       a calculator that is switched off is not saved
 clock     a clock in the display alone is no reason to save
 clock-read  save again and again while the HP-48GX reads its clock: no file stands between the time and its checksum
 debugger  the same with the debugger on, and a save at a stop
+unsafe-stop  at a stop between the time and its checksum nothing is saved over the last save, and the page says so
 storage   ask once for persistent storage after a successful save, except in Firefox
 idle      an unused calculator is not saved
 after-paste   a save as soon as Paste finishes must leave the stack intact
@@ -117,7 +118,7 @@ def card(page, size, name="large.bin"):
 
 
 def run_text(page, text):
-    """The text on the stack, then OBJ-> of the PRG TYPE menu runs it (HP-48GX)."""
+    """The text on the stack, then OBJ-> of the PRG TYPE menu runs it (HP 48GX and 48SX)."""
     if page.evaluate("typeof Mod._emuPasteByte === 'function'"):
         page.evaluate("""text => { cc("emuSetPasteText", null, ["string"], [text]); cc("emuStackPaste", null, [], []); }""", text)
     else:
@@ -127,7 +128,7 @@ def run_text(page, text):
     page.wait_for_timeout(800)
     asleep(page)
     kml = page.evaluate("currentModel.kml")
-    for key in (22, 13):
+    for key in (22, 12 if kml.startswith("real48s") else 13):
         click_key(page, kml, key)
         asleep(page)
     click_key(page, kml, 11)
@@ -404,6 +405,46 @@ def clock_read(browser, _):
     page.wait_for_function("$('status').textContent.includes('opened clock.e48')")
     after_open = levels(page)
     assert after_save == after_open == FOUR, f"after Save {after_save}, after Open {after_open}"
+
+
+def unsafe_stop(browser, _):
+    """At a stop between the time and its checksum no file is made, and the saved calculator stays."""
+    base = browser.tabs.base
+    for model, codes in (("48gx", (0x1234, 0x123D, 0x124C)), ("48sx", (0x123D, 0x124C))):
+        browser.tabs.base = base
+        page = browser.tabs.open(model)
+        for digit in "123":
+            enter(page, digit)
+        page.evaluate("async () => { await saveSession(); await persistQueue; }")
+        for code in codes:
+            run_text(page, "« 123 5 WAIT 456 + » EVAL")
+            page.wait_for_timeout(450)
+            page.evaluate("cc('emuDbgBreak', null, [], [])")
+            page.wait_for_function(STOPPED, timeout=5000)
+            page.evaluate("""code => { cc("emuDbgBpAdd", "number", ["number", "number"], [1, code]); cc("emuDbgRun", null, [], []); }""", code)
+            page.wait_for_function(STOPPED, timeout=5000)
+            page.evaluate("async () => { while (regularSave.running) await new Promise(r => setTimeout(r, 20)); await persistQueue; globalThis.before = storedTime(sessionPath(currentModel.modelId)); }")
+            page.evaluate("$('b-save').click()")
+            page.wait_for_function("() => $('status').textContent === SAVE_REFUSED", timeout=5000)
+            got = page.evaluate("async () => [C.fileSaveAs('/tmp/none.e48'), Mod.FS.analyzePath('/tmp/none.e48').exists, await saveSession()]")
+            page.wait_for_timeout(4000)
+            assert got == [0, False, False], got
+            assert page.evaluate("storedTime(sessionPath(currentModel.modelId)) === before"), "the saved calculator was replaced"
+            page.evaluate("cc('emuDbgBpClear', null, [], []); cc('emuDbgOff', null, [], [])")
+            asleep(page)
+            page.wait_for_function("storedTime(sessionPath(currentModel.modelId)) > before", timeout=15000)
+            expect_top(page, "579")
+        page.reload()
+        browser.tabs.wait(page)
+        expect_top(page, "579")
+        page.close()
+    browser.tabs.base = base
+
+
+def expect_top(page, want):
+    page.wait_for_timeout(1500)
+    got = value(page)
+    assert got.strip() == want, f"{got!r} instead of {want}"
 
 
 def debugger(browser, _):
@@ -930,7 +971,7 @@ CASES = {"killed-42s": killed("42s"), "killed-48gx": killed("48gx"), "killed-50g
          "killed-1s": killed("48gx", wait=1), "killed-2mb": killed("48gx", 2048, 10), "killed-4mb": killed("48gx", 4096, 10),
          "card-restarts": card_restarts,
          "half": half, "program": program, "killed-program": killed_program(), "killed-program-2mb": killed_program(2048, 150, 60), "killed-program-4mb": killed_program(4096, 150, 60), "same": same, "off": off, "clock": clock, "idle": idle, "refused": refused, "other": other, "held": held, "typing": typing,
-         "clock-read": clock_read, "debugger": debugger, "storage": storage, "after-paste": after_paste, "sound": sound, "unopened": unopened, "question": question, "taking": taking, "time": times}
+         "clock-read": clock_read, "debugger": debugger, "unsafe-stop": unsafe_stop, "storage": storage, "after-paste": after_paste, "sound": sound, "unopened": unopened, "question": question, "taking": taking, "time": times}
 
 
 def main():

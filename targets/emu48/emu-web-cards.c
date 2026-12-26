@@ -150,7 +150,10 @@ BOOL FlushCards(void)
 EMSCRIPTEN_KEEPALIVE int emuCardsFlush(void)
 {
 	BOOL ok;
-	if (SnapshotBegin()) {
+	const int live = SnapshotBegin();
+	if (live == SNAPSHOT_REFUSED) {
+		ok = FALSE;
+	} else if (live) {
 		ok = FlushCards();
 		SnapshotEnd();
 	} else {

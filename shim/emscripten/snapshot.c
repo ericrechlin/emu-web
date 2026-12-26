@@ -18,33 +18,60 @@
 #include "core/io.h"
 #include "win32-layer.h"
 #include "snapshot.h"
+#include <emscripten.h>
 
-#define CLOCK_WAIT 200						// ms, a clock read takes far less
-#define SNAPSHOT_WAIT 2000					// ms, then the save stops the CPU as before
+#define SNAPSHOT_WAIT 2000					// ms; timeGetTime() has whole seconds here
 
 extern VOID  __real_EvalOpcode(LPBYTE I);
 extern DWORD __real_WaitForSingleObject(HANDLE hHandle, DWORD dwMilliseconds);
 
 // Sequentially consistent: each side writes its own flag, then reads the other's.
-static int wanted, held, waiting, atStop;
+static int wanted, held, waiting, atStop, parked;
 
 #define GET(v)		__atomic_load_n(&(v),__ATOMIC_SEQ_CST)
 #define SET(v,n)	__atomic_store_n(&(v),(n),__ATOMIC_SEQ_CST)
 
 static void park(int *flag)					// returns with the flag cleared
 {
+	SET(parked,1);
 	for (;;)
 	{
 		SET(*flag,1);
 		while (GET(wanted)) Sleep(1);
 		SET(*flag,0);
-		if (!GET(wanted)) return;
+		if (!GET(wanted)) break;
 	}
+	SET(parked,0);
+}
+
+// The ROMs of the HP 38G to 50g read the clock and then its checksum. Opening a
+// file sets the clock: one saved between the two would find another checksum
+// and reset. So the CPU goes on to the first place where a file may be made.
+// The ranges are those of the ROMs in the package, with the HP 49's own writing
+// of the checksum; an interrupt leaves the place on the return stack.
+static BOOL readsClock(void)
+{
+#if EMUXX == 48
+	UINT i;
+
+	for (i = 0; i <= ARRAYSIZEOF(Chipset.rstk); ++i)
+	{
+		const DWORD at = i ? Chipset.rstk[i - 1] : Chipset.pc;
+		if ((at >= 0x01050 && at < 0x01084) || (at >= 0x01230 && at < 0x01280)) return TRUE;
+	}
+#endif
+	return FALSE;
+}
+
+// A wake or an interrupt on its way is not in the file format: let it happen first.
+static BOOL safePlace(void)
+{
+	return !Chipset.SoftInt && !Chipset.bShutdnWake && !readsClock();
 }
 
 VOID __wrap_EvalOpcode(LPBYTE I)
 {
-	if (__builtin_expect(__atomic_load_n(&wanted,__ATOMIC_RELAXED),0)) park(&held);
+	if (__builtin_expect(__atomic_load_n(&wanted,__ATOMIC_RELAXED),0) && safePlace()) park(&held);
 	__real_EvalOpcode(I);
 }
 
@@ -109,25 +136,6 @@ static void timersBack(void)
 #endif
 }
 
-// The ROMs of the HP 38G to 50g read the clock and then its checksum. Opening a
-// file sets the clock: one saved between the two would find another checksum
-// and reset. So do not save there. The ranges are those of the ROMs in the
-// package, with the HP 49's own writing of the checksum; an interrupt leaves
-// the place on the return stack.
-static BOOL readsClock(void)
-{
-#if EMUXX == 48
-	UINT i;
-
-	for (i = 0; i <= ARRAYSIZEOF(Chipset.rstk); ++i)
-	{
-		const DWORD at = i ? Chipset.rstk[i - 1] : Chipset.pc;
-		if ((at >= 0x01050 && at < 0x01084) || (at >= 0x01230 && at < 0x01280)) return TRUE;
-	}
-#endif
-	return FALSE;
-}
-
 extern BOOL DebuggerStopped(void);			// emu-debug.c
 
 static BOOL active, stopped, staleSleep;
@@ -138,46 +146,68 @@ static void letGo(void)
 	SET(wanted,0);
 }
 
-BOOL SnapshotBegin(void)
-{
-	const DWORD start = timeGetTime();
+static int refused;
 
-	if (active || nState != SM_RUN || nNextState != SM_RUN || nDbgState == DBG_SUSPEND) return FALSE;
+// The last save was refused: no file can be made of the calculator where it stands
+EMSCRIPTEN_KEEPALIVE int emuSaveRefused(void) { return refused; }
+
+static int refuse(void)
+{
+	SET(wanted,0);
+	refused = 1;
+	return SNAPSHOT_REFUSED;
+}
+
+int SnapshotBegin(void)
+{
+	const double start = emscripten_get_now();
+
+	refused = 0;
 	stopped = FALSE;
+	if (nState != SM_RUN || nNextState != SM_RUN || nDbgState == DBG_SUSPEND)
+		return readsClock() ? refuse() : SNAPSHOT_STOP;
 	do
 	{
 		SET(wanted,1);
 		while (!GET(held) && !GET(waiting))
 		{
 			// At a stop of the debugger the timers stand and only the page
-			// lets the CPU go on: the state is complete as it is.
+			// lets the CPU go on.
 			if (GET(atStop) && DebuggerStopped())
 			{
+				if (!safePlace()) return refuse();
 				SET(wanted,0);
-				return active = stopped = TRUE;
+				active = stopped = TRUE;
+				return SNAPSHOT_HELD;
 			}
-			if (timeGetTime() - start > SNAPSHOT_WAIT) { SET(wanted,0); return FALSE; }
+			if (emscripten_get_now() - start > SNAPSHOT_WAIT) goto late;
 			Sleep(0);
 		}
 		emuwebTimersHold();
 		timersToState();
-		// a wake or an interrupt on its way is not in the file format: let it happen
-		if (!Chipset.SoftInt && !Chipset.bShutdnWake &&
-			!(GET(held) && readsClock() && timeGetTime() - start < CLOCK_WAIT))
+		if (safePlace())
 		{
 			// The core can run on with the sleep flag still set. An open file
 			// would take the calculator for one at rest.
 			staleSleep = GET(held) && Chipset.Shutdn;
 			if (staleSleep) Chipset.Shutdn = FALSE;
 			active = TRUE;
-			return TRUE;
+			return SNAPSHOT_HELD;
 		}
 		timersBack();
 		letGo();
-		Sleep(1);
+		// the CPU must have gone on before it is asked again
+		do Sleep(1); while (GET(parked) && emscripten_get_now() - start <= SNAPSHOT_WAIT);
 	}
-	while (timeGetTime() - start <= SNAPSHOT_WAIT);
-	return FALSE;
+	while (emscripten_get_now() - start <= SNAPSHOT_WAIT);
+
+late:
+#if EMUXX == 48
+	return refuse();						// stopping it anywhere could cost the stack
+#else
+	SET(wanted,0);
+	return SNAPSHOT_STOP;
+#endif
 }
 
 void SnapshotEnd(void)

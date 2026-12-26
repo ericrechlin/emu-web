@@ -420,7 +420,8 @@ int emuFileSave(void) {
 	// szBufferFilename must be set before calling this (open or saveAs).
 	BOOL result = FALSE;
 	if (bDocumentAvail) {
-		const BOOL live = SnapshotBegin();
+		const int live = SnapshotBegin();
+		if (live == SNAPSHOT_REFUSED) return FALSE;
 		if (!live) SwitchToState(SM_INVALID);
 		result = SaveDocument();
 		if (live) SnapshotEnd(); else resumeAfterSave();
@@ -432,7 +433,8 @@ EMSCRIPTEN_KEEPALIVE
 int emuFileSaveAs(const char *newStateFilename) {
 	BOOL result = FALSE;
 	if (bDocumentAvail) {
-		const BOOL live = SnapshotBegin();
+		const int live = SnapshotBegin();
+		if (live == SNAPSHOT_REFUSED) return FALSE;
 		if (!live) SwitchToState(SM_INVALID);
 		_tcscpy(szBufferFilename, newStateFilename);
 		result = SaveDocumentAs(szBufferFilename);

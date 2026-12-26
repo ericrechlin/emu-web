@@ -533,7 +533,7 @@ def main():
     names = [page.name for page in sorted(args.old.glob("*.html")) if page.name != "index.html"
              and (not args.models or page.stem in args.models)] + ["28c-stack"] * ("28c-stack" in (args.models or [])) if args.lite else [
         name for name in [*MODELS, "28c-stack"] if (name != "28c-stack" if not args.models else name in args.models)
-        or any(model.startswith(name + "/") for model in args.models)]
+        or any(model.startswith(name + "/") for model in args.models or [])]
     with ThreadPoolExecutor(args.jobs) as pool:
         list(pool.map(job, enumerate(names)))
     print(f"{sum(results)} passed, {len(results) - sum(results)} failed, {args.browser}{', Lite' if args.lite else ''}")
