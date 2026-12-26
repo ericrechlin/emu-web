@@ -38,6 +38,20 @@ FILES = """async () => { const name = (await indexedDB.databases()).map(db => db
 HOLD = "() => { try { regularSave.running = true; } catch { /* a version without it */ } }"
 
 
+def read_card_notice(page):
+    """A saved conflict copy can be announced on the next visit.
+
+    Leaving that dialog up sends the next digits to its OK button.
+    Never acknowledge an unrelated question on the user's behalf.
+    """
+    if page.evaluate("$('confirmdlg').open"):
+        title = page.locator("#confirm-title").inner_text()
+        message = page.locator("#confirm-text").inner_text()
+        assert title == "RAM Cards" and "Both are kept." in message, (title, message)
+        print("Card notice", message, flush=True)
+        page.locator("#confirm-ok").click()
+
+
 def two_tabs(browser, args, empty):
     """How often anything of tab A's save was changed by tab B, which closed without knowing it."""
     harmed, shown, seen = 0, 0, set()
@@ -51,7 +65,7 @@ def two_tabs(browser, args, empty):
     for number in range(args.rounds):
         a, b = browser.tabs.open("48gx"), browser.tabs.open("48gx")
         for tab in (a, b):
-            browser.tabs.answer(tab)
+            read_card_notice(tab)
             tab.evaluate(HOLD)
         if args.card:
             browser.tabs.store(b, 2, "B", f"TEXTOFTABB{number}")
@@ -75,7 +89,7 @@ def two_tabs(browser, args, empty):
         a.evaluate("() => { saveSession = async () => false; }")
         a.close()
         page = browser.tabs.open("48gx")
-        browser.tabs.answer(page)
+        read_card_notice(page)
         shown += value(page) == str(2001 + number)
         page.close(run_before_unload=True)
     good = not harmed and shown == args.rounds
