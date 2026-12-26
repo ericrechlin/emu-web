@@ -344,6 +344,30 @@ int emuFileNew(const char *kmlFilename, const char *kmlFolder) {
 	return result;
 }
 
+// Version 1.0 could save an HP-28C before its first pause with the data of both
+// memory modules in the first half of pbyRamExt; opened, module 1 is empty. So
+// it is in a file whose end of low memory, the pointer at #4F05F, lies in
+// module 1, with module 1 empty and the first half in use directly below that
+// end. Nothing is changed here: the page keeps the file.
+static BOOL modulesMisplaced(void) {
+	DWORD i, p, end;
+	const DWORD size = 32 * 1024 * 2;		// nibbles
+
+	if (Chipset.type != 'P' || !Chipset.RamCfigS || Chipset.RamBaseS != 0x13C
+		|| !Chipset.Ext1Cfig || Chipset.Ext1Base != 0x140 || Chipset.Ext1Size != size
+		|| !Chipset.Ext2Cfig || Chipset.Ext2Base != 0x180 || Chipset.Ext2Size != size)
+		return FALSE;
+	for (p = 0, i = 5; i-- > 0;) p = (p << 4) | (Chipset.RamS[0x5F + i] & 0xF);
+	if (p <= 0x50000 || p > 0x60000) return FALSE;
+	for (i = size; i < 2 * size; ++i) if (pbyRamExt[i]) return FALSE;
+	end = p - 0x50000;
+	for (i = end < 4 ? 0 : end - 4; i < end; ++i) if (pbyRamExt[i]) return TRUE;
+	return FALSE;
+}
+
+static BOOL misplaced;
+EMSCRIPTEN_KEEPALIVE int emuModulesMisplaced(void) { return misplaced; }
+
 EMSCRIPTEN_KEEPALIVE
 int emuFileOpen(const char *stateFilename, const char *kmlFolder) {
 	if (bDocumentAvail) {
@@ -389,6 +413,7 @@ int emuFileOpen(const char *stateFilename, const char *kmlFolder) {
 		Chipset.IR15X = 0;
 		ScanKeyboard(TRUE, FALSE);
 		ReloadButtons(Chipset.Keyboard_Row, ARRAYSIZEOF(Chipset.Keyboard_Row));
+		misplaced = modulesMisplaced();		// before the first instruction
 		SwitchToState(SM_RUN);
 	}
 	draw();

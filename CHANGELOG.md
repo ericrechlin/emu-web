@@ -19,7 +19,7 @@
 - If two tabs change the same RAM card, SD card or HP-IL disk, a separate copy is kept and a message gives both names. This holds for the website and for Lite. Before, the second tab could replace the image of the first without a word. On the website both are also kept when the second tab is closed at that moment.
 - On the HP 48SX and 48GX, **Apply** now asks before a RAM card change restarts the calculator and clears the stack. **Cancel** leaves both ports unchanged. Giving the same card a different name no longer causes a restart.
 - HP 48SX and 48GX: a RAM card stays one card when the page is closed before the browser has stored the last save. The library could get a second, nearly equal card.
-- HP-28C: a new or reset calculator no longer loses its stack when the page first saves it. A stack that version 1.0 lost this way does not come back.
+- HP-28C: a new or reset calculator no longer loses its stack when the page first saves it. A stack that version 1.0 lost this way does not come back, but the page recognizes such a saved calculator or file, keeps the original as it was before it saves anything over it, and offers it as a download in **Settings**.
 - HP-71B, HP-IL drives: writing to a disk image (`INITIALIZE`, `COPY`, `CREATE DATA`) could stop or crash the page, show a wrong drive status, and leave a damaged disk.
 - HP-71B: when a disk image cannot be opened at the start, a message now names it. The file is kept as it is.
 - HP-71B: an HP-IL drive whose disk image does not exist is now on the loop without a medium, as in Emu71+ for Windows, and `INITIALIZE` makes the disk. Before, the drive was refused.

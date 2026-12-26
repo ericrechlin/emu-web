@@ -27,7 +27,7 @@ SHIM_SRC := shim/emscripten/web-kml.c shim/emscripten/web-window.c shim/emscript
 STATE_LINK := -Wl,--wrap=SwitchToState,--wrap=EvalOpcode,--wrap=WaitForSingleObject
 # Per-target additions to EXPORTS (empty for targets that define none).
 emu42_EXTRA_EXPORTS := ,_emuObjectLoad,_emuObjectSave,_emuKeyHoldStat,_emuRegistersText,_emuRegistersShown
-emu28_EXTRA_EXPORTS := ,_emuObjectLoad,_emuObjectSave,_emuKeyHoldStat
+emu28_EXTRA_EXPORTS := ,_emuModulesMisplaced,_emuObjectLoad,_emuObjectSave,_emuKeyHoldStat
 emu48_EXTRA_EXPORTS := ,_emuObjectLoad,_emuObjectSave,_emuCardsDescribe,_emuSetPort1,_emuSetPort2,_emuApplyCards,_emuCardIdleMs,_emuCardsFlush,_emuPort1Export,_emuPort1Attach,_emuCardsRename,_emuSdCardImage,_emuSdCardWrites,_emuSdCardCreate,_emuSdCardSelect,_emuKeyHoldStat
 # Every key edge and every read of the keyboard passes targets/emu71/emu-web-bridge.c.
 emu71_LINK := -Wl,--wrap=KeyboardEvent,--wrap=ScanKeyboard

@@ -404,16 +404,23 @@ def stack_28c(playwright, args, port, report):
                 if what == "the state file":
                     opened(page, "saved.bin", other)
                 kept_28c(page, old, report, what, args.pictures)
-                total(page, "saved by 1.0 in its first pause")
-                hide(page)
-                show(page)
-                report(True, f"28C, 24 numbers on the stack: {what}")
+                # Closed and opened again without a key, then after a key: the original stays, and nothing is said twice.
+                for step in ("at once", "after a key"):
+                    if step == "after a key":
+                        enter(page, "97")
+                    page.close(run_before_unload=True)
+                    page = visit(args.new)
+                    kept = [bytes(data) for _, data in page.evaluate(STORED)]
+                    told = page.evaluate("$('confirmdlg').open")
+                    report(kept.count(old) == 1 and len(kept) == (1 if old == session else 2) and not told,
+                           f"28C, closed {step} and opened again: the original is there once, no second message: {what}", [len(kept), kept.count(old), told])
+                offered = page.evaluate("[...document.querySelectorAll('button')].filter(b => b.id.startsWith('28C-original-')).length")
+                report(offered == len(kept), f"28C, Settings offers the original: {what}", [offered, len(kept)])
                 # The same file again: no second copy and no second message.
                 count = len(page.evaluate(STORED))
                 opened(page, "again.bin", old)
                 told, now = page.evaluate("$('confirmdlg').open"), len(page.evaluate(STORED))
                 report(not told and now == count, f"28C, opened again without a word: {what}", [told, count, now])
-                total(page, "opened a second time")
             except Exception as error:
                 report(False, f"28C, {what}", str(error).splitlines()[0][:200])
 
@@ -433,19 +440,17 @@ def stack_28c(playwright, args, port, report):
         for tab in pages:
             tab.evaluate("$('confirmdlg').close('')")
 
-        # With no place for the original, the core must restore the previous
-        # document before running any instructions in the incoming one.
+        # Without storage nothing is written over, and the original is offered as a file.
         page = pages[0]
         pages[1].close()
-        enter(page, "97")
-        assert value(page) == "97"
         page.evaluate("storageReady = false")
-        upload_state(page, "unkept.bin", state[:at] + bytes([103]) + state[at + 1:])
-        wait_condition(page, "/opened unkept|could not keep the original/.test($('status').textContent)")
-        text = page.locator("#status").text_content()
-        now = [value(page), any(bytes(data)[at] == 103 for _, data in page.evaluate(ORIGINALS))]
-        report(now == ["97", False] and "could not keep the original" in text,
-               "28C, refusal to keep the original restores the previous calculator", [text, now])
+        last = state[:at] + bytes([103]) + state[at + 1:]
+        opened(page, "unkept.bin", last)
+        page.wait_for_function("() => $('confirmdlg').open", timeout=30000)
+        said = page.evaluate("$('confirm-text').textContent")
+        with page.expect_download() as download:
+            page.locator("#confirm-save").click()
+        report("could not store" in said and Path(download.value.path()).read_bytes() == last, "28C, no storage: the original is offered as a file", said)
     finally:
         try:
             ctx.close()
@@ -508,7 +513,7 @@ def main():
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--lite", action="store_true")
     parser.add_argument("--pictures", type=Path, help="a folder for pictures of the HP-28C's message")
-    parser.add_argument("--state", type=Path, help="28c-stack (only when named with --models: the cores of version 1.1 cannot put these files right): the page writes the state of 1.0 there, Lite reads it")
+    parser.add_argument("--state", type=Path, help="28c-stack: the page writes the state of 1.0 there, Lite reads it and needs it")
     parser.add_argument("--same-names", action="store_true", help="control: the originals of two tabs have one name, and one is lost")
     args = parser.parse_args()
     results = []
@@ -531,8 +536,8 @@ def main():
             report(False, name, f"{str(error).splitlines()[0][:250]} ({traceback.extract_tb(error.__traceback__)[-1].lineno})")
 
     names = [page.name for page in sorted(args.old.glob("*.html")) if page.name != "index.html"
-             and (not args.models or page.stem in args.models)] + ["28c-stack"] * ("28c-stack" in (args.models or [])) if args.lite else [
-        name for name in [*MODELS, "28c-stack"] if (name != "28c-stack" if not args.models else name in args.models)
+             and (not args.models or page.stem in args.models)] + ["28c-stack"] * (args.state is not None and (not args.models or "28c-stack" in args.models)) if args.lite else [
+        name for name in [*MODELS, "28c-stack"] if not args.models or name in args.models
         or any(model.startswith(name + "/") for model in args.models or [])]
     with ThreadPoolExecutor(args.jobs) as pool:
         list(pool.map(job, enumerate(names)))

@@ -20,12 +20,11 @@ from test_emu71_cut_disk import put, stored, whole
 from test_emu71_drive_write import check, command, plug_hpil, ready, status, watch
 from test_two_tabs_card import TOLD, hold
 
-# The images as stored, read by a page without our programs.
-IMAGES = """async () => { const db = await new Promise(done => { const open = indexedDB.open("/persist"); open.onsuccess = () => done(open.result); });
+# The images as stored. Each Lite page has a database of its own name, which its getDB knows.
+IMAGES = """async () => { const db = await new Promise(done => { Mod.IDBFS.getDB("/persist", (error, db) => done(db)); });
     const files = await new Promise(done => { const out = {}, ask = db.transaction("FILE_DATA").objectStore("FILE_DATA").openCursor();
         ask.onsuccess = () => { const at = ask.result; if (!at) return done(out);
             if (/^\\/persist\\/hpil\\/./.test(at.key)) out[at.key.split("/").pop()] = at.value.contents; at.continue(); }; });
-    db.close();
     return Promise.all(Object.entries(files).map(([name, data]) => new Promise(done => { const read = new FileReader();
         read.onload = () => done([name, read.result.split(",")[1] || ""]); read.readAsDataURL(new Blob([data])); }))); }"""
 
@@ -52,6 +51,9 @@ def round_(context, args, order):
     second.goto(args.address)
     ready(second, args)
     hold(second)
+    if args.lite:       # its saves are other ones, and each would store the images too
+        for page in (first, second):
+            page.evaluate("async () => { saveSession = async () => true; await persistQueue; }")
     for page in (first, second):
         # Stop the periodic flush before either COPY. Both tabs must see
         # the same initial bytes. Only these explicit saves decide the order.

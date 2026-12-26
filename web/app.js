@@ -617,7 +617,7 @@ async function activateEngine(engine, modelId) {
   storageReady = false;
   if (engine.mounted) Mod.FS.unmount(PERSIST);
   engine.mounted = await rehydratePersisted();
-  if (EMU === "emu71" && storageReady) offerScreenFiles();
+  if ((EMU === "emu28" || EMU === "emu71") && storageReady) offerOriginals();
   if (LITE) LITE.restoreCheckpoint();
   else restoreCheckpoints();
   loadCoreSettings();
@@ -3218,6 +3218,7 @@ async function saveSession(leaving = false, closing = null) {
   const timestamp = Math.max(Date.now(), Number(previous.object?.mtime ?? 0) + 1);
   const follows = [storedTime(path), ...[...ownTimes.get(path) || []].slice(-6)].join(",") + (HAS_CARDS ? `:${cardNote()}` : "");
   addOwnTimes(path, timestamp);
+  if (!originalUnstored()) noteMisplaced(timestamp);
   const checkpoint = originalUnstored() ? undefined : LITE?.checkpoint(bytes, timestamp, follows);
   if (!LITE && leaving && !originalUnstored()) {
     writeCheckpoint(copyKey, bytes, timestamp, follows);
@@ -3225,6 +3226,7 @@ async function saveSession(leaving = false, closing = null) {
   }
   const persisted = await persistBytes(path.slice(PERSIST.length + 1), bytes, timestamp) && !savedElsewhere.has(path);
   if (persisted && keptOriginal) keptOriginal.stored = true;
+  if (persisted) noteMisplaced(timestamp);
   checkpointKept = !persisted && checkpoint !== undefined;
   if (HAS_LIF && (persisted || checkpointKept)) storedState = bytes;
   if (persisted && checkpoint !== undefined) LITE.clearCheckpoint(checkpoint);
@@ -4254,8 +4256,7 @@ async function openStatePath(path, displayName, gen = ++loadGen, ask = false) {
     checkModulesSoon(`opening ${displayName}`, restored);
     return gen === loadGen;
   }
-  status(EMU === "emu28" && r === -5 ? "The browser could not keep the original HP-28C file. The calculator was left unchanged."
-                  : r === -4 ? flashStateMessage(stateEntry)
+  status(r === -4 ? flashStateMessage(stateEntry)
                   : `state open failed (${r}) — see KML log`, true);
   return false;
 }
@@ -4738,8 +4739,8 @@ function stateCard(path) {
   return { port2: { name: meta.name, image, write: meta.write }, port1 };
 }
 
-// Version 1.0 could save an HP-28C with part of its memory in the wrong place. The core
-// puts it right only after the page has kept the state as it was. The name holds a sum of
+// Version 1.0 could save an HP-28C with part of its memory in the wrong place. This core
+// opens it without that part, so the page keeps the state as it was. The name holds a sum of
 // the contents, so that no other state is written over, not even one that another tab kept.
 // The original and the first save of the calculator go to the browser's storage in one
 // transaction, and until then there is no quick copy that could take the original's place
@@ -4747,6 +4748,9 @@ function stateCard(path) {
 // requirement: never replace it with the calculator's empty screen alone.
 const ORIGINALS = `${PERSIST}/originals`;
 let keptOriginal = null;    // { name, bytes, stored, told }
+const MISPLACED_KEPT = "emu28:misplaced-kept";   // the time of the saved calculator that comes from such a state
+let misplacedKept = false;
+function noteMisplaced(time) { if (EMU === "emu28" && misplacedKept) writePref(MISPLACED_KEPT, time); }
 function originalSum(bytes) {
   let a = 0x811c9dc5, b = 0x41c6ce57;
   for (const byte of bytes) { a = Math.imul(a ^ byte, 0x01000193); b = Math.imul(b ^ byte, 0x5bd1e995); }
@@ -4768,8 +4772,8 @@ async function tellKeptOriginal(kept) {
   const screen = kept.modelId === "71B";
   const answer = await askDialog(screen ? "Incomplete Large Screen" : "Calculator from an earlier version",
     (screen ? "The saved HP-71B opened with an empty Large Screen because the file ends too soon. " :
-      "This file was saved by an earlier version with part of its memory in the wrong place. It has been put right. ") +
-    (kept.stored ? `The original file was kept in this browser as ${kept.name}.` + (screen ? " Download it at any time in Settings." : "") :
+      "This HP-28C was saved by version 1.0 with part of its memory in the wrong place. This version cannot put it right, so the stack or variables can be missing. ") +
+    (kept.stored ? `The original file was kept in this browser as ${kept.name}. Download it at any time in Settings.` :
       "The browser could not store the original file, so save it as a file now."), "OK", null, undefined, "Save as a File");
   if (kept.stored) writePref(toldKey, 1);
   if (answer === "save") downloadState(kept.bytes, kept.name);
@@ -4782,11 +4786,11 @@ function downloadState(bytes, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
 
-function offerScreenFiles() {
+function offerOriginals() {
   const fs = Mod.FS;
   if (!fs.analyzePath(ORIGINALS).exists) return;
   for (const name of fs.readdir(ORIGINALS)) {
-    if (!name.startsWith("71B-original-") || $(name)) continue;
+    if (!/^(28C|71B)-original-/.test(name) || $(name)) continue;
     const button = document.createElement("button");
     button.type = "button";
     button.id = name;
@@ -4805,7 +4809,7 @@ function openDocument(path, entry, session = null) {
     // when the saved screen is incomplete. saveSession uses Save As.
     if (result === 1 && !Mod.UTF8ToString(Mod._getCurrentFilename())) {
       const bytes = Mod.FS.readFile(path);
-      if (keepOriginal(bytes, "71B")) offerScreenFiles();
+      if (keepOriginal(bytes, "71B")) offerOriginals();
       else keptOriginal = { bytes, modelId: "71B", name: "71B-original.e71", stored: false };
       keptOriginal.told = true;
       setTimeout(tellKeptOriginal, 0, keptOriginal);
@@ -4813,23 +4817,18 @@ function openDocument(path, entry, session = null) {
     return result;
   }
   if (EMU === "emu28") {
-    const bytes = Mod.FS.readFile(path), previous = keptOriginal;
-    let requested = false;
-    emuBridge.keepOriginal = () => { requested = true; return keepOriginal(bytes, "28C"); };
-    try {
-      const result = C.fileOpen(path, "");
-      if (result !== 1) {
-        // The core rolled back. Do not announce a repair after a timeout.
-        const refused = requested && keptOriginal === previous;
-        keptOriginal = previous;
-        return refused ? -5 : result;
-      }
-      if (keptOriginal && !keptOriginal.told) {
-        keptOriginal.told = true;
-        setTimeout(tellKeptOriginal, 0, keptOriginal);
-      }
-      return result;
-    } finally { delete emuBridge.keepOriginal; }
+    const bytes = Mod.FS.readFile(path), stat = Mod.FS.stat(path);
+    const result = C.fileOpen(path, "");
+    if (result !== 1) return result;
+    // Told once: the calculator that this page saved after it kept the original has still the same fault.
+    misplacedKept = path === sessionPath("28C") && Number(readPref(MISPLACED_KEPT, 0)) === +stat.mtime;
+    if (Mod._emuModulesMisplaced() && !misplacedKept) {
+      if (keepOriginal(bytes, "28C")) offerOriginals();
+      else keptOriginal = { bytes, modelId: "28C", name: "28C-original.e28", stored: false };
+      misplacedKept = keptOriginal.told = true;
+      setTimeout(tellKeptOriginal, 0, keptOriginal);
+    }
+    return result;
   }
   if (!HAS_CARDS) return C.fileOpen(path, "");
   let card;
