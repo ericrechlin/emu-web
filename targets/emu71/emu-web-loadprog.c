@@ -17,6 +17,7 @@
 #include "core/hpildisk.h"
 #include "emu-web-hpildisk.h"
 #include "emu-web-loadprog.h"
+#include "../../shim/emscripten/run-state.h"
 #include <emscripten.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -157,7 +158,7 @@ EMSCRIPTEN_KEEPALIVE int emuLoadStart(const char *paths)
 	UINT n = 1;
 	DWORD id;
 
-	if (paths == NULL || !paths[0] || !FinishLoad()) return 0;
+	if (paths == NULL || !paths[0] || HeldByDebugger() || !FinishLoad()) return 0;
 	if (load.answered == NULL) load.answered = CreateEvent(NULL, TRUE, FALSE, NULL);
 	if (load.answered == NULL) return 0;
 	for (at = paths; *at; ++at) if (*at == '\n') ++n;

@@ -98,7 +98,8 @@ BOOL DebuggerStopped(void) { return FALSE; }
 VOID DebuggerStopKeep(VOID) {}
 BOOL DebuggerStopRestore(VOID) { return FALSE; }
 VOID DebuggerStopWait(VOID) {}
-BOOL DebuggerStopBusy(VOID) { return FALSE; }
+VOID DebuggerStopLeave(VOID) {}
+BOOL HeldByDebugger(VOID) { return FALSE; }
 
 #else
 // ---- breakpoint table (debugger.c, verbatim semantics) --------------------
@@ -181,11 +182,12 @@ VOID DebuggerStopWait(VOID) {
 	dwDbgStopPC = keptStopPC;
 }
 
-BOOL DebuggerStopBusy(VOID) {
-	if (!nDbgStopped) return FALSE;
-	if (!Chipset.Shutdn) return TRUE;
-	nDbgStopped = 0;						// goes on from its sleep
-	return FALSE;
+VOID DebuggerStopLeave(VOID) { nDbgStopped = 0; }
+
+BOOL HeldByDebugger(VOID) {
+	if (!nDbgStopped || Chipset.Shutdn) return FALSE;
+	InfoMessage(_T("The debugger has stopped the calculator. Let it run, then try again."));
+	return TRUE;
 }
 
 // disable debugger (release a parked CPU and return to plain emulation)

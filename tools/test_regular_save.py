@@ -13,6 +13,7 @@ off       a calculator that is switched off is not saved
 clock     a clock in the display alone is no reason to save
 clock-read  save again and again while the HP-48GX reads its clock: no file stands between the time and its checksum
 resume-at-clock  a setting or another faceplate at such a stop keeps the stack, and the clock is right
+stopped-commands  Copy, Paste, objects, programs and modules at a stop: refused with a message, no hang
 debugger  the same with the debugger on, and a save at a stop
 unsafe-stop  at a stop between the time and its checksum nothing is saved over the last save, and the page says so
 storage   ask once for persistent storage after a successful save, except in Firefox
@@ -489,6 +490,45 @@ def resume_at_clock(browser, _):
                 assert got == FOUR, got
                 assert abs(off) < 1, f"the clock is {off} s off"
                 page.close()
+    browser.tabs.base = base
+
+
+def stopped_commands(browser, _):
+    """At a stop outside its sleep the calculator does nothing for the page: each command says so and comes back at once."""
+    base = browser.tabs.base
+    everywhere = {"Copy": "cc('emuStackCopy', null, [], [])",
+                  "Paste": "(cc('emuSetPasteText', null, ['string'], ['7']), cc('emuStackPaste', null, [], []))"}
+    objects = {"load an object": "(Mod.FS.writeFile('/tmp/o', '7'), cc('emuObjectLoad', 'number', ['string'], ['/tmp/o']))",
+               "save an object": "cc('emuObjectSave', 'number', ['string'], ['/tmp/p'])"}
+    modules = {"LIF export": "cc('emuLifSnapshot', 'number', [], [])", "Load program": "cc('emuLoadStart', 'number', ['string'], ['/tmp/none'])",
+               "ports": "applyPortChanges([[1, 'empty', {}]])"}
+    for model, build, dark, commands in (("48gx", "threads", True, everywhere | objects), ("48gx", "coop", True, everywhere | objects),
+                                         ("28c", "threads", False, everywhere | objects), ("42s", "threads", False, everywhere), ("71b", "threads", False, everywhere | modules)):
+        browser.tabs.base = f"{base}?sessions=off&build={build}"
+        page = fresh(browser, model)
+        asleep(page)
+        page.evaluate("cc('emuDbgBreak', null, [], [])")
+        page.wait_for_function(STOPPED, timeout=5000)
+        page.evaluate("cc('emuDbgStepInto', null, [], [])")
+        page.wait_for_timeout(500)
+        if dark:        # its display is off: Paste presses ON first
+            page.evaluate("""() => { const now = parseInt(Mod.UTF8ToString(Mod._emuMemRead(0x100, 1)), 16);
+                cc("emuMemWrite", "number", ["number", "string"], [0x100, (now & 7).toString(16)]); }""")
+        place = page.evaluate("() => { const at = JSON.parse(Mod.UTF8ToString(Mod._emuDbgDescribe())); return [at.stopped, at.shutdn, at.pc]; }")
+        assert place[:2] == [1, 0], f"VOID: {model} is not at such a stop: {place}"
+        for name, command in commands.items():
+            page.evaluate("""command => { globalThis.done = false; status("");
+                globalThis.todo = new Function("return " + command); setTimeout(async () => { const start = performance.now(); await todo(); done = performance.now() - start + 1; }); }""", command)
+            try:
+                page.wait_for_function("() => globalThis.done", timeout=15000)
+            except Exception:
+                raise AssertionError(f"{model} {build}, {name}: the page hangs") from None
+            took, said, now = page.evaluate("""() => { const at = JSON.parse(Mod.UTF8ToString(Mod._emuDbgDescribe()));
+                return [done, $("status").textContent, [at.stopped, at.shutdn, at.pc]]; }""")
+            print(f"  {model} {build}, {name}: {took:.0f} ms, {said!r}, {now}", flush=True)
+            assert "debugger has stopped" in said and now == place and took < 1000, f"{model} {build}, {name}: {took:.0f} ms, {said!r}, {now}"
+        page.evaluate("cc('emuDbgOff', null, [], [])")
+        page.close()
     browser.tabs.base = base
 
 
@@ -1022,7 +1062,7 @@ CASES = {"killed-42s": killed("42s"), "killed-48gx": killed("48gx"), "killed-50g
          "killed-1s": killed("48gx", wait=1), "killed-2mb": killed("48gx", 2048, 10), "killed-4mb": killed("48gx", 4096, 10),
          "card-restarts": card_restarts,
          "half": half, "program": program, "killed-program": killed_program(), "killed-program-2mb": killed_program(2048, 150, 60), "killed-program-4mb": killed_program(4096, 150, 60), "same": same, "off": off, "clock": clock, "idle": idle, "refused": refused, "other": other, "held": held, "typing": typing,
-         "clock-read": clock_read, "debugger": debugger, "unsafe-stop": unsafe_stop, "resume-at-clock": resume_at_clock, "storage": storage, "after-paste": after_paste, "sound": sound, "unopened": unopened, "question": question, "taking": taking, "time": times}
+         "clock-read": clock_read, "debugger": debugger, "unsafe-stop": unsafe_stop, "resume-at-clock": resume_at_clock, "stopped-commands": stopped_commands, "storage": storage, "after-paste": after_paste, "sound": sound, "unopened": unopened, "question": question, "taking": taking, "time": times}
 
 
 def main():

@@ -22,6 +22,7 @@
 #include "win32-layer.h"
 #include <emscripten.h>
 #include "../../shim/emscripten/snapshot.h"
+#include "../../shim/emscripten/run-state.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -458,7 +459,7 @@ int emuFileClose(void) {
 	return FALSE;
 }
 
-EMSCRIPTEN_KEEPALIVE void emuStackCopy(void) { OnStackCopy(); }
+EMSCRIPTEN_KEEPALIVE void emuStackCopy(void) { if (!HeldByDebugger()) OnStackCopy(); }
 
 // The text of the Windows Stack and Registers window (core/registers.c): the stack and the storage
 // registers of the calculator, "" when it is not running. Two reads that agree, as the window does,

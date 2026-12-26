@@ -25,6 +25,7 @@
 #include "win32-layer.h"
 #include <emscripten.h>
 #include "../../shim/emscripten/snapshot.h"
+#include "../../shim/emscripten/run-state.h"
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
@@ -788,8 +789,8 @@ int emuFileClose(void) {
 	return FALSE;
 }
 
-EMSCRIPTEN_KEEPALIVE void emuStackCopy(void) { OnStackCopy(); }
-EMSCRIPTEN_KEEPALIVE void emuStackPaste(void) { OnStackPaste(); }
+EMSCRIPTEN_KEEPALIVE void emuStackCopy(void) { if (!HeldByDebugger()) OnStackCopy(); }
+EMSCRIPTEN_KEEPALIVE void emuStackPaste(void) { if (!HeldByDebugger()) OnStackPaste(); }
 
 // ---- engine debugger hooks ----------------------------------------------
 // CheckBreakpoint / NotifyDebugger / DisableDebugger now come real from the

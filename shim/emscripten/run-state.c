@@ -10,13 +10,16 @@
 // that runs.
 //
 // A calculator that the debugger has stopped stays stopped where it is: the core
-// lets it run on after a setting, another faceplate or a card. Copy, Paste and
-// objects need a calculator that sleeps; at a stop elsewhere they find it busy
-// and leave the stop alone.
+// lets it run on after a setting, another faceplate or a card. Copy, Paste,
+// objects, programs and modules wait for a calculator that sleeps, and some of
+// them without an end. So each command of the page asks HeldByDebugger() first,
+// and at a stop outside SHUTDN does nothing.
 //
 // Linked with --wrap=SwitchToState, --wrap=SuspendDebugger and
 // --wrap=WaitForSleepState (Makefile): every caller outside engine.c passes here.
 #include "core/pch.h"
+#include "emu.h"
+#include <emscripten.h>
 #include "core/scaleemu.h"
 #include "run-state.h"
 
@@ -42,10 +45,17 @@ UINT __wrap_SwitchToState(UINT nNewState)
 
 VOID __wrap_SuspendDebugger(VOID)
 {
-	if (!DebuggerStopBusy()) __real_SuspendDebugger();
+	DebuggerStopLeave();
+	__real_SuspendDebugger();
 }
 
 BOOL __wrap_WaitForSleepState(VOID)
 {
-	return DebuggerStopBusy() || __real_WaitForSleepState();
+	DebuggerStopLeave();
+	return __real_WaitForSleepState();
+}
+
+EMSCRIPTEN_KEEPALIVE int emuDebuggerHolds(void)
+{
+	return HeldByDebugger();
 }

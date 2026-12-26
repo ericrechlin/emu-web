@@ -287,7 +287,10 @@ STORED = """async () => { await persistQueue; const name = (await indexedDB.data
         ask.onsuccess = () => { const at = ask.result; if (!at) return done(out);
             if (/^\\/persist\\/originals\\/./.test(at.key)) out.push([at.key.split("/").pop(), [...at.value.contents]]); at.continue(); }; });
     db.close(); return files; }"""
-SESSION = "[...Mod.FS.readFile(sessionPath('28C'))]"
+# The saved calculator as the browser has stored it, whatever the page has changed in its own copy.
+SESSION = """async () => { const db = await new Promise(done => Mod.IDBFS.getDB(PERSIST, (error, db) => done(db)));
+    return new Promise(done => { const ask = db.transaction("FILE_DATA").objectStore("FILE_DATA").get(sessionPath("28C"));
+        ask.onsuccess = () => done([...ask.result.contents]); }); }"""
 QUICK = "Object.keys(localStorage).filter(key => /:checkpoint(:|$)/.test(key))"
 REFUSE = """() => { IDBObjectStore.prototype.put = () => { throw new DOMException("refused", "QuotaExceededError"); }; }"""
 
@@ -391,9 +394,9 @@ def stack_28c(playwright, args, port, report):
         copies = page.evaluate(QUICK)
         report("could not store" in said and file == session and not copies, "28C, storage refused: the original is offered as a file, and no quick copy takes its place",
                [said, file == session, copies])
+        report(bytes(page.evaluate(SESSION)) == session, "28C, storage refused: the original is still what is stored")
         page.close()
         page = visit(args.new)
-        report(bytes(page.evaluate(SESSION)) == session, "28C, storage refused: the next visit finds the original")
 
         at = 20 + int.from_bytes(state[16:20], "little") + 4        # the window's place, the first field of the calculator
         # Another file than the calculator in the browser: what is kept already is not told again.

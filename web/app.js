@@ -6256,6 +6256,7 @@ function wireUI() {
   $("b-copy").onclick = async () => {
     const what = HAS_PORTS ? "display" : LITE?.copyValue ? "value" : "stack";
     if (!C.docAvail()) { status("no calculator running", true); return; }
+    if (Mod._emuDebuggerHolds()) return;       // says why, as do the others
     lastCopied = null;
     cc("emuStackCopy", null, [], []);
     for (let i = 0; i < 50 && lastCopied === null; i++) await new Promise(r => setTimeout(r, 20));
@@ -6273,6 +6274,7 @@ function wireUI() {
     if (typing39) { typing39.stop = true; return; }
     if (pastingDigits || $("pastedlg")?.open) return;
     if (!C.docAvail()) { status("no calculator running", true); return; }
+    if (Mod._emuDebuggerHolds()) return;
     const gen = loadGen;
     let text = null;
     if (DIRECT_PASTE) { try { text = await navigator.clipboard.readText(); } catch (e) { /* refused */ } }
@@ -6947,6 +6949,7 @@ async function pressKeys(codes) {
 }
 
 async function applyPortChanges(changes) {
+  if (Mod._emuDebuggerHolds()) return { error: true, message: $("status").textContent };
   releaseHeldKeys();
   const wasOn = C.displayOn();
   if (wasOn) {
@@ -7118,6 +7121,7 @@ function exportLif(selection) {
 function wireLif() {
   $("b-lif-out").onclick = () => {
     if (!C.docAvail()) { status("no calculator running", true); return; }
+    if (Mod._emuDebuggerHolds()) return;
     const labels = lifSnapshot();
     if (!labels) { status("export unavailable: calculator busy (wait for the prompt)", true); return; }
     if (!labels.length) { status("no exportable files in MAIN RAM"); return; }
@@ -9033,6 +9037,7 @@ async function loadPrograms(files) {
   if (!HAS_LIF || !files.length) return;
   if (!C.docAvail()) { status("no calculator running", true); return; }
   if (loadBusy) { status("a program is being loaded"); return; }
+  if (Mod._emuDebuggerHolds()) return;
   loadBusy = true;
   const root = `/tmp/load-${Date.now()}`, paths = [];
   const dlg = $("loaddlg");

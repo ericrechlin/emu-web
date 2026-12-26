@@ -54,6 +54,7 @@ EMSCRIPTEN_KEEPALIVE void emuSetPasteText(const char *text) {
 
 static void pasteToStack(void) {
 	BOOL detect = bDetectClpObject;
+	if (HeldByDebugger()) return;
 	if (pasteAsString) bDetectClpObject = FALSE;
 	OnStackPaste();
 	bDetectClpObject = detect;

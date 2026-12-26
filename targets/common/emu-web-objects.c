@@ -18,6 +18,7 @@
 #include <emscripten.h>
 #include <stdio.h>
 #include <string.h>
+#include "../../shim/emscripten/run-state.h"
 #include "emscripten/coop.h"   // EMUWEB_RET
 
 static BOOL waitShutdn(DWORD ms)
@@ -69,7 +70,7 @@ static BOOL loadWebObject(const char *filename)
 EMSCRIPTEN_KEEPALIVE int emuObjectLoad(const char *filename)
 {
 	int ok = 0;
-	if (!bDocumentAvail) EMUWEB_RET(0);
+	if (!bDocumentAvail || HeldByDebugger()) EMUWEB_RET(0);
 #if EMUXX == 42
 	if (cCurrentRomType != 'O') EMUWEB_RET(0);  // HP 28S
 #endif
@@ -121,7 +122,7 @@ cancel:
 EMSCRIPTEN_KEEPALIVE int emuObjectSave(const char *filename)
 {
 	int ok;
-	if (!bDocumentAvail) EMUWEB_RET(0);
+	if (!bDocumentAvail || HeldByDebugger()) EMUWEB_RET(0);
 #if EMUXX == 42
 	if (cCurrentRomType != 'O') EMUWEB_RET(0);  // HP 28S
 #endif

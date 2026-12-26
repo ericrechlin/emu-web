@@ -23,6 +23,7 @@
 #include "win32-layer.h"
 #include <emscripten.h>
 #include "../../shim/emscripten/snapshot.h"
+#include "../../shim/emscripten/run-state.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -526,7 +527,7 @@ int emuFileClose(void) {
 	return FALSE;
 }
 
-EMSCRIPTEN_KEEPALIVE void emuStackCopy(void) { OnStackCopy(); }
+EMSCRIPTEN_KEEPALIVE void emuStackCopy(void) { if (!HeldByDebugger()) OnStackCopy(); }
 // On the 38G, 39G/40G and 39g+/39gs/40gs the core's paste enters garbage or
 // nothing: their history is not the RPL stack it writes to. The page types a
 // 39G or 40G family paste on the keys instead.

@@ -21,6 +21,7 @@
 #include "core/io.h"
 #include "core/debugger.h"
 #include "lif71.h"
+#include "../../shim/emscripten/run-state.h"
 
 /* ---- verbatim from android-lif.c (snapshot) ---- */
 #define MAX_FILES 512
@@ -142,6 +143,7 @@ static char lif_label[32];
 /* NativeLib.getObjectsToSave: snapshot MAIN, return the file count, or -1
  * when the calculator is not idle/running (snapshot rejected). */
 EMSCRIPTEN_KEEPALIVE int emuLifSnapshot(void) {
+    if (HeldByDebugger()) return -1;
     return snapshot_main() ? (int) file_count : -1;
 }
 
