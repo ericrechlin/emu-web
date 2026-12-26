@@ -195,10 +195,11 @@ leaves the copy in the browser until you choose **Delete…** and confirm.
 If the browser cannot keep both, automatic saving pauses. Download the
 other save from the status line and reload to try again.
 
-If an HP 48 stack disappeared just after a save in version 1.0, try
-opening the original file in version 1.1. The file can still contain the
-stack if the reset happened as the calculator resumed. A later save
-made with an empty stack cannot restore the earlier levels.
+If the stack or calculation history disappeared just after a save in
+version 1.0 on an HP 38G, 39G, 40G, 48, 49 or 50 series calculator, try
+opening the original file in version 1.1. The file can still contain your
+work if the calculator reset as it resumed. A later save made after the
+reset cannot restore the earlier entries.
 
 **Copy stack** (Emu71: **Copy display**) puts the text straight on the
 clipboard. **Paste** reads the clipboard directly on https and localhost.
