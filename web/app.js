@@ -4235,7 +4235,8 @@ async function openStatePath(path, displayName, gen = ++loadGen, ask = false) {
     checkModulesSoon(`opening ${displayName}`, restored);
     return gen === loadGen;
   }
-  status(r === -4 ? flashStateMessage(stateEntry)
+  status(EMU === "emu28" && r === -5 ? "The browser could not keep the original HP-28C file. The calculator was left unchanged."
+                  : r === -4 ? flashStateMessage(stateEntry)
                   : `state open failed (${r}) — see KML log`, true);
   return false;
 }
@@ -4793,16 +4794,23 @@ function openDocument(path, entry, session = null) {
     return result;
   }
   if (EMU === "emu28") {
-    const bytes = Mod.FS.readFile(path);
-    emuBridge.keepOriginal = () => keepOriginal(bytes, "28C");
-    try { return C.fileOpen(path, ""); }
-    finally {
-      delete emuBridge.keepOriginal;
+    const bytes = Mod.FS.readFile(path), previous = keptOriginal;
+    let requested = false;
+    emuBridge.keepOriginal = () => { requested = true; return keepOriginal(bytes, "28C"); };
+    try {
+      const result = C.fileOpen(path, "");
+      if (result !== 1) {
+        // The core rolled back. Do not announce a repair after a timeout.
+        const refused = requested && keptOriginal === previous;
+        keptOriginal = previous;
+        return refused ? -5 : result;
+      }
       if (keptOriginal && !keptOriginal.told) {
         keptOriginal.told = true;
         setTimeout(tellKeptOriginal, 0, keptOriginal);
       }
-    }
+      return result;
+    } finally { delete emuBridge.keepOriginal; }
   }
   if (!HAS_CARDS) return C.fileOpen(path, "");
   let card;

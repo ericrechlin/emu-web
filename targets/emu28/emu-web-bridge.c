@@ -343,12 +343,15 @@ int emuFileNew(const char *kmlFilename, const char *kmlFolder) {
 	return result;
 }
 
-// The page keeps the state as it was before the core changes it (SharedRam.h).
-// Without that copy it opens unchanged.
+// The core asks while it can still restore the previous document.
 EM_JS(int, js_keep_original, (void), {
 	try { return globalThis.emuBridge && globalThis.emuBridge.keepOriginal ? globalThis.emuBridge.keepOriginal() : 0; }
 	catch (err) { console.warn("could not keep the state", err); return 0; }
 });
+
+BOOL KeepSharedRamOriginal(VOID) {
+	return js_keep_original() ? TRUE : FALSE;
+}
 
 EMSCRIPTEN_KEEPALIVE
 int emuFileOpen(const char *stateFilename, const char *kmlFolder) {
@@ -390,7 +393,6 @@ int emuFileOpen(const char *stateFilename, const char *kmlFolder) {
 
 	mainViewResizeCallback(nBackgroundW, nBackgroundH);
 	if (result && pbyRom) {
-		if (SharedExtRamLost() && js_keep_original()) RestoreSharedExtRam();
 		// A saved key press has no matching host key-up after reopening.
 		ZeroMemory(Chipset.Keyboard_Row, sizeof Chipset.Keyboard_Row);
 		Chipset.IR15X = 0;

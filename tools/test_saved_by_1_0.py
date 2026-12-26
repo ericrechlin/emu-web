@@ -26,9 +26,9 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from browser_helpers import lcd_hash, upload_state
+from browser_helpers import lcd_hash, upload_state, wait_condition
 from test_28c_memory import fill, total
-from test_two_tabs import hide, show
+from test_two_tabs import enter, hide, show, value
 
 READY = """() => globalThis.__emuwebReady && C.docAvail() && currentModel && kmiScancodes &&
     !emulatorSwitchPending && Mod._getState() === 0"""
@@ -433,13 +433,19 @@ def stack_28c(playwright, args, port, report):
         for tab in pages:
             tab.evaluate("$('confirmdlg').close('')")
 
-        # Nothing can be kept without the browser's storage: the core then changes nothing.
+        # With no place for the original, the core must restore the previous
+        # document before running any instructions in the incoming one.
         page = pages[0]
         pages[1].close()
+        enter(page, "97")
+        assert value(page) == "97"
         page.evaluate("storageReady = false")
-        opened(page, "unkept.bin", state[:at] + bytes([103]) + state[at + 1:])
-        now = [page.evaluate("$('confirmdlg').open"), any(bytes(data)[at] == 103 for _, data in page.evaluate(ORIGINALS))]
-        report(now == [False, False], "28C, without browser storage it opens without a word and keeps nothing", now)
+        upload_state(page, "unkept.bin", state[:at] + bytes([103]) + state[at + 1:])
+        wait_condition(page, "/opened unkept|could not keep the original/.test($('status').textContent)")
+        text = page.locator("#status").text_content()
+        now = [value(page), any(bytes(data)[at] == 103 for _, data in page.evaluate(ORIGINALS))]
+        report(now == ["97", False] and "could not keep the original" in text,
+               "28C, refusal to keep the original restores the previous calculator", [text, now])
     finally:
         try:
             ctx.close()
