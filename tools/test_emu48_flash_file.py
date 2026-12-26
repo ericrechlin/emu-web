@@ -211,7 +211,7 @@ def run(args, address):
             except Exception as error:
                 good.append(False)
                 print(f"FAIL {args.model} {name}: {(str(error) or repr(error)).splitlines()[0][:300]}", flush=True)
-    print(f"{sum(good)} passed, {len(good) - sum(good)} failed")
+    print(f"{sum(good)} passed, {len(good) - sum(good)} failed: {' '.join(args.only or ways)}{'' if args.pair or args.only else ' (without the pair from Emu48+: no files given)'}")
     return 0 if good and all(good) else 1
 
 
