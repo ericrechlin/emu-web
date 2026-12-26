@@ -560,3 +560,39 @@ test('a proposed timestamp never gives a second tab ownership of a save', async 
     assert.equal(await first(one + 10), true);
   }
 });
+
+function wirePointer(tab) {
+  const actions = new Map();
+  Object.assign(tab.nodes.get('screen'), {focus() {}, setPointerCapture() {}, width:100, height:100,
+    getBoundingClientRect: () => ({left:0, top:0, width:100, height:100}),
+    addEventListener(name, fn) { if (!actions.has(name)) actions.set(name, fn); }});
+  tab.api.wire();
+  tab.run('const navigator = {}; Mod._emuIsButton = () => 1');
+  return () => {
+    const click = {pointerId:1, button:0, clientX:7, clientY:7, preventDefault() {}};
+    actions.get('pointerdown')(click);
+    actions.get('pointerup')(click);
+  };
+}
+
+test('a click while another family downloads cannot be lost at close', async () => {
+  const tab = saved42(), click = wirePointer(tab), {run} = tab;
+  await run(`
+    let live = 1, closed, saved, finish;
+    Mod.FS.syncfs = (_, done) => { saved=Mod.FS.readFile(path)[0]; done(null); };
+    C.fileSaveAs = f => { Mod.FS.writeFile(f, Uint8Array.of(live)); return 1; };
+    C.buttonDown = () => { live=7; return 1; };
+    Mod.ccall = name => { if (name==='emuFileClose') { closed=live; return 1; } };
+    loadEngine = () => new Promise(resolve => { finish=resolve; });
+    activateEngine = async () => configureEngine('emu48');
+    startDefault = async () => true;
+    syncMenus = () => {};
+    const switching = switchEmulator('emu48','50g');
+    persistQueue
+  `);
+  click();
+  await run('finish({}); switching');
+  run('clearTimeout(regularSave.timer)');
+  assert.ok(run('closed'));
+  assert.equal(run('closed'), run('saved'));
+});

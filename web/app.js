@@ -5526,6 +5526,7 @@ function wireUI() {
   $("b-paste").title = PASTE_TITLE;
   let pastingDigits = false;
   $("b-paste").onclick = async () => {
+    if (emulatorSwitchPending) return;
     if (typing39) { typing39.stop = true; return; }
     if (pastingDigits || $("pastedlg")?.open) return;
     if (!C.docAvail()) { status("no calculator running", true); return; }
@@ -5585,6 +5586,7 @@ function wireUI() {
     e.preventDefault(); $("drop").style.display = "none";
   });
   wrap.addEventListener("drop", async (e) => {
+    if (emulatorSwitchPending) return;
     const files = [...e.dataTransfer.files];
     const st = files.find((x) => STATE_FILE_NAME.test(x.name));
     // HP-71B: every other file goes to Load Program (LIF volumes, transfer
@@ -5625,6 +5627,9 @@ function wireUI() {
     if (cursor !== faceCursor) canvas.style.cursor = faceCursor = cursor;
   });
   canvas.addEventListener("pointerdown", (e) => {
+    // The outgoing calculator has already been saved. The new one can
+    // accept queued input once its startup screen appears.
+    if (emulatorSwitchPending && !startupInput) return;
     if (startupInput) {
       if (e.button !== 0 || startupInput.pointer !== null) return;
       const [x, y] = expandTouch(...toSkin(e));
@@ -5701,6 +5706,7 @@ function wireUI() {
   const keyEditable = (t) => ["SELECT", "INPUT", "TEXTAREA", "BUTTON"].includes(t?.tagName);
   const modalOpen = () => [...document.querySelectorAll("dialog")].some(d => d.open);
   window.addEventListener("keydown", (e) => {
+    if (emulatorSwitchPending && !startupInput) return;
     if (keyEditable(e.target) || e.target?.isContentEditable || modalOpen() || e.metaKey) return;
     if (e.target?.closest?.(LITE ? "#face-failed" : "header, #side-pane, #face-failed")) return;
     const altGraph = hasCharacterBindings() && e.getModifierState("AltGraph");
