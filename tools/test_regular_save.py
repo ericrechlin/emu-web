@@ -12,6 +12,7 @@ same      a program that counts gives the same result in the same time while the
 off       a calculator that is switched off is not saved
 clock     a clock in the display alone is no reason to save
 clock-read  save again and again while the HP-48GX reads its clock: no file stands between the time and its checksum
+resume-at-clock  a setting or another faceplate at such a stop keeps the stack, and the clock is right
 debugger  the same with the debugger on, and a save at a stop
 unsafe-stop  at a stop between the time and its checksum nothing is saved over the last save, and the page says so
 storage   ask once for persistent storage after a successful save, except in Firefox
@@ -370,7 +371,8 @@ def levels(page):
     return page.evaluate("""() => {
         const read = (a, n) => Mod.UTF8ToString(Mod._emuMemRead(a, n)).split("").reverse().join("");
         const ptr = a => parseInt(read(a, 5), 16);
-        const top = ptr(0x806F8), depth = (ptr(0x806FD) - top) / 5 - 1;
+        const at = currentModel.model === "S" ? 0x70579 : 0x806F8;
+        const top = ptr(at), depth = (ptr(at + 5) - top) / 5 - 1;
         return [depth, ...Array.from({length: Math.min(depth, 4)}, (_, i) => read(ptr(top + i * 5), 21))];
     }""")
 
@@ -435,9 +437,50 @@ def unsafe_stop(browser, _):
             page.wait_for_function("storedTime(sessionPath(currentModel.modelId)) > before", timeout=15000)
             expect_top(page, "579")
         page.reload()
-        browser.tabs.wait(page)
+        page.wait_for_function("() => globalThis.__emuwebReady && C.docAvail()", timeout=120000)
+        asleep(page)
         expect_top(page, "579")
         page.close()
+    browser.tabs.base = base
+
+
+CLOCK = """() => { const at = currentModel.model === "S" ? 0x70052 : 0x80058;
+    const read = (a, n) => BigInt("0x" + Mod.UTF8ToString(Mod._emuMemRead(a, n)).split("").reverse().join(""));
+    const now = new Date(), local = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), now.getMinutes(), now.getSeconds(), now.getMilliseconds());
+    const timer = BigInt.asIntN(32, read(0x138, 8));
+    return Number(read(at, 13) - timer) / 8192 - (local / 1000 + 719528 * 86400); }"""
+
+
+def resume_at_clock(browser, _):
+    """The calculator stops and goes on between the time and its checksum: for a setting, for another faceplate."""
+    base = browser.tabs.base
+    for model, codes in (("48gx", (0x1234, 0x124C)), ("48sx", (0x124C,))):
+        for code in codes:
+            for what in ("lcd-delay", "compact-mode"):
+                browser.tabs.base = base + "?sessions=off"
+                page = browser.tabs.open(model)
+                for digit in "123":
+                    enter(page, digit)
+                run_text(page, "« 123 5 WAIT 456 + » EVAL")
+                page.wait_for_timeout(450)
+                page.evaluate("cc('emuDbgBreak', null, [], [])")
+                page.wait_for_function(STOPPED, timeout=5000)
+                page.evaluate("""code => { cc("emuDbgBpAdd", "number", ["number", "number"], [1, code]); cc("emuDbgRun", null, [], []); }""", code)
+                page.wait_for_function(STOPPED, timeout=5000)
+                page.evaluate("cc('emuDbgBpClear', null, [], [])")
+                kml = page.evaluate("currentModel.kml")
+                page.evaluate("syncAppearance()")
+                page.evaluate("id => { $(id).checked = !$(id).checked; $(id).dispatchEvent(new Event('change', { bubbles: true })); }", what)
+                page.wait_for_timeout(2500)
+                assert what != "compact-mode" or page.evaluate("currentModel.kml") != kml, "the faceplate did not change"
+                page.evaluate("cc('emuDbgOff', null, [], [])")
+                asleep(page)
+                page.wait_for_timeout(1500)
+                got, off = levels(page), page.evaluate(CLOCK)
+                print(f"  {model} at {code:05X}, {what}: {got}, clock off by {off:.3f} s", flush=True)
+                assert got == FOUR, got
+                assert abs(off) < 1, f"the clock is {off} s off"
+                page.close()
     browser.tabs.base = base
 
 
@@ -971,7 +1014,7 @@ CASES = {"killed-42s": killed("42s"), "killed-48gx": killed("48gx"), "killed-50g
          "killed-1s": killed("48gx", wait=1), "killed-2mb": killed("48gx", 2048, 10), "killed-4mb": killed("48gx", 4096, 10),
          "card-restarts": card_restarts,
          "half": half, "program": program, "killed-program": killed_program(), "killed-program-2mb": killed_program(2048, 150, 60), "killed-program-4mb": killed_program(4096, 150, 60), "same": same, "off": off, "clock": clock, "idle": idle, "refused": refused, "other": other, "held": held, "typing": typing,
-         "clock-read": clock_read, "debugger": debugger, "unsafe-stop": unsafe_stop, "storage": storage, "after-paste": after_paste, "sound": sound, "unopened": unopened, "question": question, "taking": taking, "time": times}
+         "clock-read": clock_read, "debugger": debugger, "unsafe-stop": unsafe_stop, "resume-at-clock": resume_at_clock, "storage": storage, "after-paste": after_paste, "sound": sound, "unopened": unopened, "question": question, "taking": taking, "time": times}
 
 
 def main():

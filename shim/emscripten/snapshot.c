@@ -10,7 +10,8 @@
 // asleep in SHUTDN. The timers' callbacks wait meanwhile. The state machine
 // does not move, and the emulator afterwards goes on as if nothing had been.
 //
-// Linked with --wrap=EvalOpcode and --wrap=WaitForSingleObject (Makefile).
+// Linked with --wrap=EvalOpcode, --wrap=WaitForSingleObject and
+// --wrap=SetHP48Time (Makefile).
 #include "core/pch.h"
 #include "emu.h"
 #include "core/debugger.h"
@@ -69,8 +70,34 @@ static BOOL safePlace(void)
 	return !Chipset.SoftInt && !Chipset.bShutdnWake && !readsClock();
 }
 
+#if EMUXX == 48
+// The CPU thread sets the calculator's clock whenever it starts to run: after a
+// setting, another faceplate, a card, Copy, Paste or an opened file. No other
+// place does. Between the clock and its checksum it waits until the ROM has read both.
+extern VOID __real_SetHP48Time(VOID);
+static BOOL clockLate;						// CPU thread only
+
+VOID __wrap_SetHP48Time(VOID)
+{
+	clockLate = readsClock();
+	if (!clockLate) __real_SetHP48Time();
+}
+
+static VOID setLateClock(VOID)
+{
+	if (readsClock()) return;
+	clockLate = FALSE;
+	StopTimers();							// the clock is stored less the timer's value
+	__real_SetHP48Time();
+	StartTimers();
+}
+#endif
+
 VOID __wrap_EvalOpcode(LPBYTE I)
 {
+#if EMUXX == 48
+	if (__builtin_expect(clockLate,0)) setLateClock();
+#endif
 	if (__builtin_expect(__atomic_load_n(&wanted,__ATOMIC_RELAXED),0) && safePlace()) park(&held);
 	__real_EvalOpcode(I);
 }
