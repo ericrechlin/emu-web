@@ -68,6 +68,17 @@ class Own(Calculator):
         ready(self)
 
 
+def read_rom(page):
+    """Avoid transferring four million individual numbers for a nibble ROM."""
+    text = page.evaluate("""() => new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(reader.error);
+        reader.onload = () => resolve(reader.result.split(',')[1]);
+        reader.readAsDataURL(new Blob([Mod.FS.readFile(ASSET_DIR + '/rom.49g')]));
+    })""")
+    return base64.b64decode(text, validate=True)
+
+
 def baked(rom, state):
     """The ROM file with the pages of port 2 that the state carries, and the state without them."""
     if not state.endswith(FLASH_MAGIC):
@@ -75,9 +86,18 @@ def baked(rom, state):
     count = struct.unpack_from("<I", state, len(state) - 12)[0]
     records = state[-(44 + count * 2050):-44]
     rom = bytearray(rom)
+    expanded = len(rom) == 4 * 1024 * 1024
+    assert expanded or len(rom) == 2 * 1024 * 1024
+    if expanded:
+        assert max(rom) < 16
     for at in range(0, len(records), 2050):
         page = struct.unpack_from("<H", records, at)[0]
-        rom[page * 2048:page * 2048 + 2048] = records[at + 2:at + 2050]
+        data = records[at + 2:at + 2050]
+        if expanded:  # 49G. The state always packs two nibbles per byte, low first.
+            data = bytes(n for byte in data for n in (byte & 15, byte >> 4))
+        start = page * len(data)
+        assert start + len(data) <= len(rom)
+        rom[start:start + len(data)] = data
     return bytes(rom), native_state(state)
 
 
@@ -94,7 +114,7 @@ def left_by_1_0(browser, args, name, model):
     """The ROM file and the state, as version 1.0 stored it with an object in port 2."""
     with browser.new_context(viewport={"width": 1320, "height": 950}, accept_downloads=True) as context:
         calc = Own(context, f"{args.old.rstrip('/')}/?build={args.build}#{model}", model)
-        rom = bytes(calc.page.evaluate("[...Mod.FS.readFile(ASSET_DIR + '/rom.49g')]"))
+        rom = read_rom(calc.page)
         own = name == "old-moved"
         if own:
             calc.store("BEFORE", 41, 777)
@@ -144,7 +164,7 @@ def way(browser, args, name, address, model):
             page.wait_for_timeout(1500)
             same("777", objects, "the files from Emu48+")
         elif name != "included":
-            rom = plain = bytes(page.evaluate("[...Mod.FS.readFile(ASSET_DIR + '/rom.49g')]"))
+            rom = plain = read_rom(page)
             if name != "same":
                 calc.store("BEFORE", 41, 777)
                 rom, state = baked(rom, download(page))
