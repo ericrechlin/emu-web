@@ -11,6 +11,9 @@ is closed in the middle must open again with the calculator of before the load, 
 killed, closed      a text program of 300 lines replaces one of the same name; at line 100 the browser is
                     killed, or the tab closed: the old program is whole, one message until it is answered
 hidden              the page is hidden during the load, which ends; the tab is closed: the new program is whole
+regular             a regular save falls due during the load, then the browser is killed (page only); with --unguarded
+                    the page's protection is switched off, and this must fail
+escape              Esc three times during a load and during a paste: counts as Cancel, the report comes, the next paste goes in
 stopped, refused    Cancel at line 50, or a line that is refused: saved as it is; the report is told again until it is read
 full                the save before the load fails: a question, and Cancel changes nothing
 lex                 the tab is closed at five moments of loading a LEX file: the calculator works, with the file or without
@@ -144,6 +147,54 @@ def closed(browser):
     begin(page)
     page.close(run_before_unload=True)
     is_old(browser, size, "while BIG.txt was being loaded")
+
+
+def regular(browser):
+    page, size = with_old(browser)
+    begin(page, line=1)
+    page.evaluate("""() => { globalThis.photos = 0; const save = C.fileSaveAs; C.fileSaveAs = (path) => { photos++; return save(path); }; }""")
+    if OPTIONS.unguarded:
+        page.evaluate("() => { guardedLoad = null; }")
+    begun = time.monotonic()
+    until(page, "$('load-progress').value >= 100", 120, "line 100")
+    page.wait_for_timeout(max(0, 12000 - 1000 * (time.monotonic() - begun)))       # a use is saved after 5 s at the latest
+    photos, due, line = page.evaluate("[photos, regularSave.first > 0, $('load-progress').value]")
+    assert page.evaluate("$('load-ok').hidden"), "VOID: the load had ended"
+    print(f"    line {line}, {photos} saves since line 1, one is due: {due}", flush=True)
+    if not OPTIONS.unguarded:
+        assert due, "VOID: no save was due"
+        assert not photos, f"{photos} saves in the middle of the load"
+    browser.kill()
+    is_old(browser, size, "while BIG.txt was being loaded")
+
+
+def escape(browser):
+    page, _ = with_old(browser)
+    begin(page, line=10)
+    for _ in range(3):
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(150)
+    until(page, "!$('load-ok').hidden && $('loaddlg').open", 60, "the report of the load")
+    said = page.evaluate("$('load-report').textContent")
+    assert "stopped after line" in said, said
+    page.locator("#load-ok").click()
+    until(page, "loadEnded", 10, "the end of the load")
+    command(page, "EDIT PASTED")
+    command(page, "")
+    page.evaluate(PASTE, [HUNDRED, False])
+    until(page, "$('load-progress').value >= 10 && $('loaddlg').open", 60, "line 10 of the paste")
+    for _ in range(3):
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(150)
+    until(page, "!$('load-ok').hidden && $('loaddlg').open", 30, "the report of the paste")
+    said = page.evaluate("$('load-report').textContent")
+    assert said.startswith("Pasting was stopped before line "), said
+    page.keyboard.press("Escape")
+    until(page, "pasteEnded && !loadBusy && !$('loaddlg').open", 10, "the end of the paste")
+    command(page, "")
+    pasted(page, THREE.replace("30 END", "990 END"))
+    got = run(page, "LIST 990")
+    assert "END" in got, f"the next paste: {got!r}"
 
 
 def hidden(browser):
@@ -350,7 +401,7 @@ def paste_broken(how):
     return case
 
 
-CASES = {"killed": killed, "closed": closed, "hidden": hidden, "stopped": stopped, "refused": refused, "full": full, "lex": lex,
+CASES = {"killed": killed, "closed": closed, "regular": regular, "escape": escape, "hidden": hidden, "stopped": stopped, "refused": refused, "full": full, "lex": lex,
          "paste-three": several(THREE, "42"), "paste-lf": several(THREE.replace("\r\n", "\n"), "42"), "paste-cr": several(THREE.replace("\r\n", "\r"), "42"),
          "paste-empty-lines": several("\n \n" + THREE.replace("\r\n", "\n\n"), "42"), "paste-hundred": several(HUNDRED, "98"), "paste-box": several(THREE, "42", box=True),
          "paste-one": one("DISP 6*7"), "paste-one-end": one("DISP 6*7\r\n"), "paste-long": too_long, "paste-wrong": wrong, "paste-last-runs": last_runs, "paste-begun": begun, "paste-cancel": paste_cancel,
@@ -364,11 +415,12 @@ def main():
     parser.add_argument("--build", default="threads", choices=("threads", "coop"))
     parser.add_argument("--browser", default="chromium", choices=("chromium", "firefox"))
     parser.add_argument("--lex")
+    parser.add_argument("--unguarded", action="store_true", help="regular: without the page's protection, must fail")
     parser.add_argument("--only", nargs="+", choices=CASES)
     parser.parse_args(namespace=OPTIONS)
     if bool(OPTIONS.base) == bool(OPTIONS.lite):
         parser.error("give --base URL or --lite DIRECTORY")
-    names, failed, skipped = OPTIONS.only or list(CASES), 0, 0
+    names, failed, skipped = OPTIONS.only or [name for name in CASES if not (OPTIONS.lite and name == "regular")], 0, 0
 
     def stop(*_):
         raise TimeoutError(f"no end after {LIMIT} seconds")

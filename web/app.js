@@ -8193,6 +8193,20 @@ function wireHpil() {
 
 // ---- Load Program (LOADPROG.C) --------------------------------------------------
 let loadBusy = false;
+// The dialog of a load or paste stays while it runs. Esc counts as Cancel; a browser lets a
+// page refuse Esc only once, so a dialog that it closed all the same is opened again.
+let loadRuns = false;
+function cancelLoad() {
+  if (!loadRuns) return;
+  if (!$("loaddlg").open) $("loaddlg").showModal();
+  $("load-cancel").click();
+}
+async function loadReportClosed() {
+  const dlg = $("loaddlg");
+  if (!dlg.open) dlg.showModal();
+  $("load-ok").focus();
+  while (dlg.open) await new Promise((resolve) => dlg.addEventListener("close", resolve, { once: true }));
+}
 // A LIF disk of several files goes into a drive (LOADPROG.C MountVolume),
 // from the page's scratch copy. Keep it with the HP-IL tab's images, so it
 // stays in the drive after a reload and the tab lists it; the loop was
@@ -8256,8 +8270,10 @@ async function loadPrograms(files) {
     $("load-progress").hidden = false;
     $("load-progress").removeAttribute("value");
     dlg.showModal();
+    loadRuns = true;
     const drivesBefore = [0, 1].map((d) => driveStatus(d).path);
     if (!cc("emuLoadStart", "number", ["string"], [paths.join("\n")])) {
+      loadRuns = false;
       dlg.close();
       status("a program could not be loaded: the calculator is busy", true);
       return;
@@ -8286,7 +8302,7 @@ async function loadPrograms(files) {
           $("load-cancel").hidden = true;
           $("load-no").focus();                    // the replace questions default to No
         }
-        if (p.phase === "done") { clearInterval(timer); resolve(p); }
+        if (p.phase === "done") { clearInterval(timer); loadRuns = false; resolve(p); }
       }, 60);
     });
     $("load-progress").hidden = $("load-cancel").hidden = true;
@@ -8298,13 +8314,13 @@ async function loadPrograms(files) {
     $("load-report").hidden = false;
     $("load-ok").hidden = false;
     $("load-title").textContent = report.fault ? "Warning" : "Information";
-    $("load-ok").focus();
     globalThis.__emuwebLoadReport = report;
-    await new Promise((resolve) => dlg.addEventListener("close", resolve, { once: true }));
+    await loadReportClosed();
     if (report.fault) loadReportRead();
     Mod._emuLoadDone();
     status(report.report.split("\n")[0] || "Load program finished", report.fault);
   } finally {
+    loadRuns = false;
     await endLoad("load");      // one that did not begin
     try { Mod.FS.rmdirTree?.(root); } catch (e) { /* scratch */ }
     $("load-title").textContent = "Load program";
@@ -8409,6 +8425,7 @@ async function paste71(text) {
     $("load-cancel").onclick = () => { stopped = true; };
     $("load-progress").max = lines.length;
     dlg.showModal();
+    loadRuns = true;
     calculatorChanged();
     let fault = "";
     for (const [at, { number, line }] of lines.entries()) {
@@ -8431,17 +8448,18 @@ async function paste71(text) {
       fault = `Pasting stopped at line ${number} of the text: the HP-71B shows "${shown}".${last ? "" : " The lines after it were not typed."}`;
       break;
     }
+    loadRuns = false;
     $("load-progress").hidden = $("load-cancel").hidden = true;
     await endLoad("paste", fault);
     if (!fault) return true;
     $("load-name").textContent = "";
     $("load-report").textContent = fault;
     $("load-report").hidden = $("load-ok").hidden = false;
-    $("load-ok").focus();
-    await new Promise((resolve) => dlg.addEventListener("close", resolve, { once: true }));
+    await loadReportClosed();
     loadReportRead();
     return refuse(fault);
   } finally {
+    loadRuns = false;
     await endLoad("paste");
     if (dlg.open) dlg.close();
     $("load-title").textContent = "Load program";
@@ -8479,7 +8497,8 @@ function wireLoadProgram() {
     e.target.value = "";
     await loadPrograms(files).catch((err) => status(`Load program failed: ${err.message}`, true));
   };
-  $("loaddlg").addEventListener("cancel", (e) => { if ($("load-ok").hidden) e.preventDefault(); });
+  $("loaddlg").addEventListener("cancel", (e) => { if ($("load-ok").hidden) e.preventDefault(); cancelLoad(); });
+  $("loaddlg").addEventListener("close", cancelLoad);
 }
 
 // Called at boot and each time an engine becomes active (activateEngine).
