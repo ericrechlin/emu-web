@@ -100,7 +100,7 @@ def reset(page, button):
 def promised(question):
     """What the question says is kept."""
     if "clears everything" in question:
-        assert "Save state first" in question, question
+        assert "Choose Save state as first" in question, question
         return dict(value=False, program=False, setting=False, stack=False)
     if "It clears the stack. Programs, variables and settings are kept." in question:
         return dict(value=True, program=True, setting=True, stack=False)

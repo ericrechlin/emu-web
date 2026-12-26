@@ -217,7 +217,7 @@ def main():
             state = tmp / "state.e71"
             dl.value.save_as(state)
             saved_status = r.status()
-            r.check("state-save", state.stat().st_size > 0 and "persisted for Resume" in saved_status,
+            r.check("state-save", state.stat().st_size > 0 and "saved for Resume state" in saved_status,
                     f"{state.stat().st_size} bytes; {saved_status}")
             # mutate live RAM and display, then reopen the saved file
             r.type("10 A=99\n")

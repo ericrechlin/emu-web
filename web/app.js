@@ -2760,7 +2760,7 @@ async function startModel(entry) {
         for (const [name, copy] of session.copies) cardKept(name, copy, session.model);
         tellCardNews();
       }
-      romStatus(running, `${running.title} resumed — ${LITE ? "New" : "Factory reset"} clears its memory`);
+      romStatus(running, `${running.title} resumed — ${LITE ? "New Calculator" : "Factory reset"} clears its memory`);
       if (running.kml !== entry.kml && running.modelId === entry.modelId && running.ram === entry.ram)
         return changeFace(entry);
       return true;
@@ -2937,7 +2937,7 @@ async function changeFace(entry) {
 
 // Without browser storage (blocked, or a private window that has none) no
 // calculator is kept: a new one says so, as leaving it loses its memory.
-const NO_STORAGE = "browser storage is unavailable, so its memory is lost when you leave: Save state keeps a copy";
+const NO_STORAGE = "browser storage is unavailable, so its memory is lost when you leave: Save state as lets you download a copy";
 function romStatus(entry, text, started = false) {
   // BEGIN HOSTED ONLY
   if (!LITE && unmerged.has(sessionPath(entry.modelId))) {
@@ -3185,7 +3185,7 @@ let checkpointKept = false;   // Lite: the last save reached only the page's che
 // The core could lose the stack when it opens a file made there: the saved calculator stays.
 const SAVE_REFUSED = "Not saved: the calculator stands at a place where it cannot be saved. The last save is kept. Let the calculator go on, then save again.";
 const notSaved = () => C.docAvail() && Mod._emuSaveRefused() ? SAVE_REFUSED :
-  `The browser could not save this calculator. ${LITE ? "In Settings, choose Save state as" : "Use Save state"} to download a copy.`;
+  `The browser could not save this calculator. In Settings, choose Save state as to download a copy.`;
 async function saveSession(leaving = false, closing = null) {
   const entry = currentModel;
   if (guardedLoad?.running) return false;                           // the calculator of before the load stays stored
@@ -3312,13 +3312,13 @@ async function checkOtherTabs(again = true) {
   const name = entry.modelName || entry.title;
   let message = `The ${name} was saved in another tab after this tab loaded it. The one in this tab still runs, ` +
     `but it is not saved any more, so that the other one is not lost. Reload shows the ${name} of the ` +
-    `other tab, and the one in this tab is gone. To keep this one too, choose Stay here and then Save state.`;
+    `other tab, and the one in this tab is gone. To keep this one too, choose Stay here and then Save state as.`;
   // BEGIN HOSTED ONLY
   if (!LITE) message = `Reload opens the ${name} saved in the other tab. When you close or reload this tab, ` +
     "the browser will try to keep a separate copy in Settings. Choose Stay here and then Save state as to download your own file.";
   // END HOSTED ONLY
   if (await confirmDialog(`Another tab has saved the ${name}`, message, "Reload", "Stay here")) location.reload();
-  else status(`The ${name} in this tab is not saved: another tab has saved it. Save state keeps a copy of this one, ` +
+  else status(`The ${name} in this tab is not saved: another tab has saved it. Save state as lets you download a copy of this one, ` +
     "a reload shows the other one.", true);
 }
 // A model is opened with what is stored now, not with what was stored when the page was loaded.
@@ -3344,7 +3344,7 @@ async function saveBeforeSwitch() {
     const name = currentModel.modelName || currentModel.title;
     return confirmDialog(`Leave this ${name} without saving?`,
       `Another tab has saved the ${name} after this tab loaded it, so the one in this tab is not saved. ` +
-      `If you go on, it is lost; the one of the other tab stays. To keep this one too, cancel and use Save state.`,
+      `If you go on, it is lost; the one of the other tab stays. To keep this one too, cancel and use Save state as.`,
       "Go on");
   }
   status(notSaved(), true);
@@ -3482,10 +3482,10 @@ function resetQuestion(entry) {
   const name = entry.modelName || entry.title;
   if (RESET_CLEARS_ALL.has(entry.modelId))
     return [`This clears everything in the calculator's memory: all that is stored on the ${name}, and its ` +
-      `settings, are lost. Save state first if you want to keep them.`, "Clear memory"];
+      `settings, are lost. Choose Save state as first if you want to keep them.`, "Clear memory"];
   const leaves = RESET_LEAVES.find(([, models]) => models.includes(entry.modelId));
   return [`This presses the calculator's reset button. ${leaves ? leaves[0] :
-    "It can clear the memory. Save state first if you want to keep it."}`, "Reset"];
+    "It can clear the memory. Choose Save state as first if you want to keep it."}`, "Reset"];
 }
 
 function applyModelSound() {
@@ -4181,7 +4181,7 @@ async function mayReplace(entry, displayName, gen) {
     (same ? `“${displayName}” takes the place of the ${name} that is running, and everything in that one is lost. `
       : `“${displayName}” is the state of another model: it takes the place of the ${name} that is saved here, and everything ` +
         `in that one is lost.${running ? ` The ${running.modelName || running.title} on the screen stays saved.` : ""} `) +
-    `Save as a File downloads the ${name} first. The page can't see whether the download arrives.`,
+    `Save as a File starts a download of the ${name} first. The page can't see whether the download arrives.`,
     "Open Without Saving", "Cancel", undefined, "Save as a File");
   if (gen !== loadGen) return false;
   if (answer !== "save") {
@@ -6163,9 +6163,9 @@ function wireUI() {
     const generation = loadGen;
     const ok = await confirmDialog(LITE ? `Start a new ${name}?` : `Factory reset the ${name}?`,
       `This clears the calculator's memory: every program, variable and setting on the ` +
-      `${name} is lost. Save state first if you want to keep them.`, "Clear memory");
+      `${name} is lost. Choose Save state as first if you want to keep them.`, "Clear memory");
     if (generation !== loadGen) return;
-    if (!ok) { status(`${LITE ? "New" : "Factory reset"} cancelled — memory kept`); return; }
+    if (!ok) { status(`${LITE ? "New Calculator" : "Factory reset"} cancelled — memory kept`); return; }
     if (await restartCalculator(entry)) status(`memory cleared — ${entry.title} running`);
   };
   // A save that fails while the page is hidden is reported when it is seen again.
@@ -6244,7 +6244,8 @@ function wireUI() {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
     status(`state saved (state.${STATE_EXT}, ${bytes.length} bytes` +
-           (persisted ? "; persisted for Resume)" : "; WARNING: persistence failed)"));
+           (!persisted ? "; the browser could not keep a copy. Check your downloaded file.)" :
+             LITE ? "; copy stored in this browser)" : "; saved for Resume state)"));
   };
 
   // Copy and Paste use the clipboard directly. The
@@ -6972,7 +6973,7 @@ async function applyPortChanges(changes) {
     await waitUntil(() => C.displayOn(), 3000);
   }
   if (err) return { error: true, message: done.length ? `${done.join(", ")} updated; ${err}` : err };
-  return { message: `${done.join(", ")} updated (calculator switched off and on) — Save state keeps the module setup` };
+  return { message: `${done.join(", ")} updated (calculator switched off and on) — the saved state includes the module setup` };
 }
 
 function wirePorts() {
@@ -8985,6 +8986,8 @@ function cancelLoad() {
   if (!$("loaddlg").open) $("loaddlg").showModal();
   $("load-cancel").click();
 }
+// The loader's own name for the place is that of an earlier page.
+const drivesByName = (text) => text.replace(/\b(T|t)he HP-IL tab/g, "$1he HP-IL drives section").replace(/HP-IL tab/g, "HP-IL drives");
 async function loadReportClosed() {
   const dlg = $("loaddlg");
   if (!dlg.open) dlg.showModal();
@@ -9017,7 +9020,7 @@ async function keepLoadedDisks(root, before) {
       Mod.FS.mkdirTree(HPIL_DIR);
       if (!Mod.FS.analyzePath(path).exists) Mod.FS.writeFile(path, bytes);
       if (!await attachDrive(drive, path, true)) throw new Error("the browser could not save the disk");
-      lines.push(`The disk is kept in this browser as ${name}: the HP-IL tab shows it in HDRIVE${drive + 1}.`);
+      lines.push(`The disk is kept in this browser as ${name}: see HDRIVE${drive + 1} under HP-IL drives.`);
     } catch (err) {
       lines.push(`The disk is in HDRIVE${drive + 1} until the page is closed (${err.message}).`);
     }
@@ -9095,6 +9098,7 @@ async function loadPrograms(files) {
     const kept = await keepLoadedDisks(root, drivesBefore);
     if (kept) report.report = `${report.report.replace(/\s+$/, "")}\n\n${kept}`;
     await endLoad("load", report.fault ? report.report : "");
+    report.report = drivesByName(report.report);
     $("load-report").textContent = report.report;
     $("load-report").hidden = false;
     $("load-ok").hidden = false;

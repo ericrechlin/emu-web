@@ -139,7 +139,7 @@ def case_stay(tabs):
     told(a)
     if not tabs.lite:
         text = a.locator("#confirm-text").text_content()
-        assert "Settings" in text and "Save state" in text, "missing instructions for the closing copy"
+        assert "Settings" in text and "Save state as" in text, "missing instructions for the closing copy"
     answer(a, False)
     expect(value(a), "111", "the tab keeps its own calculator")
     assert "not saved" in a.locator("#status").text_content(), "the tab does not say that it is not saved"

@@ -109,14 +109,15 @@ model again continues where you left off. The **Reset** button offers **Reset**,
 which presses the calculator's reset button, and **Factory reset**, which
 starts the model over with cleared memory. Both ask first. What Reset leaves
 depends on the calculator, and its question says so. **The HP-10B, HP-20S,
-HP-21S and HP-71B lose everything in their memory**: use **Save state** first
+HP-21S and HP-71B lose everything in their memory**: use **Save state as** first
 if you want to keep it. The HP-28C, 28S, 32S and 32SII and the HP 48, 49 and 50
 series lose the stack, and the HP 38G, 39 and 40 series the list of
 calculations; they keep programs, variables and settings. The HP-42S keeps its
 stack too. The HP-14B, 17B, 17BII, 19BII, 22S and 27S keep stored numbers,
 equations and settings.
 
-Top bar: **saturn** (the main page), the model, **Appearance** (faceplate,
+The top bar starts with the name of the folder (a link to the page above it;
+absent at the root of a server), the model, **Appearance** (faceplate,
 **Lock orientation**, **Virtual LCD delay** for Emu48) and **Rotate** on the
 left; on the right **zoom**, the panels (several can be open; drag a panel's
 left edge to resize it), the theme (Auto, Light, Dark), **Reset**, **Settings**
@@ -180,8 +181,9 @@ update, a kept file the new release no longer lists is deleted.
 | Emu71 | HP-71B | `HP71B.ROM` |
 
 You can type on the PC keyboard or click the keys on the faceplate.
-**Save state as** downloads a state file and also remembers it for
-**Resume state**. **Open state** loads a state file from disk; a state file
+**Save state as** starts a file download. If the browser also stores a copy,
+**Resume state** can reopen it. Check that the download finished before
+clearing memory. **Open state** loads a state file from disk; a state file
 dropped on the calculator opens too, under any of the names the Windows
 programs give them (`.e28`, `.e42`, `.e48`, `.e49`, `.e71` and the others).
 Each model has one calculator that opens automatically. Before replacing
@@ -197,8 +199,9 @@ other save from the status line and reload to try again.
 
 On the HP 38G, 39G, 40G, 48, 49 and 50 series, version 1.0 could reset
 the calculator and clear its stack or history if it saved while the
-calculator was reading its clock. Version 1.1 saves without stopping the
-calculator. A file that version 1.0 saved at that very moment can still
+calculator was reading its clock. Version 1.1 normally saves while the
+calculator runs. If a save is refused, let it run a little longer and try
+again. A file that version 1.0 saved at that very moment can still
 clear the stack when it is opened. If the debugger has stopped one of these
 calculators in the middle of reading the clock, the page does not save it.
 It keeps the last save and says so. Let the calculator run on, or step a
@@ -290,7 +293,7 @@ Emu71 extras:
   (Spleen, Terminus, Inconsolata, JetBrains Mono, Emu71 Terminal Code, or a
   font file of your own) and the HP-IL display order. **Copy screen text**,
   in Files, puts the glass on the clipboard. What the glass shows is saved with the
-  calculator: after **Save state** and **Resume state**, or when the page
+  calculator: after **Save state as** and **Resume state**, or when the page
   resumes a model, the screen is as it was, cursor included. The zoom menu and the resize handle
   work as on the other faces, with the zoom steps of Emu71+ for Windows:
   half steps of the font's own size (1/2×, 1×, 3/2×, 2×…), at which a
@@ -302,10 +305,11 @@ Emu71 extras:
   (`*.dat;*.lif;*.bin;*.b71;*.lex;*.txt`) with the code of Emu71+ for
   Windows: LIF volumes (including those whose directory is in sector 1, as
   the PIL-Box makes them), transfer files, hex dumps with checksums, BASIC
-  text and module images. It says what went in. A LIF disk of one file goes
-  into RAM; a disk of several files goes, read-only, into the first free
-  HP-IL drive, where `CAT :HDRIVE2` lists it and `COPY name:HDRIVE2` copies
-  a file into RAM. The disk is then kept with the HP-IL drive images. Nothing
+  text and module images. It says what went in. A single program
+  goes into RAM if it fits. A disk with several files, or with a program that
+  will not fit, can be mounted read-only. Use the drive named in the report.
+  For example, for `:HDRIVE1` use `CAT :HDRIVE1` and `COPY name:HDRIVE1`.
+  The disk is then kept with the HP-IL drive images. Nothing
   changes when a file is bad, too large, or the calculator is running a
   program, and the replace questions answer No unless you choose Yes. Its
   messages are titled Information, Question or Warning.
@@ -419,8 +423,8 @@ You can then print stack level 1 with `PR1`.
 - Over plain http from a network address the faster threaded build is
   unavailable (see above). Each browser profile
   keeps its own added ROMs and saved state. To go back to an included ROM
-  after adding your own, choose **Use included ROM** beside **Load ROM…**
-  (in a Lite page beside **Resume state**).
+  on the website, choose **Use included ROM** beside **Load ROM…** to remove
+  your own ROM. Lite has no button to choose a ROM.
 - If two tabs use the same calculator, the first to save keeps the main
   save. In the other tab, choose **Stay here** and **Save state as** to
   download your work. When you close or reload the other tab, the website

@@ -295,7 +295,7 @@
       <div id="lif-block" hidden>
         <h3>HP-71B files and ports</h3>
         <div class="row">
-          <button id="b-load" disabled hidden title="Load HP-71B Files (*.dat;*.lif;*.bin;*.b71;*.lex;*.txt): a program, a LIF volume, a transfer file, a hex dump, BASIC text or a module image, into the HP-71B (or drop the files on the calculator). A LIF disk of one file goes into RAM; a disk of several files goes into an HP-IL drive (:HDRIVE1 or :HDRIVE2), from which COPY name:HDRIVE1 copies a file.">Load program (LIF, LEX, BIN, BASIC, hex)…</button>
+          <button id="b-load" disabled hidden title="Load HP-71B Files (*.dat;*.lif;*.bin;*.b71;*.lex;*.txt): a program, a LIF volume, a transfer file, a hex dump, BASIC text or a module image, into the HP-71B (or drop the files on the calculator). A single program goes into RAM if it fits. A disk with several files, or with a program that will not fit, can be mounted read-only. Use the drive named in the report.">Load program (LIF, LEX, BIN, BASIC, hex)…</button>
           <button id="b-lif-out" disabled hidden>Export LIF…</button>
           <button id="b-ports" disabled hidden>Ports…</button>
         </div>
@@ -618,7 +618,7 @@
   <p style="color:#9aa3b0;font-size:12px;margin:0 0 8px;max-width:60ch">Apply does what the Emu71
     manual asks for: it switches the calculator off, changes the modules and switches it on
     again (it may then show “Module Pulled”). The module setup is saved inside the calculator
-    state (Save state, Resume); uploaded module files are remembered by this browser.</p>
+    state (Save state as, Resume state); uploaded module files are remembered by this browser.</p>
   <p style="color:#9aa3b0;font-size:12px;margin:0 0 8px;max-width:60ch">As in the Port Configuration
     of Emu71: RAM of a size from 512 bytes to 192K; an uploaded file as a ROM, or as a hard-wired
     (HRD) ROM at 00000 or E0000; and the number of chips, Auto or 1 to 8. Remove takes an uploaded
@@ -635,7 +635,7 @@
   <h3 id="cards-title" style="margin:4px 0 8px">Memory cards</h3>
   <p class="dialog-note">Cards are saved in this browser and shared by both ports. Create or
     import a card, or pick a saved one, then use Apply to change the cards. Remove puts a
-    card back in the list, also for the other port. Save state includes both ports. The
+    card back in the list, also for the other port. The saved state includes both ports. The
     calculator may ask to initialize a blank card. Before removing, replacing or write-protecting
     a merged card, unmerge it with FREE1 on the HP 48GX or FREE on the HP 48SX.</p>
   <fieldset><legend>Port 1</legend>

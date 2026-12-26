@@ -38,8 +38,11 @@ their own HOME display for calculations and keep state controls in Settings.
 The HP-71B includes its native program loader, LIF export, plug-in ports,
 and the simulated HP-IL drives and Doslink. The settings dialog saves and opens the original native state
 format. The browser remembers the calculator for the current HTML file path.
-Use Save State As before moving the file if you want to carry the session to
+Use Save state as before moving the file if you want to carry the session to
 the new path.
+
+If two different saves from version 1.0 are found, open Settings and choose
+**Download copy from** followed by the date to keep the other one.
 
 The calculator fits the window as it resizes. The keyboard toolbar button
 shows the mapped host keys on the face. In Settings, Compact switches to the
