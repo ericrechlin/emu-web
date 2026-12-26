@@ -260,6 +260,16 @@ def replay_emu42_value(page, model):
     expect(value).to_have_text("9")
     load(page, name, state)
     expect(value).to_have_text("5")
+    if model == "14b":
+        for digit, key in (("1", 14), ("2", 15)):  # PMT, FV
+            keys(page, digit, scan=True)
+            face_key(page, key, scan=True)
+        for label, digit, key in (("PMT", "1", 14), ("FV", "2", 15)):
+            expect(page.locator(f'[data-register="{label}"]')).to_have_text(digit)
+            face_key(page, 22, scan=True)  # RCL
+            face_key(page, key, scan=True)
+            expect(value).to_have_text(digit)
+        load(page, name, state)
     return name, state
 
 

@@ -788,7 +788,9 @@
       } else if (payload.model === "10B" || payload.model === "14B") {
         const ten = payload.model === "10B";
         const finance = ["N", "I/YR", "PV", "PMT", "FV"];
-        const tvm = finance.map((name, i) => [name, ten ? business10Real(0x08180 + i * 13) : packedReal(0x20103 + i * 16)]);
+        // The HP-14B stores FV before PMT.
+        const tvm14 = [0x20103, 0x20113, 0x20123, 0x20143, 0x20133];
+        const tvm = finance.map((name, i) => [name, ten ? business10Real(0x08180 + i * 13) : packedReal(tvm14[i])]);
         const storage = ten
           ? [["M", business10Real(0x08092)], ...fixedRegisters(0x080a1, 10, 15, business10Real)]
           : fixedRegisters(0x20093, 4);
