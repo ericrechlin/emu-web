@@ -7936,7 +7936,7 @@ function renderDrives() {
     };
     const attach = button("drive-attach", "Attach", async () => {
       if (!pick.value) throw new Error("There is no saved image: upload or create one.");
-      attachDrive(drive, pick.value, roBox.checked);
+      await attachDrive(drive, pick.value, roBox.checked);
     });
     // Attach is done once the chosen image is in this drive: the button says
     // so until another image or Read-only is chosen
@@ -7949,7 +7949,7 @@ function renderDrives() {
     showAttached();
     const detach = button("drive-detach", "Detach", async () => {
       cc("emuDriveDetach", null, ["number"], [drive]);
-      rememberDrive("");
+      await rememberDrive("");
     });
     detach.disabled = !s.attached;
     const upload = button("drive-upload", "Upload image…", async () => {
@@ -7967,7 +7967,7 @@ function renderDrives() {
       Mod.FS.mkdirTree(HPIL_DIR);
       if (!cc("emuDriveCreate", "number", ["number", "string", "number"], [drive, path, size]))
         throw new Error(driveError());
-      rememberDrive(path);
+      await rememberDrive(path);
     });
     const download = button("drive-download", "Download", async () => {
       if (!s.attached) throw new Error("No image is attached.");
@@ -8017,6 +8017,7 @@ function renderDrives() {
   msg.className = "hint";
   msg.id = "drive-message";
   msg.setAttribute("role", "status");
+  msg.textContent = driveWarning;
   root.append(msg);
 }
 
@@ -8029,10 +8030,21 @@ async function driveOperation(work) {
   catch (err) { message = err.message; }
   finally { driveBusy = false; renderDrives(); setDriveMessage(message); }
 }
+let driveWarning = "";
 function setDriveMessage(text) {
   const el = $("drive-message");
-  if (el) el.textContent = text;
+  if (el) el.textContent = [text, driveWarning].filter(Boolean).join(" ");
   if (text) status(text, true);
+}
+function driveSaveResult(ok) {
+  const previous = driveWarning;
+  driveWarning = ok ? "" : "The browser could not save the disk. Use Download to keep a copy.";
+  if (previous !== driveWarning) {
+    setDriveMessage("");
+    if (driveWarning) status(driveWarning, true);
+    else if ($("status")?.textContent === previous) status("");
+  }
+  return ok;
 }
 function freeImageName(stem) {
   const taken = new Set(hpilLibrary().map((n) => n.toLowerCase()));
@@ -8072,7 +8084,7 @@ function replaceDriveImage(target, path, bytes) {
   try {
     removeImageFiles(path);
     fs.writeFile(path, bytes);
-    attachDrive(target.drive, path, target.readOnly);
+    return attachDrive(target.drive, path, target.readOnly);
   } catch (err) {
     removeImageFiles(path);
     for (const [file, data] of previous) fs.writeFile(file, data);
@@ -8099,14 +8111,17 @@ function rememberDrive(path) {
 // the images that changed
 let driveSync = null;
 async function persistDrives() {
-  if (!HAS_LIF || !Mod?._emuDriveFlush || !storageReady) return false;
+  if (!HAS_LIF || !Mod?._emuDriveFlush) return false;
+  if (!storageReady) return hpilLibrary().length ? driveSaveResult(false) : false;
   // If another pass is saving, flush again afterwards to include writes
   // made while it was pending. Only confirmed writes advance the stamps.
   if (driveSync) return driveSync.then(ok => ok && persistDrives());
+  const engine = Mod;
   driveSync = flushDriveChanges().catch(err => {
     console.warn("HP-IL image storage failed", err);
     return false;
-  }).finally(() => { driveSync = null; });
+  }).then(ok => engine === Mod ? driveSaveResult(ok) : ok)
+    .finally(() => { driveSync = null; });
   return driveSync;
 }
 
@@ -8195,7 +8210,7 @@ function wireHpil() {
         const ok = await confirmDialog("Question", `${imageName(path)} is already saved in this browser. Replace it?`, "Replace");
         if (!ok || generation !== identityGen) return;
       }
-      replaceDriveImage(target, path, bytes);
+      await replaceDriveImage(target, path, bytes);
     });
   };
   setInterval(() => {

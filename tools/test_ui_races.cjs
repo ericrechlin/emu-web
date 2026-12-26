@@ -637,3 +637,45 @@ test('terminal keys, clickable hints and short keyboard pastes queue a save', as
   assert.equal(replace, false);
   assert.ok(run('prompted'));
 });
+
+test('HP-IL keeps a Download warning through failed writes until a retry succeeds', async () => {
+  const {run, api, document, files} = fixture();
+  let writes = 0, saved;
+  api.driveImage({mtime:new Date(100), size:131072});
+  api.storage((_, done) => {
+    if (++writes < 3) return done(Error('quota'));
+    saved = files.get(run('diskPath')).slice();
+    done(null);
+  });
+  const node = document.createElement;
+  document.createElement = () => Object.defineProperty(Object.assign(node(), {add() {}}), 'id', {
+    set(name) { document.getElementById(name).element = this; }
+  });
+  await run(`
+    const Option = function() {};
+    $('hpil-drives').replaceChildren = () => {};
+    let diskPath = '';
+    Mod.FS.readdir = () => diskPath ? ['work.DAT'] : [];
+    Mod._emuDriveStatus = () => 1;
+    Mod.ccall = (name, _, types, args) => {
+      if (name !== 'emuDriveCreate') return;
+      diskPath = args[1];
+      Mod.FS.writeFile(diskPath, new Uint8Array(131072));
+      return 1;
+    };
+    driveStatus = d => ({attached:d===0 && !!diskPath, defaultSectors:512, path:diskPath, sectors:512});
+    textDialog = async () => 'work.DAT';
+    hpilSizes = [];
+    renderDrives();
+    $('drive-create-0').element.onclick()
+  `);
+  await run('driveSync');
+  const message = () => run("$('drive-message').textContent");
+  assert.match(message(), /Download/);
+  await run('persistDrives().then(tellDriveNews)');
+  assert.match(message(), /Download/);
+  await run('persistDrives().then(tellDriveNews)');
+  assert.equal(writes, 3);
+  assert.equal(saved.length, 131072);
+  assert.equal(message(), '');
+});
