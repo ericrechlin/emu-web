@@ -617,6 +617,7 @@ async function activateEngine(engine, modelId) {
   storageReady = false;
   if (engine.mounted) Mod.FS.unmount(PERSIST);
   engine.mounted = await rehydratePersisted();
+  if (EMU === "emu71" && storageReady) offerScreenFiles();
   if (LITE) LITE.restoreCheckpoint();
   else restoreCheckpoints();
   loadCoreSettings();
@@ -4619,7 +4620,8 @@ function stateCard(path) {
 // the contents, so that no other state is written over, not even one that another tab kept.
 // The original and the first save of the calculator go to the browser's storage in one
 // transaction, and until then there is no quick copy that could take the original's place
-// without it.
+// without it. A 71B file with an incomplete Large Screen has the same
+// requirement: never replace it with the calculator's empty screen alone.
 const ORIGINALS = `${PERSIST}/originals`;
 let keptOriginal = null;    // { name, bytes, stored, told }
 function originalSum(bytes) {
@@ -4632,17 +4634,19 @@ function keepOriginal(bytes, modelId) {
   const name = `${modelId}-original-${originalSum(bytes)}.${STATE_EXT}`, path = `${ORIGINALS}/${name}`;
   Mod.FS.mkdirTree(ORIGINALS);
   if (!Mod.FS.analyzePath(path).exists) Mod.FS.writeFile(path, bytes);
-  keptOriginal = { name, bytes, stored: false, told: false };
+  keptOriginal = { name, bytes, modelId, stored: false, told: false };
   return 1;
 }
 const originalUnstored = () => !!keptOriginal && !keptOriginal.stored;
 async function tellKeptOriginal(kept) {
-  if (await syncPersist().catch(() => false)) kept.stored = true;
+  if (storageReady && await syncPersist().catch(() => false)) kept.stored = true;
   const toldKey = `${EMU}:original-told:${kept.name}`;
   if (kept.stored && readPref(toldKey)) return;
-  const answer = await askDialog("Calculator from an earlier version",
-    "This file was saved by an earlier version with part of its memory in the wrong place. It has been put right. " +
-    (kept.stored ? `The original file was kept in this browser as ${kept.name}.` :
+  const screen = kept.modelId === "71B";
+  const answer = await askDialog(screen ? "Incomplete Large Screen" : "Calculator from an earlier version",
+    (screen ? "The saved HP-71B opened with an empty Large Screen because the file ends too soon. " :
+      "This file was saved by an earlier version with part of its memory in the wrong place. It has been put right. ") +
+    (kept.stored ? `The original file was kept in this browser as ${kept.name}.` + (screen ? " Download it at any time in Settings." : "") :
       "The browser could not store the original file, so save it as a file now."), "OK", null, undefined, "Save as a File");
   if (kept.stored) writePref(toldKey, 1);
   if (answer === "save") downloadState(kept.bytes, kept.name);
@@ -4655,7 +4659,36 @@ function downloadState(bytes, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
 
+function offerScreenFiles() {
+  const fs = Mod.FS;
+  if (!fs.analyzePath(ORIGINALS).exists) return;
+  for (const name of fs.readdir(ORIGINALS)) {
+    if (!name.startsWith("71B-original-") || $(name)) continue;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.id = name;
+    button.textContent = "Download " + name;
+    // Settings stays openable after a switch to another family's file system.
+    const bytes = fs.readFile(`${ORIGINALS}/${name}`);
+    button.onclick = () => downloadState(bytes, name);
+    $(LITE ? "settings" : "settingsdlg").append(button);
+  }
+}
+
 function openDocument(path, entry) {
+  if (EMU === "emu71") {
+    const result = C.fileOpen(path, "");
+    // The core opens the calculator but deliberately leaves it untitled
+    // when the saved screen is incomplete. saveSession uses Save As.
+    if (result === 1 && !Mod.UTF8ToString(Mod._getCurrentFilename())) {
+      const bytes = Mod.FS.readFile(path);
+      if (keepOriginal(bytes, "71B")) offerScreenFiles();
+      else keptOriginal = { bytes, modelId: "71B", name: "71B-original.e71", stored: false };
+      keptOriginal.told = true;
+      setTimeout(tellKeptOriginal, 0, keptOriginal);
+    }
+    return result;
+  }
   if (EMU === "emu28") {
     const bytes = Mod.FS.readFile(path);
     emuBridge.keepOriginal = () => keepOriginal(bytes, "28C");

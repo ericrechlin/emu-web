@@ -20,7 +20,7 @@
 - HP-71B: **Paste** takes a text of several lines, for example a BASIC program. Each line is typed and followed by END LINE; before, everything went into one line and the rest was cut off without a word. Pasting stops at a line that the calculator refuses, and the message names it. A text of one line goes into the display as before.
 - HP-71B: when the page was closed while **Load program** was typing a program, half of it was saved, and a program of the same name that it replaced was lost. Now the calculator is saved before, and nothing is saved while the load or a paste of several lines runs. After a load that was broken off the page opens with the calculator as it was before, and says so.
 - HP-71B: a command that shows its result in steps, such as `CAT`, could stop at its first line until a key was pressed. It now goes on by itself.
-- HP-71B: the Large Screen starts faster.
+- The HP-71B Large Screen starts faster. If a saved calculator ends partway through the screen, the calculator opens with a blank Large Screen. You can download the original file in **Settings**.
 - A ROM file of the wrong size is refused, and the message names the right size. **Use included ROM** removes a ROM file of your own again; the saved calculators stay.
 - When the connection breaks while a calculator loads, the message says so. Before, the page could ask for a ROM file that the site has, or show the text of a programming error in Firefox.
 - When emu-web cannot start, for example because the page was opened as a file, the message that says why can be read in the light color scheme too. Its text was dark on a dark background.

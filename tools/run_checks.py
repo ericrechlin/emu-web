@@ -167,6 +167,8 @@ CHECKS = [
     ("emu71-drive-write", "browser", [PY, "tools/test_emu71_drive_write.py", "--base", BASE]),
     ("emu71-drive-write-coop", "browser", [PY, "tools/test_emu71_drive_write.py", "--base", BASE, "--build", "coop"]),
     ("emu71-cut-disk", "browser", [PY, "tools/test_emu71_cut_disk.py", "--base", BASE]),
+    ("emu71-cut-screen", "browser", [PY, "tools/test_emu71_cut_screen.py", BASE]),
+    ("emu71-cut-screen-coop", "browser", [PY, "tools/test_emu71_cut_screen.py", BASE, "--build", "coop"]),
     ("emu71-cut-disk-coop", "browser", [PY, "tools/test_emu71_cut_disk.py", "--base", BASE, "--build", "coop"]),
     ("emu71-foreign-journal", "browser", [PY, "tools/test_emu71_foreign_journal.py", "--base", BASE]),
     ("emu71-foreign-journal-coop", "browser", [PY, "tools/test_emu71_foreign_journal.py", "--base", BASE, "--build", "coop"]),
