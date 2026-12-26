@@ -8,6 +8,7 @@ BOOL WebFlashBegin(const char *filename);
 VOID WebFlashEnd(VOID);
 VOID WebFlashSelectRom(BOOL rollback);
 BOOL WebFlashRomMismatch(VOID);
+BOOL WebFlashFitsState(VOID);
 BOOL WebFlashRestore(BOOL rollback);
 VOID WebFlashFingerprint(VOID);
 BOOL WebFlashSave(const char *filename, BOOL saveAs);

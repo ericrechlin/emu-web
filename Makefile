@@ -57,7 +57,7 @@ $(1)_PORT := third_party/$(3)/app/src/main/cpp
 $(1)_HEADERS := targets/common/emu-web-output.inc $(wildcard targets/$(1)/*.h \
 	third_party/$(1)plus/core/*.h third_party/$(1)plus/core/*.H \
 	third_party/$(1)plus/core/*/*.h third_party/$(1)plus/core/third_party/stb/*.h) \
-	third_party/$(1)plus/core/kml.c
+	third_party/$(1)plus/core/kml.c third_party/$(1)plus/core/files.c
 # What a .face skin does in a KML script: Emu71+ has the web's version in its facewin.c, the others have it here.
 $(1)_FACEWIN := $(if $(filter emu71,$(1)),third_party/$(1)plus/core/facewin.c,targets/$(1)/facewin_web.c)
 $(1)_SRC := $(addprefix $$($(1)_TREE)/core/,$(addsuffix .c,$(4) face)) $$($(1)_FACEWIN) \
@@ -138,7 +138,7 @@ endef
 
 $(eval $(call TARGET,emu42,42,emu42android,ddeserv disasm dismem display dispnum disrpl engine fetch files keyboard keymacro lodepng lowbat mops mru opcodes pngcrc pch redeye registers rpl settings sound stack stegano symbfile timer usrprg32 usrprg42,,-DLODEPNG_NO_COMPILE_CRC,../common/emu-web-objects.c))
 
-$(eval $(call TARGET,emu48,48,emu48android,apple ddeserv disasm dismem disrpl engine fetch files i28f160 keyboard keymacro lodepng mops mru opcodes pch redeye romcrc rpl serial settings sound stack symbfile timer display pngcrc fat16 sdcard,,-DLODEPNG_NO_COMPILE_CRC,../common/emu-web-objects.c emu-web-cards.c emu-web-power.c emu-web-flash.c))
+$(eval $(call TARGET,emu48,48,emu48android,apple ddeserv disasm dismem disrpl engine fetch i28f160 keyboard keymacro lodepng mops mru opcodes pch redeye romcrc rpl serial settings sound stack symbfile timer display pngcrc fat16 sdcard,,-DLODEPNG_NO_COMPILE_CRC,../common/emu-web-objects.c emu-web-cards.c emu-web-power.c emu-web-flash.c emu-web-files.c))
 
 $(eval $(call TARGET,emu28,28,emu28android,ddeserv disasm dismem display dispnum disrpl document engine fetch files keyboard keymacro lodepng mops mru opcodes pngcrc pch redeye rpl settings sound stack stegano symbfile timer,,-DLODEPNG_NO_COMPILE_CRC,../common/emu-web-objects.c))
 

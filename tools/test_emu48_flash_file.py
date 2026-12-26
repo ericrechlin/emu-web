@@ -1,37 +1,75 @@
 #!/usr/bin/env python3
-"""HP 50g with a ROM file of the user's own: saves, reloads and a change of the skin keep the stack and port 2.
+"""HP 50g family with a ROM file of the user's own: saves, reloads and a change of the skin keep stack, variables and port 2.
 GPL-2.0-or-later.
 
     python3 tools/test_emu48_flash_file.py http://127.0.0.1:8000/ [--build coop] [--browser firefox]
+        [--model 49G|49g+|48gII] [--old URL] [--only WAY ...]
+    python3 tools/test_emu48_flash_file.py --lite PACKAGE [--browser firefox]
 
-included  the ROM that comes with the page
-same      the user's own copy of that ROM
-filled    a ROM file that already has an object in port 2, as Emu48+ writes it, and a new calculator
-moved     that file together with the state that belongs to it, as taken over from Emu48+
+included      the ROM that comes with the page
+same          the user's own copy of that ROM
+filled        a ROM file that already has an object in port 2, as Emu48+ writes it, and a new calculator:
+              the ROM is an unknown one, the calculator runs without the ROM patch
+moved         that file together with the state that belongs to it, as taken over from Emu48+
+other         as moved; then the state is changed so that its fingerprint does not fit, and opened with
+              another ROM file: what the page did with such states must stay
+old-included, old-moved   (with --old, the address of version 1.0) as included and moved, but
+              version 1.0 stored the calculator that this version opens
+The HP 48gII has no port 2 for the user: there only the stack and a variable are looked at.
 """
 import argparse
+import base64
 import struct
 import sys
+from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+from browser_helpers import finish_memory_recovery, open_page, upload_state
+from lite_pages import lite_pages
 from test_emu48_flash import FLASH_MAGIC, download, native_state, upload
 from test_emu48_sd_card import Calculator
 
 ADD = """async bytes => { await addRomFiles([new File([Uint8Array.from(atob(bytes), c => c.charCodeAt(0))], "rom.49g")]); await persistQueue; return romSource("rom.49g"); }"""
 STACK = "() => { lastCopied = null; cc('emuStackCopy', null, [], []); return lastCopied?.trim(); }"
+PATCH = r"() => (C.kmlLog().match(/Patch (hp49-[0-9]+\.gpatch) loaded\./) || [])[1] || null"
 
 
 def ready(calc):
     page = calc.page
-    page.wait_for_function("globalThis.__emuwebReady && currentModel?.modelId === '50g' && C.docAvail()", timeout=90000)
+    page.wait_for_function("id => globalThis.__emuwebReady && currentModel?.modelId === id && C.docAvail()",
+                           arg=calc.model, timeout=90000)
     page.wait_for_timeout(1500)
     page.wait_for_function("Mod._emuIsAsleep() === 1")
     calc.points = page.evaluate("async () => (await skinButtonMap(currentModel.kml)).byId")
 
 
+class Own(Calculator):
+    def __init__(self, context, address, model="50g"):
+        self.page, self.model = open_page(context, address), model
+        self.page.wait_for_function("C.docAvail() && storageReady")
+        finish_memory_recovery(self.page, rpn=True)
+        ready(self)
+
+    def flash(self):
+        return self.model != "48gII"
+
+    def store(self, name, value, stack):
+        """The value in port 2 and in a variable, and a number on the stack."""
+        port = f"{value} :2:{name} STO " if self.flash() else ""
+        self.rpl(f"CLEAR {port}{value} 'V{name}' STO {stack}")
+
+    def own_rom(self, rom):
+        source = self.page.evaluate(ADD, base64.b64encode(rom).decode())
+        assert source == "user", f"the page did not take the ROM file: {source}"
+        self.page.reload()
+        ready(self)
+
+
 def baked(rom, state):
     """The ROM file with the pages of port 2 that the state carries, and the state without them."""
+    if not state.endswith(FLASH_MAGIC):
+        return rom, state
     count = struct.unpack_from("<I", state, len(state) - 12)[0]
     records = state[-(44 + count * 2050):-44]
     rom = bytearray(rom)
@@ -41,10 +79,37 @@ def baked(rom, state):
     return bytes(rom), native_state(state)
 
 
-def way(browser, args, name):
-    import base64
+def misfit(state):
+    """The state with one more bit cleared in an erased place of its last flash page: another fingerprint."""
+    state = bytearray(state)
+    end = len(state) - 44
+    at = max(i for i in range(end - 2048, end) if state[i] == 0xFF)
+    state[at] = 0x7F
+    return bytes(state)
+
+
+def left_by_1_0(browser, args, name, model):
+    """The ROM file and the state, as version 1.0 stored it with an object in port 2."""
     with browser.new_context(viewport={"width": 1320, "height": 950}, accept_downloads=True) as context:
-        calc = Calculator(context, args.base.rstrip("/"), "50g", args.build)
+        calc = Own(context, f"{args.old.rstrip('/')}/?build={args.build}#{model}", model)
+        rom = bytes(calc.page.evaluate("[...Mod.FS.readFile(ASSET_DIR + '/rom.49g')]"))
+        own = name == "old-moved"
+        if own:
+            calc.store("BEFORE", 41, 777)
+            rom, state = baked(rom, download(calc.page))
+            calc.own_rom(rom)
+            upload(calc.page, state)
+            calc.page.wait_for_timeout(1500)
+        calc.store("OLD", 45, 776)
+        assert calc.page.evaluate("saveSession()"), "1.0 did not save"
+        assert calc.page.evaluate(STACK) == "776"
+        return rom if own else None, download(calc.page)
+
+
+def way(browser, args, name, address, model):
+    old = left_by_1_0(browser, args, name, model) if name.startswith("old-") else None
+    with browser.new_context(viewport={"width": 1320, "height": 950}, accept_downloads=True) as context:
+        calc = Own(context, address, model)
         page, wrong = calc.page, []
 
         def same(stack, objects, when):
@@ -52,70 +117,107 @@ def way(browser, args, name):
             if got != stack:
                 wrong.append(f"{when}: stack {got!r}, not {stack!r}")
             for label, content in objects.items():
-                got = calc.rpl(f"IFERR :2:{label} RCL THEN DROP 0 END")
-                if got != content:
-                    wrong.append(f"{when}: port 2 {label} {got!r}, not {content!r}")
-                calc.rpl(f"CLEAR {stack}")
+                for place in ([f":2:{label}"] if calc.flash() else []) + [f"'V{label}'"]:
+                    got = calc.rpl(f"IFERR {place} RCL THEN DROP 0 END")
+                    if got != content:
+                        wrong.append(f"{when}: {place} {got!r}, not {content!r}")
+                calc.rpl(f"CLEAR {stack or ''}".strip())
 
         objects = {}
-        if name != "included":
-            rom = bytes(page.evaluate("[...Mod.FS.readFile(ASSET_DIR + '/rom.49g')]"))
-            if name in ("filled", "moved"):
-                calc.rpl("CLEAR 41 :2:BEFORE STO 777")
+        if old:
+            rom, state = old
+            if rom:
+                calc.own_rom(rom)
+                objects["BEFORE"] = "41"
+            objects["OLD"] = "45"
+            upload(page, state)
+            page.wait_for_timeout(1500)
+            same("776", objects, "the state from version 1.0")
+        elif name != "included":
+            rom = plain = bytes(page.evaluate("[...Mod.FS.readFile(ASSET_DIR + '/rom.49g')]"))
+            if name != "same":
+                calc.store("BEFORE", 41, 777)
                 rom, state = baked(rom, download(page))
                 objects["BEFORE"] = "41"
-            source = page.evaluate(ADD, base64.b64encode(rom).decode())
-            assert source == "user", f"the page did not take the ROM file: {source}"
-            page.reload()
-            ready(calc)
+            calc.own_rom(rom)
             if name == "filled":
                 page.evaluate("async () => { await restartCalculator(currentModel); }")
                 page.wait_for_timeout(1500)
-                from browser_helpers import finish_memory_recovery
                 finish_memory_recovery(page, rpn=True)
-            if name == "moved":
+                calc.rpl("CLEAR 41 'VBEFORE' STO 777")
+            if name in ("moved", "other"):
                 upload(page, state)
                 page.wait_for_timeout(1500)
                 same("777", objects, "the state from Emu48+")
         for turn in (1, 2, 3):
-            calc.rpl(f"CLEAR {500 + turn} :2:NEW{turn} STO {777 + turn}")
+            calc.store(f"NEW{turn}", 500 + turn, 777 + turn)
             objects[f"NEW{turn}"] = str(500 + turn)
             for _ in range(3):
                 assert page.evaluate("saveSession()"), "not saved"
             page.wait_for_timeout(500)
-            same(str(777 + turn), objects, f"after save {turn}")
+            same(str(777 + turn), {}, f"after save {turn}")
             assert page.evaluate("saveSession()"), "not saved"
             page.reload()
             ready(calc)
             same(str(777 + turn), objects, f"after reload {turn}")
-        skins = page.evaluate("[...$('skin').options].map(o => o.value)")
-        for kml in [kml for kml in skins if kml != page.evaluate("currentModel.kml")][:2]:
-            page.evaluate("kml => { $('skin').value = kml; $('skin').dispatchEvent(new Event('change', { bubbles: true })); }", kml)
-            page.wait_for_function("kml => currentModel?.kml === kml", arg=kml, timeout=60000)
-            ready(calc)
-            same("780", objects, f"with the skin {kml}")
+        patch = page.evaluate(PATCH)
+        if name == "other":
+            state = download(page)
+            assert state.endswith(FLASH_MAGIC), "no flash pages in the state"
+            upload(page, misfit(state))
+            page.wait_for_timeout(1500)
+            same(None, objects, "a state with another fingerprint")
+            calc.rpl("CLEAR 5")
+            calc.own_rom(plain)
+            upload_state(page, "flash.e48", state)
+            page.wait_for_timeout(1500)
+            text = page.locator("#status").text_content()
+            if "needs the ROM that was used to save its flash memory" not in text:
+                wrong.append(f"a state of another ROM file: {text!r}")
+        elif not args.lite:
+            skins = page.evaluate("[...$('skin').options].map(o => o.value)")
+            for kml in [kml for kml in skins if kml != page.evaluate("currentModel.kml")][:2]:
+                page.evaluate("kml => { $('skin').value = kml; $('skin').dispatchEvent(new Event('change', { bubbles: true })); }", kml)
+                page.wait_for_function("kml => currentModel?.kml === kml", arg=kml, timeout=60000)
+                ready(calc)
+                same("780", objects, f"with the skin {kml}")
         if page.errors:
             wrong.append(str(page.errors))
-        print(f"{'FAIL' if wrong else 'PASS'} {name}{': ' + '; '.join(wrong)[:900] if wrong else ''}", flush=True)
+        print(f"{'FAIL' if wrong else 'PASS'} {model} {name}, ROM patch: {patch}{': ' + '; '.join(wrong)[:900] if wrong else ''}", flush=True)
         return not wrong
+
+
+def run(args, address):
+    good = []
+    ways = ["included", "same", "filled", "moved"] + (["other"] if args.model != "48gII" else [])
+    if args.old:
+        ways += ["old-included", "old-moved"]
+    with sync_playwright() as playwright, getattr(playwright, args.browser).launch() as browser:
+        for name in args.only or ways:
+            try:
+                good.append(way(browser, args, name, address, args.model))
+            except Exception as error:
+                good.append(False)
+                print(f"FAIL {args.model} {name}: {(str(error) or repr(error)).splitlines()[0][:300]}", flush=True)
+    print(f"{sum(good)} passed, {len(good) - sum(good)} failed")
+    return 0 if good and all(good) else 1
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("base")
+    parser.add_argument("base", nargs="?")
     parser.add_argument("--build", choices=("threads", "coop"), default="threads")
     parser.add_argument("--browser", choices=("chromium", "firefox"), default="chromium")
+    parser.add_argument("--model", choices=("50g", "49g+", "49G", "48gII"), default="50g")
+    parser.add_argument("--old", help="the address of version 1.0")
+    parser.add_argument("--only", nargs="+")
+    parser.add_argument("--lite", help="the Lite package (ZIP or folder)")
     args = parser.parse_args()
-    good = []
-    with sync_playwright() as playwright, getattr(playwright, args.browser).launch() as browser:
-        for name in ("included", "same", "filled", "moved"):
-            try:
-                good.append(way(browser, args, name))
-            except Exception as error:
-                good.append(False)
-                print(f"FAIL {name}: {(str(error) or repr(error)).splitlines()[0][:300]}", flush=True)
-    print(f"{sum(good)} passed, {len(good) - sum(good)} failed")
-    return 0 if all(good) else 1
+    if args.lite:
+        assert args.model == "50g" and not args.old, "the 50g's Lite page only"
+        with lite_pages(Path(args.lite)) as folder:
+            return run(args, f"{folder.as_uri()}/50g.html")
+    return run(args, f"{args.base.rstrip('/')}/?build={args.build}#{args.model}")
 
 
 if __name__ == "__main__":

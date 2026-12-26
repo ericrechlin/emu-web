@@ -141,6 +141,8 @@ CHECKS = [
     ("speed-throttle", "browser", [PY, "tools/test_speed_throttle.py", BASE]),
     ("real-printer", "browser", [PY, "tools/test_real_printer.py", BASE]),
     ("emu48-flash", "browser", [PY, "tools/test_emu48_flash.py", BASE]),
+    ("emu48-flash-file", "browser", [PY, "tools/test_emu48_flash_file.py", BASE, "--only", "moved", "other"]),
+    ("emu48-flash-file-coop", "browser", [PY, "tools/test_emu48_flash_file.py", BASE, "--build", "coop", "--only", "moved"]),
     ("emu48-first-start", "browser", [PY, "tools/test_emu48_first_start.py", BASE]),
     ("emu48-card-apply", "browser", [PY, "tools/test_emu48_card_apply.py", BASE, "--model", "S"]),
     ("business-sign-key", "browser", [PY, "tools/test_business_sign_key.py", "--base", BASE]),
@@ -225,6 +227,7 @@ CHECKS = [
     ("lite-missing-image", "lite", [PY, "tools/test_emu71_missing_image.py", "--lite", "{lite-package}/71b.html"]),
     ("lite-drive-close", "lite", [PY, "tools/test_emu71_drive_close.py", "--lite", "{lite-package}/71b.html"]),
     ("lite-own-rom", "lite", [PY, "tools/test_own_rom.py", "--lite", "{lite-package}"]),
+    ("lite-flash-file", "lite", [PY, "tools/test_emu48_flash_file.py", "--lite", "{lite-package}", "--only", "moved"]),
     ("lite-first-start", "lite", [PY, "tools/test_emu71_first_start.py", "--lite", "{lite-package}"]),
 ]
 
@@ -236,7 +239,7 @@ SECONDS = {"keyboard-symbols-graphing": 870, "keyboard-symbols-49": 275, "keyboa
            "emu42-registers": 185, "pioneer-resize": 180, "paste-guard": 620, "paste-guard-firefox": 620, "topbar": 1050, "speed-throttle": 180, "face-outline": 165,
            "annunciator-repaint-firefox": 150, "keyboard-symbols-business-firefox": 100, "compact-annunciators-firefox": 110,
            "emu71-bigscreen": 240, "typing-order-17bii": 600, "typing-order-38g": 400, "typing-order-48gx": 450, "emu71-main-ram": 60, "emu71-beep": 60, "emu71-bracket-keys": 60, "emu48-first-start": 85, "audit-regressions": 70, "display-registration-firefox": 70,
-           "real-printer": 65, "emu71": 60, "start-errors": 50, "model-urls": 35, "emu48-flash": 25, "page-error-guard": 25,
+           "real-printer": 65, "emu71": 60, "start-errors": 50, "model-urls": 35, "emu48-flash": 25, "emu48-flash-file": 420, "emu48-flash-file-coop": 240, "lite-flash-file": 240, "page-error-guard": 25,
            "sound-output": 20, "shared-rom-sessions": 60, "business-sign-key": 20, "slow-computer-keys": 75, "slow-computer-keys-38g": 60, "slow-computer-keys-28c": 50, "program-reads-keys": 85, "sidepane": 20, "emu48-card-apply": 5,
            "ports": 165, "large-screen-zoom": 95, "family-switch": 35, "lite-notices": 445,
            "loading-files": 510, "loading-files-firefox": 530,
