@@ -57,6 +57,35 @@ DISPLAY = """() => {
     return s.replace(/[^ -~].*/, "").trim().replace(/^>/, "");
 }"""
 
+# Inspect the mounted card, the snapshot inside the stored calculator, and
+# the independent library image. No save or flush should mask a missing one.
+PORT = """async ([text, raw]) => {
+    const name = cardsInfo().port2.file;
+    const path = "/tmp/public-checkpoint.e48";
+    Mod.FS.writeFile(path, Uint8Array.from(atob(raw), c => c.charCodeAt(0)));
+    const snapshot = stateCard(path).port2.image;
+    Mod.FS.unlink(path);
+    const mounted = Mod.FS.readFile(name);
+    const db = await new Promise(done => Mod.IDBFS.getDB(PERSIST, (e, db) => done(db)));
+    const saved = await new Promise((done, fail) => {
+        const read = db.transaction("FILE_DATA").objectStore("FILE_DATA").get(name);
+        read.onsuccess = () => done(read.result?.contents);
+        read.onerror = () => fail(read.error);
+    });
+    const marker = [...text].flatMap(c => [c.charCodeAt(0) & 15, c.charCodeAt(0) >> 4]);
+    function includes(bytes) {
+        if (!bytes) return false;
+        for (let at = bytes.indexOf(marker[0]); at !== -1; at = bytes.indexOf(marker[0], at + 1))
+            if (marker.every((n, i) => bytes[at + i] === n)) return true;
+        return false;
+    }
+    const same = bytes => !!bytes && snapshot.length === bytes.length && snapshot.every((n, i) => bytes[i] === n);
+    const hash = async bytes => !bytes ? null :
+        Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), n => n.toString(16).padStart(2, "0")).join("");
+    return [cardBase(name), includes(snapshot), includes(mounted), same(mounted), same(saved),
+            await hash(snapshot), await hash(mounted), await hash(saved)];
+}"""
+
 
 def showing(page, model):
     return page.evaluate(DISPLAY) if model == "71b" else value(page)
@@ -177,8 +206,16 @@ def check(tabs, args, model, case, refuse):
         assert Path(event.value.path()).read_bytes() == base64.b64decode(second)
         page.close()
     expected, other, number = (second, first, "37") if case == "B" else (first, second, "12")
+    watch_card = model == "48gx" and case == "B"
+    missing = []
     for repeat in range(2):
-        page = tabs.open(model)
+        if repeat and watch_card:
+            page.reload(wait_until="domcontentloaded")
+            page.wait_for_function("globalThis.__emuwebReady && C.docAvail() && currentModel.modelId === '48GX'")
+            page.wait_for_function("!resumeGuardTripped('48GX')")
+            tabs.ready(page)
+        else:
+            page = tabs.open(model)
         build = page.evaluate("BUILD")
         assert not build.startswith("b5c3e089")
         if args.control:
@@ -193,7 +230,7 @@ def check(tabs, args, model, case, refuse):
         found = showing(page, model)
         assert found == number, f"expected {number}, showed {found}"
         _, active, copies = page.evaluate(STORED)
-        if not repeat:
+        if not repeat or watch_card:
             assert active == expected, "the resumed bytes changed"
         assert not page.evaluate(RAW)
         if case == "same":
@@ -206,6 +243,15 @@ def check(tabs, args, model, case, refuse):
             with page.expect_download() as download:
                 page.locator("#set-aside-link").click()
             assert Path(download.value.path()).read_bytes() == base64.b64decode(other)
+        if model == "48gx":
+            name, marker, mounted, exact, kept, *digests = page.evaluate(PORT, [SECOND, expected])
+            library = page.evaluate(CARDS, [SECOND])
+            print("Port 2", args.browser, case, "refused", refuse, "visit", repeat + 1, name,
+                  "checkpoint", marker, "mounted", mounted, "library", library,
+                  "SHA-256 checkpoint, mounted, library", *digests, flush=True)
+            assert marker == mounted == watch_card and exact, "the resumed card is missing"
+            if not kept or library.get(name) != ([SECOND] if mounted else []):
+                missing.append(repeat + 1)
         page.locator("#b-settings").click()
         section = page.locator("#closed-saves")
         assert section.is_visible()
@@ -219,9 +265,19 @@ def check(tabs, args, model, case, refuse):
         if repeat:
             section.wait_for(state="hidden")
             assert not page.evaluate(STORED)[2]
+        elif watch_card:
+            # A later save, even on pagehide, would hide a library missing
+            # at startup. The second visit must use the exact public bytes.
+            page.evaluate("""() => {
+                regularSave.running = true;
+                saveSession = async () => false;
+                keepClosingCards = () => {};
+            }""")
+            continue
         else:
             assert page.evaluate("saveSession()")
         page.close()
+    assert not missing, f"the library does not match the mounted card on visits {missing}"
 
 
 def main():
@@ -230,12 +286,15 @@ def main():
     parser.add_argument("--new", required=True)
     parser.add_argument("--browser", default="chromium", choices=("chromium", "firefox"))
     parser.add_argument("--control", action="store_true")
+    parser.add_argument("--card-only", action="store_true")
     args = parser.parse_args()
     rows = [(m, c, False) for m in ("42s", "48gx") for c in ("B", "A", "equal", "back")]
     rows.extend([("28c", "B", False), ("71b", "A", False)])
     if not args.control:
         rows.extend((m, c, True) for m in ("42s", "48gx") for c in ("B", "equal"))
         rows.extend((m, "same", False) for m in ("42s", "48gx"))
+    if args.card_only:
+        rows = [("48gx", "B", False), ("48gx", "B", True)]
     failures = 0
     with sync_playwright() as pw, getattr(pw, args.browser).launch() as browser:
         for model, case, refuse in rows:

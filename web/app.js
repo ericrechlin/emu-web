@@ -2529,6 +2529,16 @@ async function startModel(entry) {
       const running = runningSkin();
       await commitIdentity(gen, running);
       if (gen !== loadGen) return false;
+      // BEGIN HOSTED ONLY
+      // A resumed file may have brought its own version of a library
+      // card. Store the new image under its chosen name before we tell
+      // the user where to find it, even if no further key is pressed.
+      if (!LITE && HAS_CARDS && !unmerged.has(path) && isCardModel() &&
+          libraryCards().some(card => !cardSums.has(card.path))) {
+        await syncPersist();
+        if (gen !== loadGen) return false;
+      }
+      // END HOSTED ONLY
       if (HAS_CARDS) tellCardNews();
       romStatus(running, `${running.title} resumed — ${LITE ? "New" : "Factory reset"} clears its memory`);
       if (running.kml !== entry.kml && running.modelId === entry.modelId && running.ram === entry.ram)
