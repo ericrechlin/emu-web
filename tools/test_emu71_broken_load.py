@@ -377,6 +377,15 @@ def busy(browser):
     assert got == "1", f"the line after it was typed: A is {got!r}"
 
 
+def output(browser):
+    """Output in the middle of a text stands without the prompt: the paste stops there, on purpose."""
+    page = open_page(browser)
+    command(page, "EDIT PASTED")
+    command(page, "")
+    said = pasted(page, "DISP 5\r\n10 A=1\r\n")
+    assert said == 'Pasting stopped at line 1 of the text: the HP-71B shows "5". The lines after it were not typed.', said
+
+
 def last_runs(browser):
     page = open_page(browser)
     command(page, "EDIT PASTED")
@@ -431,7 +440,7 @@ def paste_broken(how):
 CASES = {"killed": killed, "closed": closed, "regular": regular, "escape": escape, "hidden": hidden, "stopped": stopped, "refused": refused, "full": full, "lex": lex,
          "paste-three": several(THREE, "42"), "paste-lf": several(THREE.replace("\r\n", "\n"), "42"), "paste-cr": several(THREE.replace("\r\n", "\r"), "42"),
          "paste-empty-lines": several("\n \n" + THREE.replace("\r\n", "\n\n"), "42"), "paste-hundred": several(HUNDRED, "98"), "paste-box": several(THREE, "42", box=True),
-         "paste-one": one("DISP 6*7"), "paste-one-end": one("DISP 6*7\r\n"), "paste-long": too_long, "paste-wrong": wrong, "paste-strange": strange, "paste-busy": busy, "paste-last-runs": last_runs, "paste-begun": begun, "paste-cancel": paste_cancel,
+         "paste-one": one("DISP 6*7"), "paste-one-end": one("DISP 6*7\r\n"), "paste-long": too_long, "paste-wrong": wrong, "paste-strange": strange, "paste-busy": busy, "paste-output": output, "paste-last-runs": last_runs, "paste-begun": begun, "paste-cancel": paste_cancel,
          "paste-killed": paste_broken("killed"), "paste-closed": paste_broken("closed")}
 
 
