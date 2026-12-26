@@ -34,8 +34,9 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from browser_helpers import click_key, stack_x
+from browser_helpers import click_key, stack_x, upload_state
 from test_back_to_1_0 import REFUSE, displays
+from test_emu48_flash import download
 from test_two_tabs import SETTLED, enter, value
 from test_two_tabs_card import TOLD, Tabs, asleep
 
@@ -286,11 +287,16 @@ def same(browser, _):
         page = browser.tabs.open("48gx")
         if size:
             card(page, size)
-        got = []
-        for way in ("no save", "as shipped", "each second"):
+        settled(page)
+        # A run that goes on from the one before can take longer, also without a save: all start from one state.
+        page.evaluate("regularSave.running = true")
+        state, got = download(page), []
+        for way in ("no save", "as shipped", "each second", "no save again"):
+            page.evaluate("regularSave.running = false")
+            upload_state(page, "same.e48", state)
             settled(page)
-            page.evaluate("on => { regularSave.running = on; }", way == "no save")
-            page.evaluate(WATCH)
+            page.evaluate("on => { regularSave.running = on; }", way.startswith("no save"))
+            page.evaluate(WATCH if not got else "() => { saves.length = 0; }")
             if way == "each second":
                 page.evaluate(SAVING, 1000)
             run_text(page, "TICKS 0 1 3000 FOR I I + NEXT SWAP TICKS SWAP - B\u2192R")
@@ -304,7 +310,7 @@ def same(browser, _):
             asleep(page)
             got.append((way, float(value(page)), round(took, 2), count))
         print(f"      card {size} KB: result, seconds, saves: {got}", flush=True)
-        assert not got[0][3] and got[1][3] and got[2][3] > 5, f"VOID: saves {got}"
+        assert not got[0][3] and not got[3][3] and got[1][3] and got[2][3] > 5, f"VOID: saves {got}"
         assert {one[1] for one in got} == {4501500}, f"the result differs: {got}"
         assert all(abs(one[2] / got[0][2] - 1) < 0.02 for one in got), f"the time differs: {got}"
         page.close()
