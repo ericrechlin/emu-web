@@ -8,10 +8,11 @@ import traceback
 
 from playwright.sync_api import sync_playwright
 
+from browser_helpers import button_point, click_key
 from test_closing_save import read_card_notice
 from test_open_state import asked, give, opened
 from test_two_tabs import answer, enter, value
-from test_two_tabs_card import CARD, CARDS, FIRST, SECOND, Tabs, hold
+from test_two_tabs_card import CARD, CARDS, FIRST, SECOND, Tabs, asleep, hold
 
 
 def reopen(browser, base, download, card, expected="333"):
@@ -38,7 +39,42 @@ def reopen(browser, base, download, card, expected="333"):
         tabs.ctx.close()
 
 
-def competing(tabs, card, warned, delayed=False):
+def close_after_store(page):
+    """Use the normal save timer. Close just after a confirmed STO."""
+    page.evaluate("""text => {
+        cc("emuSetPasteText", null, ["string"], [text]);
+        cc("emuStackPaste", null, [], []);
+    }""", f'"{SECOND}" :2:B STO')
+    asleep(page)
+    kml = page.evaluate("currentModel.kml")
+    for key in (22, 13):
+        click_key(page, kml, key)
+        asleep(page)
+    page.evaluate("""() => {
+        addEventListener("pointerup", () => { globalThis.released = performance.now(); }, {capture:true, once:true});
+    }""")
+    page.mouse.move(*button_point(page, kml, 11))
+    page.mouse.down()
+    page.wait_for_timeout(120)
+    page.mouse.up()
+    page.wait_for_timeout(235)
+    page.wait_for_function("""text => {
+        cc("emuCardsFlush", "number", [], []);
+        const data = Mod.FS.readFile(cardsInfo().port2.file);
+        const code = [...text].flatMap(c => [c.charCodeAt(0) & 15, c.charCodeAt(0) >> 4]);
+        for (let i = data.indexOf(code[0]); i !== -1; i = data.indexOf(code[0], i + 1))
+            if (code.every((v, j) => data[i + j] === v)) return true;
+        return false;
+    }""", arg=SECOND, polling=15, timeout=2000)
+    page.wait_for_function("performance.now() - released >= 300", polling=5)
+    age = page.evaluate("performance.now() - released")
+    with page.expect_event("close"):
+        page.close(run_before_unload=True)
+    assert age >= 300, age
+    print("Closed after STO", round(age), "ms from key release", flush=True)
+
+
+def competing(tabs, card, warned, delayed=False, immediate=False):
     first = tabs.open("48gx")
     if card:
         tabs.insert(first, 2, True)
@@ -48,7 +84,8 @@ def competing(tabs, card, warned, delayed=False):
     a, b = tabs.open("48gx"), tabs.open("48gx")
     for page in (a, b):
         assert value(page) == "111"
-        hold(page)
+        if not immediate or page is a:
+            hold(page)
     if warned:
         enter(a, "2001")
         assert a.evaluate("saveSession()")
@@ -58,10 +95,15 @@ def competing(tabs, card, warned, delayed=False):
         assert b.locator("#confirm-title").inner_text().startswith("Another tab has saved")
         b.locator("#confirm-cancel").click()
         assert b.evaluate("keptElsewhere()")
-    if card:
+    if immediate:
+        enter(b, "333")
+        assert value(b) == "333"
+        close_after_store(b)
+    elif card:
         tabs.store(b, 2, "B", SECOND)
-    enter(b, "333")
-    assert value(b) == "333"
+    if not immediate:
+        enter(b, "333")
+        assert value(b) == "333"
     if not warned:
         enter(a, "2001")
         if delayed:
@@ -72,10 +114,11 @@ def competing(tabs, card, warned, delayed=False):
         else:
             assert a.evaluate("saveSession()")
     assert value(a) == "2001"
-    # No outstanding save can complete before this page goes away.
-    b.evaluate("() => { persistQueue = new Promise(() => {}); }")
-    with b.expect_event("close"):
-        b.close(run_before_unload=True)
+    if not immediate:
+        # No outstanding save can complete before this page goes away.
+        b.evaluate("() => { persistQueue = new Promise(() => {}); }")
+        with b.expect_event("close"):
+            b.close(run_before_unload=True)
     if delayed:
         # Only B has written a quick copy. Another family starts before
         # A's outstanding save reaches storage and supersedes it.
@@ -229,6 +272,7 @@ def main():
                            ("unanswered without a card", lambda t: competing(t, False, False)),
                            ("unanswered with a card", lambda t: competing(t, True, False)),
                            ("Stay here with a card", lambda t: competing(t, True, True)),
+                           ("just after STO", lambda t: competing(t, True, True, immediate=True)),
                            ("delayed save after another family", lambda t: competing(t, True, False, delayed=True))):
             if args.delayed_only and not name.startswith(("delayed", "single exit")):
                 continue

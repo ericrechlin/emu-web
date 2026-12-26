@@ -261,7 +261,7 @@ SECONDS = {"keyboard-symbols-graphing": 870, "keyboard-symbols-49": 275, "keyboa
            "sound-output": 20, "shared-rom-sessions": 60, "business-sign-key": 20, "slow-computer-keys": 75, "slow-computer-keys-38g": 60, "slow-computer-keys-28c": 50, "program-reads-keys": 85, "sidepane": 20, "emu48-card-apply": 5,
            "ports": 165, "large-screen-zoom": 95, "family-switch": 35, "lite-notices": 445,
            "loading-files": 510, "loading-files-firefox": 530,
-           "closing-copy": 210, "closing-copy-firefox": 210,
+           "closing-copy": 390, "closing-copy-firefox": 390,
            "image-storage": 75, "two-tabs-disk": 360, "two-tabs-disk-firefox": 360,
            "two-tabs-sd": 120, "two-tabs-sd-firefox": 120,
            "keys-after-pause-71b": 300, "lite-keys-after-pause": 500, "reset-memory": 350,
