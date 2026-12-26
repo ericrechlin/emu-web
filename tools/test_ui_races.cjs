@@ -596,3 +596,44 @@ test('a click while another family downloads cannot be lost at close', async () 
   assert.ok(run('closed'));
   assert.equal(run('closed'), run('saved'));
 });
+
+test('terminal keys, clickable hints and short keyboard pastes queue a save', async () => {
+  const tab = fixture(), click = wirePointer(tab), {run, events} = tab;
+  run(`
+    Mod._emuIsAsleep = Mod._isDocumentAvailable = () => 1;
+    Mod.sessionFiles = {fromElsewhere:async () => null};
+    Mod.ccall = n => ['emuTerminalKeyDown', 'emuTerminalHintDown'].includes(n) ? 1 : 0;
+    configureEngine('emu71');
+    terminalFace = true; terminal.dos = 1;
+    currentModel = {modelId:'71B', kml:'real71b-terminal.kml'};
+    storageReady = true;
+    let prompted = false;
+    askDialog = async () => { prompted = true; return null; };
+  `);
+  function queued() {
+    const changed = run('calculatorUsed && !!regularSave.timer');
+    run('clearTimeout(regularSave.timer); regularSave.timer=0; calculatorUsed=false');
+    return changed;
+  }
+  const key = {key:'1', keyCode:49, code:'Digit1', target:{}, preventDefault() {}, getModifierState:()=>false};
+  events.get('keydown')(key);
+  assert.ok(run('terminalHeld.has(49)'));
+  events.get('keyup')(key);
+  const replace = await run('mayReplace(currentModel, "other.e71", loadGen)');
+  const dos = queued();
+  click();
+  const hint = queued();
+  await run(`
+    configureEngine('emu48'); currentModel = {modelId:'39G'};
+    terminalFace = false;
+    window.removeEventListener = () => {};
+    Mod._emuButtonGeometry = () => '[[92,40,40,20,20]]';
+    const prompt = () => '1';
+    $('b-paste').onclick()
+  `);
+  const paste = queued();
+  assert.match(tab.api.status(), /pasted 1/);
+  assert.deepEqual({dos,hint,paste}, {dos:true,hint:true,paste:true});
+  assert.equal(replace, false);
+  assert.ok(run('prompted'));
+});

@@ -1340,6 +1340,7 @@ async function type39(text, gen) {
       for (const id of presses) {
         if (gen !== loadGen) return;
         const [x, y] = rects.get(id);
+        calculatorChanged();
         C.buttonDown(x, y);
         await wait(10);
         C.buttonUp(x, y);
@@ -5658,6 +5659,7 @@ function wireUI() {
     canvas.setPointerCapture(e.pointerId);
     const [x, y] = toSkin(e);
     if (terminalFace && cc("emuTerminalHintDown", "number", ["number", "number"], [x, y]) === 1) {
+      calculatorChanged();
       terminalHintHeld = true;
       heldPointer = e.pointerId;
       pressOnKey = false;
@@ -7749,7 +7751,10 @@ function terminalKeyOf(e) {
 function terminalKeyDown(e) {
   const taken = cc("emuTerminalKeyDown", "number", ["number", "number", "number", "number"],
     [domKeyCode(e) & 255, terminalKeyOf(e), e.shiftKey ? 1 : 0, e.ctrlKey ? 1 : 0]);
-  if (taken === 1) terminalHeld.add(domKeyCode(e) & 255);
+  if (taken === 1) {
+    calculatorChanged();
+    terminalHeld.add(domKeyCode(e) & 255);
+  }
   if (taken) e.preventDefault();
   return taken;
 }
