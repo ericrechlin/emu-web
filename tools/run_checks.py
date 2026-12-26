@@ -90,6 +90,7 @@ CHECKS = [
     ("lif-flags", "static", [PY, "tools/test_lif_flags.py"]),
     ("lite-package-check", "static", [PY, "tools/test_lite_package_check.py"]),
     ("release-times", "static", [PY, "tools/test_release_times.py"]),
+    ("scan-roms", "static", [PY, "tools/test_scan_roms.py"]),
     ("node-smoke", "smoke", ["make", "node-smoke"]),
     ("own-faceplate", "smoke", ["sh", "-c", 'make "$1" && node "$0" "$1"', "tools/test_own_faceplate.cjs", "build/emu48/emu48-node.js"]),
     ("model-urls", "browser", [PY, "tools/test_model_urls.py", BASE]),

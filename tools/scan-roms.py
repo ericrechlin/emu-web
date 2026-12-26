@@ -85,8 +85,8 @@ def main():
         stamped = "SHA256SUMS" in by_rel and "index.html" in by_rel
         expected = {}
         for r in manifest["roms"]:
-            prefix = r["sha256"][:16] + "-" if stamped else ""
-            expected[f"bundled-roms/{r['family']}/{prefix}{r['rom']}"] = r
+            stamp = r["sha256"][:16] + "-" if stamped else ""
+            expected[f"bundled-roms/{r['family']}/{stamp}{r['rom']}"] = r
         indexes = set()
         report["bundled"] = []
         report["bundled_errors"] = []
