@@ -377,6 +377,16 @@ def other(browser, _):
     page.wait_for_function("() => $('confirmdlg').open && /Another tab has saved/.test($('confirm-title').textContent)", timeout=15000)
 
 
+# Only read: what the browser has stored of the calculator, and whether the real number is in its memory.
+HELD = """async number => { const state = { failed: regularSave.failed, running: regularSave.running, waiting: Boolean(regularSave.first), status: $("status").textContent };
+    const name = (await indexedDB.databases()).map(db => db.name).find(name => name.endsWith("/persist"));
+    const db = await new Promise(done => { const open = indexedDB.open(name); open.onsuccess = () => done(open.result); });
+    const one = await new Promise(done => { const ask = db.transaction("FILE_DATA").objectStore("FILE_DATA").get(sessionPath(currentModel.modelId)); ask.onsuccess = () => done(ask.result); });
+    db.close();
+    const digits = String(number), real = "33920" + String(digits.length - 1) + "00" + [...digits.padEnd(12, "0")].reverse().join("") + "0";
+    let single = "", packed = "";
+    for (const byte of one.contents) { single += (byte & 15).toString(16); packed += (byte & 15).toString(16) + (byte >> 4).toString(16); }
+    return { ...state, age: Date.now() - +one.timestamp, number: single.includes(real) || packed.includes(real) }; }"""
 SAVING = """ms => { globalThis.often = setInterval(() => { globalThis.done = (globalThis.done || 0) + 1; void saveSession(); }, ms); }"""
 SILENT = """registerProcessor("gap", class extends AudioWorkletProcessor {
     constructor() { super(); this.now = this.most = this.heard = 0; this.port.onmessage = () => this.port.postMessage([this.heard, this.most]); }
@@ -607,7 +617,7 @@ def taking(browser, _):
     count = page.evaluate("clearInterval(globalThis.often), globalThis.done")
     before = value(page)
     settled(page)
-    print(f"      before the kill: {before!r}, then {value(page)!r}, last save {page.evaluate('saveSession()')}, {page.evaluate('$(\"status\").textContent')!r}", flush=True)
+    print(f"      before the kill: {before!r}, then {value(page)!r}, stored {page.evaluate(HELD, 222)}", flush=True)
     assert before == "222", f"VOID: the calculator shows {before!r} before the kill"
     browser.kill()
     page = browser.tabs.open("48gx")
