@@ -64,6 +64,8 @@ class Tabs:
         page.wait_for_function("""([id, lite]) => { try { return (lite || globalThis.__emuwebReady) && C.docAvail() && currentModel?.modelId.toLowerCase() === id; }
             catch (e) { return false; } }""", arg=[model, lite], timeout=120000)
         page.wait_for_timeout(1000)
+        # For about four seconds after the start, a second page of the same calculator asks whether it did not start.
+        page.wait_for_function("() => typeof resumeGuardTripped !== 'function' || !resumeGuardTripped(currentModel.modelId)", polling=200, timeout=30000)
         self.ready(page)
         return page
 
