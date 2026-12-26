@@ -260,10 +260,13 @@ def database_returns(browser, directory):
     """A visit without IndexedDB must not cost either of two independent saves."""
     for offset in (None, 0, -60000):
         independent_saves(browser, directory, offset)
+    for offset in (-60000, 60000):
+        independent_saves(browser, directory, offset, legacy=True)
 
 
-def independent_saves(browser, directory, offset):
+def independent_saves(browser, directory, offset, legacy=False):
     path = directory / "42s.html"
+    resumed, other = (37, 12) if legacy and offset > 0 else (12, 37)
     context, page, _, _ = page_from_file(browser, path)
     with context:
         check_first_start(page, "42s", None)
@@ -288,10 +291,18 @@ def independent_saves(browser, directory, offset):
         assert middle.evaluate("() => !storageReady && checkpointKept")
         if offset is not None:
             assert middle.evaluate("emuWebLite.storedCheckpoint().timestamp") == stored + offset
+        if legacy:
+            # Lite 1.0 saved the same bytes and time without a parent note.
+            middle.evaluate("""() => {
+              saveSession = async () => true;
+              localStorage.removeItem(emuWebLite.namespace + ":checkpoint-follows");
+            }""")
+            assert middle.evaluate("emuWebLite.storedCheckpoint().follows") is None
         middle.close()
 
         page = context.new_page()
-        if offset == 0:
+        abort = offset == 0 or (legacy and offset > 0)
+        if abort:
             # The database opens but aborts every attempt to back up the
             # independent copy on this visit. Try again on the next reload.
             page.add_init_script("""if (!sessionStorage.retry) {
@@ -309,8 +320,8 @@ def independent_saves(browser, directory, offset):
         ready(page)
         assert page.evaluate("() => storageReady")
         link = page.locator("#set-aside-link")
-        if offset == 0:
-            assert link.is_visible(), "No download with an equal timestamp"
+        if abort:
+            assert link.is_visible(), "No download after the backup failed"
             assert page.evaluate("""async () => {
               await persistQueue;
               await saveSession();
@@ -324,9 +335,11 @@ def independent_saves(browser, directory, offset):
             link.click()
         name, data = download.value.suggested_filename, download.value.path().read_bytes()
         open_panel(page)
-        assert float(copy(page).replace(",", ".")) == 12
+        assert float(copy(page).replace(",", ".")) == resumed
         page.reload()
         ready(page)
+        open_panel(page)
+        assert float(copy(page).replace(",", ".")) == resumed
         assert page.evaluate(STORED, f"/persist/sessions/{name}") == base64.b64encode(data).decode("ascii")
         page.locator("#settings-link").click()
         with page.expect_download() as again:
@@ -336,8 +349,9 @@ def independent_saves(browser, directory, offset):
     with context:
         load(page, name, data)
         open_panel(page)
-        assert float(copy(page).replace(",", ".")) == 37
-    print(f"PASS 42s IndexedDB returned (clock offset {offset}): resumed 12, kept and reopened 37", flush=True)
+        assert float(copy(page).replace(",", ".")) == other
+    print(f"PASS 42s IndexedDB returned (clock offset {offset}, legacy {legacy}): "
+          f"resumed {resumed}, kept and reopened {other}", flush=True)
 
 
 def checkpoint_full(browser, directory):
