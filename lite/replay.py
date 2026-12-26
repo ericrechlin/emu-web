@@ -238,6 +238,10 @@ def replay_business_scientific(page, model):
                                 "Σx²": 25, "Σy²": 16, "Σxy": 20}.items():
             expect(page.locator(f'[data-register="{label}"]')).to_have_text(str(expected))
         load(page, name, state)
+        for exponent in (-323, -324, -325):
+            paste(page, f"3E{exponent}")
+            expect(value).to_have_text(f"3e{exponent}")
+        load(page, name, state)
         for key in (63, 73, 64, 73, 53):  # 2 . 3 . 5, before ENTER
             face_key(page, key, scan=True)
         expect(value).to_have_text("2 3/5")

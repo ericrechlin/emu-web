@@ -666,7 +666,10 @@
     digits = digits.replace(/0+$/, "");
     if (!digits) return "0";
     const mantissa = digits.length === 1 ? digits : `${digits[0]}.${digits.slice(1)}`;
-    const value = `${negative ? "-" : ""}${mantissa}e${exponent > 499 ? exponent - 1000 : exponent}`;
+    const power = exponent > 499 ? exponent - 1000 : exponent;
+    const value = `${negative ? "-" : ""}${mantissa}e${power}`;
+    // Below 1e-307 a double can lose significant digits even when nonzero.
+    if (power < -307) return value;
     const number = Number(value);
     return Number.isFinite(number) && number !== 0 ? String(number) : value;
   }
