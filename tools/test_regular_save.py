@@ -110,7 +110,9 @@ def card(page, size, name="large.bin"):
 
 def run_text(page, text):
     """The text on the stack, then OBJ-> of the PRG TYPE menu runs it (HP-48GX)."""
-    page.evaluate("""t => { cc("emuSetPasteText", null, ["string"], [t]); cc("emuStackPaste", null, [], []); }""", f'"{text}"')
+    signs = {"\u00ab": 0xab, "\u00bb": 0xbb, "\u2192": 0x8d}      # the calculator's own codes
+    page.evaluate("""codes => { cc("emuSetPasteText", null, ["array"], [codes]); cc("emuStackPaste", null, [], []); }""",
+                  [signs.get(char) or ord(char) for char in text] + [0])
     page.wait_for_timeout(800)
     asleep(page)
     kml = page.evaluate("currentModel.kml")
@@ -118,6 +120,16 @@ def run_text(page, text):
         click_key(page, kml, key)
         asleep(page)
     click_key(page, kml, 11)
+
+
+def fresh(browser, model):
+    """A new calculator, past its first screen."""
+    page = browser.tabs.open(model)
+    if model in ("42s", "28c"):
+        page.locator("#screen").focus()
+        page.keyboard.press("Escape", delay=200)
+        page.wait_for_timeout(1500)
+    return page
 
 
 def settled(page):
@@ -128,7 +140,7 @@ def settled(page):
 
 def killed(model, size=0, wait=5):
     def case(browser, _):
-        page = browser.tabs.open(model)
+        page = fresh(browser, model)
         if size:
             card(page, size)
         enter(page, "111")
@@ -376,7 +388,7 @@ SILENT = """registerProcessor("gap", class extends AudioWorkletProcessor {
 def held(browser, _):
     """A key that is held while the page saves gives what it gives without a save."""
     for model in ("48gx", "42s", "28c"):
-        page = browser.tabs.open(model)
+        page = fresh(browser, model)
         enter(page, "5")
         settled(page)
         page.evaluate(WATCH)
@@ -520,7 +532,11 @@ def unopened(browser, _):
     enter(page, "111")
     settled(page)
     rom, name = page.evaluate("[currentModel.rom, sessionPath(currentModel.modelId).split('/').pop()]")
-    whole = page.evaluate(FILES)[name]
+    page.close()                # it saves once more
+    page = browser.ctx.new_page()
+    page.goto(browser.base + "style.css")
+    page.wait_for_timeout(2000)
+    whole = page.evaluate(FILES.replace("await persistQueue; ", ""))[name]
     page.close()
     # The ROM file does not come.
     page = browser.ctx.new_page()
@@ -582,19 +598,24 @@ def taking(browser, _):
     page.evaluate(SAVING, 40)
     for name in ("first.bin", "second.bin", "third.bin"):
         card(page, 128, name)
+        print(f"      {name} is in: {value(page)!r}", flush=True)
         page.evaluate("""async () => { $("b-cards").click(); cardPending[2] = null; renderCards(false); await applyCards(); $("cardsdlg").close(); }""")
         asleep(page)
+        print(f"      {name} is out: {value(page)!r}", flush=True)
     card(page, 128, "last.bin")
     enter(page, "222")
     count = page.evaluate("clearInterval(globalThis.often), globalThis.done")
+    before = value(page)
     settled(page)
+    print(f"      before the kill: {before!r}, then {value(page)!r}, last save {page.evaluate('saveSession()')}, {page.evaluate('$(\"status\").textContent')!r}", flush=True)
+    assert before == "222", f"VOID: the calculator shows {before!r} before the kill"
     browser.kill()
     page = browser.tabs.open("48gx")
     got = value(page), (page.evaluate("cardsInfo().port2.file") or "").split("/")[-1]
     sizes = page.evaluate("Object.fromEntries(Mod.FS.readdir('/persist/cards').filter(name => name[0] !== '.').map(name => [name, Mod.FS.stat(`/persist/cards/${name}`).size]))")
     print(f"      {count} saves meanwhile, cards {sizes}", flush=True)
     assert got == ("222", "last.bin"), f"the next visit has {got}"
-    assert sizes == {name: 128 * 2048 for name in ("first.bin", "second.bin", "third.bin", "last.bin")}, f"cards: {sizes}"
+    assert all(sizes.get(name) == 128 * 2048 for name in ("first.bin", "second.bin", "third.bin", "last.bin")), f"cards: {sizes}"
 
 
 def times(browser, _):

@@ -79,7 +79,7 @@ class Tabs:
         return page
 
     def ready(self, page):
-        if not page.evaluate("rplStackInitialized(currentModel.model)"):
+        if page.evaluate("EMU === 'emu48' && !rplStackInitialized(currentModel.model)"):
             finish_memory_recovery(page)
         asleep(page)
 
