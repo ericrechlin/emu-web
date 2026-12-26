@@ -1,5 +1,5 @@
 diff --git a/core/files.c b/core/files.c
-index 1fe1a9a..b56ebe5 100644
+index 3ecb50e..8bb7173 100644
 --- a/core/files.c
 +++ b/core/files.c
 @@ -11,10 +11,10 @@

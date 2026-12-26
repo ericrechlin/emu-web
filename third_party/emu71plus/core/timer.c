@@ -35,6 +35,8 @@ static BOOL  bRanOut = FALSE;				// a timer ran out while the cpu was awake
 #endif
 static DWORD dwRefTime = 0;					// timestamp of 0 reference
 
+BOOL bClockLost = FALSE;					// a new calculator: its cold start clears the date
+
 VOID SetHPTime(VOID)						// set date and time
 {
 	SYSTEMTIME ts;

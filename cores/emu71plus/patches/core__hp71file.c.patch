@@ -1,5 +1,5 @@
 diff --git a/core/hp71file.c b/core/hp71file.c
-index 738a6f1..c65da0d 100644
+index a69bb11..4ae6ceb 100644
 --- a/core/hp71file.c
 +++ b/core/hp71file.c
 @@ -34,7 +34,7 @@

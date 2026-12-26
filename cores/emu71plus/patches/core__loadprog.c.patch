@@ -1,8 +1,8 @@
 diff --git a/core/loadprog.c b/core/loadprog.c
-index 20e9690..b80591d 100644
+index 6293ac4..9b32b3a 100644
 --- a/core/loadprog.c
 +++ b/core/loadprog.c
-@@ -14,12 +14,12 @@
+@@ -14,13 +14,13 @@
  #include "Emu71.h"
  #include "io.h"
  #include "ops.h"								// rstkpush()
@@ -13,8 +13,10 @@ index 20e9690..b80591d 100644
 +#include "hpildisk.h"
  #include "debugger.h"						// DBG_OFF
 -#include "HP71FILE.H"
+-#include "IMGFILE.H"
 -#include "LOADPROG.H"
 +#include "hp71file.h"
++#include "imgfile.h"
 +#include "loadprog.h"
  #ifdef EMUPLUS_PORT_WEB
  #include "emu-web-loadprog.h"

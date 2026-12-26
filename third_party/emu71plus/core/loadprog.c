@@ -19,6 +19,7 @@
 #include "hpildisk.h"
 #include "debugger.h"						// DBG_OFF
 #include "hp71file.h"
+#include "imgfile.h"
 #include "loadprog.h"
 #ifdef EMUPLUS_PORT_WEB
 #include "emu-web-loadprog.h"
@@ -109,11 +110,18 @@ typedef struct
 static BOOL bLoading = FALSE;				// a load is on its way: no second one
 static BOOL bCancelLoad = FALSE;			// Cancel in the dialog of a text: stop behind the line on its way
 static HWND hProgress = NULL;				// that dialog
-static CHAR szProgressName[HP71_NAME + 1];	// the file its lines go into
+static CHAR szProgressName[32];			// the file its lines go into, or "The pasted text"
 static UINT nProgressLines = 0;				// how many it has
 static UINT nTaken = 0;						// the files that went into the main memory
 static BOOL bFault = FALSE;					// a file did not work out
 static CHAR szReport[REPORT_MAX];			// what became of the files, as narrow text
+
+// A load is on its way, or the lines of a Paste: the calculator must stay the one
+// they began with
+BOOL LoadOnItsWay(VOID)
+{
+	return bLoading;
+}
 
 //################
 //#
@@ -412,7 +420,7 @@ static INT_PTR CALLBACK ProgressProc(HWND hDlg,UINT uMsg,WPARAM wParam,LPARAM lP
 
 static VOID ProgressStep(UINT nLine)
 {
-	CHAR szText[HP71_NAME + 64];
+	CHAR szText[96];
 
 	if (hProgress == NULL) return;
 #ifdef EMUPLUS_PORT_WEB
@@ -587,7 +595,8 @@ static BOOL EndLine(LPCSTR szLine,LPSTR szWhy,UINT nWhy)
 		CpuRun();
 		if (!TapKey(ROW_ENDLINE,COL_ENDLINE,szWhy,nWhy)) return FALSE;
 		if (AtCommandLine()) return TRUE;
-		if (Read2(A_CURSOR) != n + 1 || !LineShown(szLine)) break;	// the calculator worked on the line: it shows where the error is
+		// behind a line of 95 characters the cursor stands on the last place of the display
+		if (Read2(A_CURSOR) != MIN(n + 1,N_DSPCHARS - 1) || !LineShown(szLine)) break;	// the calculator worked on the line: it shows where the error is
 	}
 	CommandLine(szText,sizeof(szText));
 	sprintf(szWhy,"it shows \"%s\"",szText);
@@ -1034,7 +1043,7 @@ static VOID LoadText(HP71FILE *pFile,LPCSTR szBase)
 	const uint8_t *pLine;
 	CHAR szWhy[MAX_WHY], szAsk[512], szLine[HP71_LINE + 1], szTrace[MAX_PATH + 128];
 	SNAPSHOT *pBefore = NULL;
-	BOOL bWhole = TRUE;
+	BOOL bWhole = TRUE, bNoRoom = FALSE;
 	size_t k, n;
 	UINT i, nRam;
 	DWORD dwBegin;
@@ -1063,38 +1072,26 @@ static VOID LoadText(HP71FILE *pFile,LPCSTR szBase)
 	}
 	ProgressBegin(pFile->name,(UINT) pFile->textLines);
 	dwBegin = GetTickCount();
-	if (pThere != NULL)
+	// an old file goes first; should the calculator not make the new one, or have no
+	// room for all of its lines, the RAM as it is now brings back what was there
+	pBefore = TakeSnapshot();
+	if (pBefore == NULL)
 	{
-		// the old file goes first; should the calculator not make the new one,
-		// the RAM as it is now brings it back
-		pBefore = TakeSnapshot();
-		if (pBefore == NULL)
-		{
-			Report("%s was not loaded: out of memory.\n",szBase);
-			bWhole = FALSE;
-		}
-		else
-		{
-			if (!PurgeRam(pFile->name,szWhy,sizeof(szWhy)))
-			{
-				PutBack(pBefore);				// nothing changed
-				Report("%s was not loaded: %s.\n",szBase,szWhy);
-				bWhole = FALSE;
-			}
-			else if (!EditFile(pFile->name,szWhy,sizeof(szWhy)))
-			{
-				PutBack(pBefore);				// the old file is back
-				Report("%s was not loaded: %s. Nothing was changed.\n",szBase,szWhy);
-				bWhole = FALSE;
-			}
-		}
+		Report("%s was not loaded: out of memory.\n",szBase);
+		bWhole = FALSE;
 	}
-	else if (!EditFile(pFile->name,szWhy,sizeof(szWhy)))
+	else if (pThere != NULL && !PurgeRam(pFile->name,szWhy,sizeof(szWhy)))
 	{
+		PutBack(pBefore);					// nothing changed
 		Report("%s was not loaded: %s.\n",szBase,szWhy);
 		bWhole = FALSE;
 	}
-	if (pBefore != NULL) free(pBefore);
+	else if (!EditFile(pFile->name,szWhy,sizeof(szWhy)))
+	{
+		PutBack(pBefore);					// nothing changed, the old file is back
+		Report("%s was not loaded: %s. Nothing was changed.\n",szBase,szWhy);
+		bWhole = FALSE;
+	}
 	for (k = 0; bWhole && k < pFile->textLines; ++k)
 	{
 		PumpProgress();						// the dialog repaints, and takes Cancel
@@ -1108,16 +1105,25 @@ static VOID LoadText(HP71FILE *pFile,LPCSTR szBase)
 		PasteLine(szLine);
 		if (!EndLine(szLine,szWhy,sizeof(szWhy)))
 		{
+			bWhole = FALSE;
+			bNoRoom = nState == SM_SLEEP && strstr(szWhy,"Insufficient Memory") != NULL;
+			if (bNoRoom)
+			{
+				PutBack(pBefore);			// the memory as it was, an old file of this name with it
+				Report("%s was not loaded: there is not enough memory left in the HP-71B for it. "
+					   "Nothing was changed.\n",szBase);
+				break;
+			}
 			Report("%s was only partly loaded: the HP-71B rejected line %lu, and %s.\n"
 				   "%s has the lines before it.\n",szBase,(unsigned long) k + 1,szWhy,pFile->name);
-			bWhole = FALSE;
 		}
 	}
+	free(pBefore);
 	ProgressEnd();
 	sprintf(szTrace,"LoadProgram: %s, %s, %lu of %lu lines in %lu ms",szBase,pFile->name,(unsigned long) k,
 			(unsigned long) pFile->textLines,(unsigned long) (GetTickCount() - dwBegin));
 	KmlTrace(szTrace);
-	if (bCancelLoad && k < pFile->textLines)
+	if (bCancelLoad && !bNoRoom && k < pFile->textLines)
 	{
 		Report("%s stopped after line %lu: %s has the lines up to there.\n",szBase,(unsigned long) k,pFile->name);
 		bFault = TRUE;
@@ -1142,11 +1148,13 @@ static CONST LPCSTR aszDrive[HPIL_DISK_DRIVES] = { ":HDRIVE1", ":HDRIVE2" };
 // The calculator has its HP-IL interface: then a drive can be on its loop
 static BOOL HpilLoop(VOID)
 {
+	PPORTDATA psData;
 	UINT i;
 
-	for (i = 0; i < NOEXTPORTS; ++i)
+	for (i = 0; i < ARRAYSIZEOF(psExtPortData); ++i)
 	{
-		if (psExtPortData[i] != NULL && psExtPortData[i]->sInfo.nType == TYPE_HPIL) return TRUE;
+		for (psData = psExtPortData[i]; psData != NULL; psData = psData->pNext)
+			if (psData->sInfo.nType == TYPE_HPIL) return TRUE;
 	}
 	return FALSE;
 }
@@ -1343,6 +1351,55 @@ static uint8_t *ReadFileBytes(LPCTSTR szFile,size_t *pnSize,LPSTR szWhy,UINT nWh
 	return pbData;
 }
 
+// A disk image with the journal of a drive beside it, as after a crash: its newest
+// sectors are in the journal still. The disk is taken with them, as a drive takes
+// it, and both files stay as they are. FALSE with szWhy when that cannot be done.
+static BOOL WithJournal(LPCTSTR szFile,const uint8_t **ppbData,size_t *pnSize,HP71FILE *pFile,LPSTR szWhy,UINT nWhy)
+{
+	TCHAR szFull[MAX_PATH], szJournal[MAX_PATH + 16];
+	LPTSTR szPart;
+	IMGFILE *pImg;
+	uint8_t *pbNew;
+	DWORD n;
+	size_t nNew;
+	int nError = IMGFILE_OK;
+
+	n = GetFullPathName(szFile,ARRAYSIZEOF(szFull),szFull,&szPart);
+	if (n == 0 || n >= ARRAYSIZEOF(szFull)) return TRUE;	// too long for a drive too
+	wsprintf(szJournal,_T("%s.journal"),szFull);
+	if (GetFileAttributes(szJournal) == 0xFFFFFFFF) return TRUE;
+	if (pFile->kind != HP71_LIF && pFile->kind != HP71_NONE) return TRUE;
+	pImg = ImgFileOpen(&ImgFileWin32,szFull,szJournal,IMGFILE_RO,&nError);
+	if (pImg == NULL)
+	{
+		if (pFile->kind == HP71_NONE) return TRUE;			// no disk: it is told so
+		sprintf(szWhy,"a recovery journal is beside it, and the two cannot be read together (%s)",ImgFileError(nError));
+		return FALSE;
+	}
+	if (ImgFileReplayed(pImg) == 0)			// nothing in it, or it is of another disk
+	{
+		ImgFileClose(pImg);
+		return TRUE;
+	}
+	nNew = (size_t) ImgFileSectors(pImg) * LIF_SECTOR;
+	if ((pbNew = (uint8_t *) malloc(nNew + 1)) == NULL)
+	{
+		ImgFileClose(pImg);
+		lstrcpynA(szWhy,"out of memory",nWhy);
+		return FALSE;
+	}
+	CopyMemory(pbNew,ImgFileData(pImg),nNew);
+	pbNew[nNew] = 0;
+	ImgFileClose(pImg);
+	Hp71FileClear(pFile);
+	free((void *) *ppbData);
+	*ppbData = pbNew;
+	*pnSize = nNew;
+	ZeroMemory(pFile,sizeof(*pFile));
+	(void) Hp71FileLook(pbNew,nNew,pFile);
+	return TRUE;
+}
+
 #ifdef EMUPLUS_PORT_WEB
 VOID LoadProgramCancel(VOID) { bCancelLoad = TRUE; }
 #endif
@@ -1394,6 +1451,14 @@ UINT LoadProgramFiles(const LPCTSTR *apszFile,UINT nFiles)
 			continue;
 		}
 		(void) Hp71FileLook(pbData,nSize,&file);
+		if (!WithJournal(apszFile[i],&pbData,&nSize,&file,szWhy,sizeof(szWhy)))
+		{
+			Report("%s was not loaded: %s.\n",szBase,szWhy);
+			bFault = TRUE;
+			Hp71FileClear(&file);
+			free((void *) pbData);
+			continue;
+		}
 		bToMemory = TRUE;
 		switch (file.kind)
 		{
@@ -1776,6 +1841,25 @@ static INT_PTR CALLBACK ExportProc(HWND hDlg,UINT uMsg,WPARAM wParam,LPARAM lPar
 //
 // File, Export LIF
 //
+#include "SAVEFILE.H"
+
+static BOOL SaveLifImage(LPCTSTR szFile,const uint8_t *pbyVolume,size_t nSize)
+{
+	OUTPUTFILE out;
+	HANDLE hFile;
+	DWORD dwWritten = 0;
+	BOOL bOk;
+
+	hFile = BeginOutput(&out,szFile);
+	bOk = hFile != INVALID_HANDLE_VALUE;
+	if (bOk)
+	{
+		bOk = WriteFile(hFile,pbyVolume,(DWORD) nSize,&dwWritten,NULL) && dwWritten == nSize;
+		bOk = FinishOutput(&out,hFile,bOk);
+	}
+	return bOk;
+}
+
 LRESULT OnFileExportLif(VOID)
 {
 	BOOL abChosen[MAX_RAMFILES];
@@ -1787,8 +1871,6 @@ LRESULT OnFileExportLif(VOID)
 	uint8_t *pbyVolume;
 	size_t nSize = 0;
 	UINT i, nChosen = 0, nFirst = 0;
-	HANDLE hFile;
-	DWORD dwWritten = 0;
 	BOOL bOk;
 
 	if (bLoading) return 0;
@@ -1845,14 +1927,7 @@ LRESULT OnFileExportLif(VOID)
 		ExportClear();
 		return 0;
 	}
-	hFile = CreateFile(szFile,GENERIC_WRITE,0,NULL,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,NULL);
-	bOk = hFile != INVALID_HANDLE_VALUE;
-	if (bOk)
-	{
-		bOk = WriteFile(hFile,pbyVolume,(DWORD) nSize,&dwWritten,NULL) && dwWritten == nSize;
-		if (!CloseHandle(hFile)) bOk = FALSE;
-		if (!bOk) DeleteFile(szFile);
-	}
+	bOk = SaveLifImage(szFile,pbyVolume,nSize);
 	free(pbyVolume);
 	if (bOk)
 	{
@@ -1879,4 +1954,307 @@ LRESULT OnFileExportLif(VOID)
 	return 0;
 }
 #endif // EMUPLUS_PORT_ANDROID
+#endif
+
+#ifndef EMUPLUS_PORT_WEB
+//################
+//#
+//#    Edit, Paste
+//#
+//################
+
+// A text of one line goes into the display as ever: END LINE stays the user's
+// key. Several lines are keyed in one by one, each with END LINE, the next when
+// the calculator is back at its command line. Empty lines are left out. What
+// cannot go in is told.
+
+#define PASTE_REST		1500				// ms to come to rest before anything is typed
+
+static const CHAR szPasteBusy[] = "The calculator is busy: nothing was pasted. Paste again when the cursor blinks.";
+
+static VOID PasteTell(LPCSTR szText)
+{
+	TCHAR szWide[MAX_WHY];
+
+	TextFromAnsi(szText,szWide,ARRAYSIZEOF(szWide));
+	InfoMessage(szWide);
+	return;
+}
+
+// The text of the clipboard, NULL when there is none. To be freed. The HP-71B
+// takes the characters from blank to '~': a tab and a non-breaking space become
+// a blank. Any other character is not guessed at: szBad says which it is and
+// where, and is empty when all can go in
+static LPSTR ClipboardText(LPTSTR szBad)
+{
+	HANDLE hClip;
+	LPSTR szText = NULL;
+	LPCWSTR szWide, p;
+	TCHAR szChar[3];
+	DWORD dwCode = 0;
+	UINT n = 0, nRow = 1, nBadRow = 0, nLines = 0;
+	BOOL bInLine = FALSE;
+	WCHAR c;
+
+	szBad[0] = 0;
+	if (!IsClipboardFormatAvailable(CF_UNICODETEXT) || !OpenClipboard(hWnd)) return NULL;
+	if ((hClip = GetClipboardData(CF_UNICODETEXT)) != NULL && (szWide = (LPCWSTR) GlobalLock(hClip)) != NULL)
+	{
+		for (p = szWide; *p != 0; ++p) { }
+		if ((szText = (LPSTR) malloc((size_t) (p - szWide) + 1)) != NULL)
+		{
+			p = szWide;
+			if (*p == 0xFEFF) ++p;				// a byte order mark
+			for (; (c = *p) != 0; ++p)
+			{
+				if (c == L'\t' || c == 0xA0) c = L' ';
+				if (c == L'\r' || c == L'\n')
+				{
+					if (c == L'\n' || p[1] != L'\n') ++nRow;
+					bInLine = FALSE;
+				}
+				else if (c != L' ' && !bInLine)
+				{
+					bInLine = TRUE;
+					++nLines;				// lines with something in them
+				}
+				if ((c < 32 || c > 126) && c != L'\r' && c != L'\n' && nBadRow == 0)
+				{
+					nBadRow = nRow;
+					szChar[0] = (TCHAR) c;
+					szChar[1] = 0;
+					dwCode = c;
+					if (c >= 0xD800 && c < 0xDC00 && p[1] >= 0xDC00 && p[1] < 0xE000)
+					{
+						szChar[1] = (TCHAR) p[1];
+						szChar[2] = 0;
+						dwCode = 0x10000 + ((DWORD) (c - 0xD800) << 10) + (p[1] - 0xDC00);
+					}
+				}
+				szText[n++] = (CHAR) c;
+			}
+			szText[n] = 0;
+			if (nBadRow != 0)
+			{
+				if (nLines > 1)
+					wsprintf(szBad,_T("Line %u of the text has a character that the HP-71B does not take: \"%s\" (U+%04X). Nothing was pasted."),
+							 nBadRow,szChar,(UINT) dwCode);
+				else
+					wsprintf(szBad,_T("The text has a character that the HP-71B does not take: \"%s\" (U+%04X). Nothing was pasted."),
+							 szChar,(UINT) dwCode);
+			}
+		}
+		GlobalUnlock(hClip);
+	}
+	CloseClipboard();
+	return szText;
+}
+
+// The next line of the text, *ps behind its end: CR, LF or both. FALSE behind
+// the last one. *pn is its length, 0 for a line of blanks only
+static BOOL NextLine(LPCSTR *ps,LPCSTR *pszLine,size_t *pn)
+{
+	LPCSTR p = *ps, q;
+
+	if (*p == 0) return FALSE;
+	*pszLine = p;
+	while (*p != 0 && *p != '\r' && *p != '\n') ++p;
+	*pn = (size_t) (p - *pszLine);
+	for (q = *pszLine; q < p && (*q == ' ' || *q == '\t'); ++q) { }
+	if (q == p) *pn = 0;
+	if (*p == '\r') ++p;
+	if (*p == '\n') ++p;
+	*ps = p;
+	return TRUE;
+}
+
+// The calculator is on and rests with the cursor in a line; SM_SLEEP then.
+// An off calculator is switched on, as Paste always did
+static BOOL PasteRest(VOID)
+{
+	DWORD t = GetTickCount(), rest = 0;
+
+	if (!(Chipset.dd[MASTER].IORam[DD1CTL & 0xFF] & WKE))
+	{
+		KeyboardEvent(TRUE,ROW_ON,COL_ON);
+		Sleep(dwWakeupDelay);
+		KeyboardEvent(FALSE,ROW_ON,COL_ON);
+	}
+	while (GetTickCount() - t < PASTE_REST)
+	{
+		if (Chipset.Shutdn && !Chipset.SoftInt && !Chipset.bShutdnWake)
+		{
+			if (rest == 0) rest = GetTickCount();
+			else if (GetTickCount() - rest >= 50)
+			{
+				if (WaitForSleepState()) return FALSE;
+				if ((Chipset.dd[MASTER].IORam[DD1CTL & 0xFF] & DON) && !(Read2(A_DSPSTA + 4) & CurOff)) return TRUE;
+				CpuRun();
+				rest = 0;
+			}
+		}
+		else rest = 0;
+		Sleep(1);
+	}
+	return FALSE;
+}
+
+// One line at the cursor, as OnStackPaste() writes a text: what stands behind
+// it stays
+static VOID WriteAtCursor(LPCSTR szLine,UINT n)
+{
+	BYTE aNib[2 * N_DSPCHARS], aSta[2];
+	DWORD dwCursor = Read2(A_CURSOR);
+	UINT i;
+
+	for (i = 0; i < n; ++i)
+	{
+		aNib[2 * i] = (BYTE) (szLine[i] & 15);
+		aNib[2 * i + 1] = (BYTE) ((szLine[i] >> 4) & 15);
+	}
+	Nwrite(aNib,A_DSPBFS + 2 * dwCursor,2 * n);
+	Write2(A_CURSOR,(BYTE) MIN(dwCursor + n,N_DSPCHARS - 1));
+	Npeek(aSta,A_DSPSTA + 3,sizeof(aSta));
+	aSta[0] &= ~BitsOK;
+	aSta[1] &= ~(CurOff | UpdOff);
+	Nwrite(aSta,A_DSPSTA + 3,sizeof(aSta));
+	return;
+}
+
+// Several lines, the calculator at its empty command line in SM_SLEEP. szWhy,
+// MAX_WHY characters, stays empty when all went in, else it says where it stopped
+static VOID TypeLines(LPCSTR szText,UINT nLines,LPSTR szWhy)
+{
+	CHAR szLine[HP71_LINE + 1], szShown[N_DSPCHARS + 1], szTap[MAX_WHY];	// TapKey says more than the display holds
+	LPCSTR p = szText, pLine;
+	size_t n;
+	UINT nRow = 0, nDone = 0;
+
+	bLoading = TRUE;
+	ProgressBegin("The pasted text",nLines);
+	if (hProgress != NULL) SetWindowTextA(hProgress,"Paste");
+	while (NextLine(&p,&pLine,&n))
+	{
+		++nRow;
+		if (n == 0) continue;
+		PumpProgress();						// the dialog repaints, and takes Cancel
+		if (bCancelLoad)
+		{
+			sprintf(szWhy,"Pasting was stopped before line %u of the text. That line and the ones after it were not typed.",nRow);
+			break;
+		}
+		ProgressStep(nDone);
+		memcpy(szLine,pLine,n);
+		szLine[n] = 0;
+		PasteLine(szLine);
+		szWhy[0] = 0;
+		szTap[0] = 0;
+		// END LINE as Load Program presses it: again when the line still stands there untouched
+		(VOID) EndLine(szLine,szTap,sizeof(szTap));
+		// the key woke it and it did not come to rest (TapKey says which): it is
+		// still working, and nobody has refused the line
+		if (strncmp(szTap,"the HP-71B did not become idle",30) == 0)
+		{
+			if (++nDone < nLines)
+				sprintf(szWhy,"Pasting stopped at line %u of the text: the HP-71B is still busy with it. The lines after it were not typed.",nRow);
+			break;
+		}
+		CommandLine(szShown,sizeof(szShown));
+		if (AtCommandLine() && !ProgramRuns()) { ++nDone; continue; }
+		// the last line may leave something in the display: an error is told,
+		// and so is a line the calculator did not take
+		if (++nDone == nLines && strncmp(szShown,"ERR:",4) != 0 && !LineShown(szLine)) break;
+		sprintf(szWhy,"Pasting stopped at line %u of the text: the HP-71B shows \"%s\".%s",nRow,szShown,
+				nDone < nLines ? " The lines after it were not typed." : "");
+		break;
+	}
+	ProgressEnd();
+	CpuRun();								// the clock of the calculator goes on
+	bLoading = FALSE;
+	return;
+}
+
+//
+// ID_STACK_PASTE
+//
+LRESULT OnEditPaste(VOID)
+{
+	CHAR szWhy[MAX_WHY], szShown[N_DSPCHARS + 1];
+	LPSTR szText;
+	LPCSTR p, pLine, pOne = NULL;
+	size_t n, nOne = 0, nLong = 0;
+	UINT nRow = 0, nLongRow = 0, nLines = 0;
+	DWORD dwRoom;
+	TCHAR szBad[256];
+
+	if (bLoading) return 0;
+	if ((szText = ClipboardText(szBad)) == NULL)
+	{
+		MessageBeep(MB_OK);
+		return 0;
+	}
+	if (szBad[0] != 0)
+	{
+		free(szText);
+		InfoMessage(szBad);
+		return 0;
+	}
+	for (p = szText; NextLine(&p,&pLine,&n); )
+	{
+		++nRow;
+		if (n == 0) continue;
+		++nLines;
+		pOne = pLine;
+		nOne = n;
+		if (n > HP71_LINE && nLongRow == 0) { nLongRow = nRow; nLong = n; }
+	}
+	if (nLines == 0)
+	{
+		MessageBeep(MB_OK);
+		free(szText);
+		return 0;
+	}
+
+	// one message at the most, and it comes last: the calculator runs again then
+	szWhy[0] = 0;
+	if (nLines > 1 && nLongRow != 0)
+	{
+		sprintf(szWhy,"Line %u of the text has %u characters, a line of the HP-71B takes %u. Nothing was pasted.",
+				nLongRow,(UINT) nLong,(UINT) HP71_LINE);
+	}
+	else
+	{
+		SuspendDebugger();						// suspend debugger
+		bDbgAutoStateCtrl = FALSE;				// disable automatic debugger state control
+
+		if (nState != SM_RUN || !PasteRest())
+			strcpy(szWhy,szPasteBusy);
+		else if (nLines == 1)
+		{
+			dwRoom = N_DSPCHARS - Read2(A_CURSOR);
+			if (nOne > HP71_LINE || nOne > dwRoom)
+				sprintf(szWhy,"The text has %u characters, the line of the HP-71B takes %u more. Nothing was pasted.",
+						(UINT) nOne,(UINT) MIN(dwRoom,HP71_LINE));
+			else
+				WriteAtCursor(pOne,(UINT) nOne);
+		}
+		else
+		{
+			CommandLine(szShown,sizeof(szShown));
+			if (!AtCommandLine() || ProgramRuns() || strcmp(szShown,">") != 0)
+				sprintf(szWhy,"Several lines go into an empty command line only, and the HP-71B shows \"%s\". "
+						"Nothing was pasted.",szShown);
+			else TypeLines(szText,nLines,szWhy);
+		}
+
+		CpuRun();
+		while (nState != nNextState) Sleep(0);
+		bDbgAutoStateCtrl = TRUE;				// enable automatic debugger state control
+		ResumeDebugger();
+	}
+
+	free(szText);
+	if (szWhy[0] != 0) PasteTell(szWhy);
+	return 0;
+}
 #endif

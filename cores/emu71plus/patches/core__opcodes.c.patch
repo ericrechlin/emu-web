@@ -1,5 +1,5 @@
 diff --git a/core/opcodes.c b/core/opcodes.c
-index 944b86d..5f125d2 100644
+index 5d77ab6..8f191f2 100644
 --- a/core/opcodes.c
 +++ b/core/opcodes.c
 @@ -24,7 +24,7 @@
