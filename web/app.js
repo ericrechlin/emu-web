@@ -2292,8 +2292,10 @@ async function startModel(entry) {
     const restored = HAS_PORTS ? Mod.FS.readFile(path) : null;
     writePref(RESUME_GUARD, JSON.stringify({ modelId: entry.modelId, t: Date.now() }));
     drainPrinter();
+    const broken = HAS_LIF ? brokenLoad(entry.modelId, path) : null;
     const result = openDocument(path, saved);
     if (result === 1) {
+      if (broken) void askDialog(...broken, "OK", null).then(() => clearPref(loadMark(entry.modelId)));
       armResumeGuard(entry.modelId);
       checkModulesSoon("resuming the saved session", restored);
       if (gen !== loadGen) return false;
@@ -2510,7 +2512,7 @@ const followsKey = (key) => key.replace(":checkpoint", ":checkpoint-follows");
 // A copy of the calculator outside IndexedDB: its time and the state file, in the
 // form that version 1.0 reads too. The times of the sessions it follows, the stored
 // one first, stand beside it with the copy's own time (version 1.0 writes none;
-// 1.0.1 wrote them into the copy, between the time and the state file).
+// an earlier build wrote them into the copy, between the time and the state file).
 function readCheckpoint(text, beside) {
   const parts = (text || "").split(":"), timestamp = Number(parts[0]), [of, times, cards] = (beside || "").split(":");
   if (parts.length < 2 || !(timestamp > 0)) return null;
@@ -2604,9 +2606,81 @@ function restoreCheckpoints(modelId = "") {
 
 // ?sessions=off: neither save nor resume sessions (diagnostics).
 const SESSIONS = new URLSearchParams(location.search).get("sessions") !== "off";
+// While a program is loaded, or several lines are pasted, the calculator is unfinished: a
+// program that is to be replaced is gone, the new one has half its lines. So it is saved
+// once before, and nothing is stored over that until the load has ended, however it ends:
+// not on a timer, not when the page is hidden or closed. A mark names the load and the sum
+// of the calculator it began from. The next start finds the mark: if the stored calculator
+// has that sum, the load was broken off, and a message says so until it is answered. After
+// a load that ended with a fault the mark holds the report, until it has been read.
+let guardedLoad = null;       // { entry, running }
+let storedState = null;       // HP-71B: the state file as it was last stored
+const loadMark = (modelId) => `${EMU}:load:${modelId}`;
+function stateSum(bytes) {    // CRC-32
+  let crc = -1;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xEDB88320 : 0);
+  }
+  return (~crc >>> 0).toString(16);
+}
+// True: the load may begin. kind is "load" or "paste", name the file.
+async function beginLoad(kind, name) {
+  const entry = currentModel, gen = loadGen;
+  if (!SESSIONS || !entry?.modelId || (!storageReady && !LITE)) return true;   // nothing is kept, and the page has said so
+  const guard = guardedLoad = { entry, running: false };
+  let saved = false;
+  try {
+    saved = await saveSession() || checkpointKept;
+    await persistQueue;                            // one that a hidden page has added meanwhile
+  } catch (err) { console.warn("the save before the load failed", err); }
+  let go = gen === loadGen && C.docAvail();
+  if (go && !saved && !keptElsewhere()) go = await confirmDialog(kind === "load" ? "Load program" : "Paste",
+    kind === "load" ? "The calculator could not be saved before loading. If loading is broken off, a program that it replaces can be lost. Load anyway?"
+      : "The calculator could not be saved before pasting. If pasting is broken off, lines can be missing. Paste anyway?",
+    kind === "load" ? "Load" : "Paste") && gen === loadGen && C.docAvail();
+  if (!go) { guardedLoad = null; return false; }
+  guard.running = true;
+  if (saved && storedState) writePref(loadMark(entry.modelId), JSON.stringify({ kind, name, sum: stateSum(storedState) }));
+  return true;
+}
+// The load is over: the calculator is saved as usual. report: what went wrong.
+async function endLoad(kind, report = "") {
+  const guard = guardedLoad;
+  guardedLoad = null;
+  if (!guard?.running || guard.entry !== currentModel) return;
+  let saved = false;
+  try { saved = await saveSession(document.visibilityState === "hidden") || checkpointKept; }
+  catch (err) { console.warn("the save after the load failed", err); }
+  if (saved) {
+    if (report) writePref(loadMark(guard.entry.modelId), JSON.stringify({ kind, report }));
+    else clearPref(loadMark(guard.entry.modelId));
+  } else if (!keptElsewhere()) status("The browser could not save this calculator. Use Save state to download a copy.", true);
+}
+// The report has been read.
+function loadReportRead() { if (currentModel?.modelId) clearPref(loadMark(currentModel.modelId)); }
+// What the mark has to say of the stored calculator that is about to open, null if nothing.
+function brokenLoad(modelId, path) {
+  let mark = null;
+  try { mark = JSON.parse(readPref(loadMark(modelId), "") || "null"); } catch (e) { /* not a mark */ }
+  if (!mark) return null;
+  const paste = mark.kind === "paste";
+  if (mark.sum) {
+    if (mark.sum !== stateSum(Mod.FS.readFile(path))) { clearPref(loadMark(modelId)); return null; }   // saved since: the load had ended
+    // From now on the calculator is used and saved: the message no longer depends on its sum.
+    mark = { kind: mark.kind, broken: paste
+      ? "The page was closed while text was being pasted. The calculator is as it was before pasting."
+      : `The page was closed while ${mark.name} was being loaded. The calculator is as it was before loading.` };
+    writePref(loadMark(modelId), JSON.stringify(mark));
+  }
+  if (mark.broken) return [paste ? "Pasting was broken off" : "Loading was broken off", mark.broken];
+  return mark.report ? [paste ? "Paste" : "Load program", mark.report] : null;
+}
+
 let checkpointKept = false;   // Lite: the last save reached only the page's checkpoint, which keeps the calculator
 async function saveSession(leaving = false) {
   const entry = currentModel;
+  if (guardedLoad?.running) return false;                           // the calculator of before the load stays stored
   if (!SESSIONS || !entry || !entry.modelId || !Mod || (!storageReady && !LITE) || !C.docAvail()) return false;
   const path = sessionPath(entry.modelId), copyKey = checkpointKey(EMU, entry.modelId);
   if (foreignCheckpoint(entry.modelId)) savedElsewhere.add(path);   // another tab is saving this calculator
@@ -2626,6 +2700,7 @@ async function saveSession(leaving = false) {
   const persisted = await persistBytes(path.slice(PERSIST.length + 1), bytes, timestamp) && !savedElsewhere.has(path);
   if (persisted && keptOriginal) keptOriginal.stored = true;
   checkpointKept = !persisted && checkpoint !== undefined;
+  if (HAS_LIF && (persisted || checkpointKept)) storedState = bytes;
   if (persisted && checkpoint !== undefined) LITE.clearCheckpoint(checkpoint);
   if (savedElsewhere.has(path)) {
     checkpointKept = false;
@@ -2656,7 +2731,7 @@ function saveWhenDue() {
   regularSave.timer = 0;
   const now = performance.now(), later = (ms) => { regularSave.timer = setTimeout(saveWhenDue, ms); };
   if (!SESSIONS || !storageReady || !regularSave.first) return;
-  if (!C.docAvail() || emulatorSwitchPending || regularSave.running || (currentModel && resumeGuardTripped(currentModel.modelId))) return later(500);
+  if (!C.docAvail() || emulatorSwitchPending || guardedLoad || regularSave.running || (currentModel && resumeGuardTripped(currentModel.modelId))) return later(500);
   const busy = heldKeys.size || heldPointer !== null || !Mod._emuIsAsleep() || now - regularSave.last < SAVE_IDLE;
   if (busy && now - regularSave.first < SAVE_LATEST) return later(100);
   if (regularSave.ended && now < regularSave.ended + (busy ? regularSave.pause : SAVE_PAUSE)) return later(100);
@@ -2724,6 +2799,7 @@ async function refreshSession(modelId) {
 }
 
 async function saveBeforeSwitch() {
+  if (guardedLoad?.running) { status("a program is being loaded", true); return false; }
   if (!SESSIONS || !storageReady || !currentModel?.modelId || !C.docAvail())
     return !HAS_CARDS || await preserveCards();
   try { if (await saveSession()) return true; }
@@ -5369,7 +5445,7 @@ function wireUI() {
   let hiddenSaveFailed = false;
   let savedBeforeUnload = false, left = false;   // this visit to the page is ending
   const saveOnHide = () => {
-    if (emulatorSwitchPending) return;
+    if (emulatorSwitchPending || guardedLoad?.running) return;
     if (LITE) releaseHeldKeys();
     const due = SESSIONS && !!currentModel?.modelId && (storageReady || !!LITE) && C.docAvail();
     saveSession(true).catch(() => false).then((saved) => { hiddenSaveFailed = due && !saved && !checkpointKept && !keptElsewhere(); });
@@ -5446,12 +5522,12 @@ function wireUI() {
   let pastingDigits = false;
   $("b-paste").onclick = async () => {
     if (typing39) { typing39.stop = true; return; }
-    if (pastingDigits) return;
+    if (pastingDigits || $("pastedlg")?.open) return;
     if (!C.docAvail()) { status("no calculator running", true); return; }
     const gen = loadGen;
     let text = null;
     if (DIRECT_PASTE) { try { text = await navigator.clipboard.readText(); } catch (e) { /* refused */ } }
-    if (!text) text = prompt("Paste text into the calculator:");
+    if (!text) text = HAS_LIF ? await pasteBox71() : prompt("Paste text into the calculator:");
     if (!text || gen !== loadGen || !C.docAvail()) return;
     const before = alerts;
     if (KEY_PASTE_MODELS.has(currentModel?.modelId)) {
@@ -5460,7 +5536,9 @@ function wireUI() {
       if (LITE && SESSIONS && gen === loadGen) await saveSession();
       return;
     }
-    if (LITE?.pasteDigits) {
+    if (HAS_LIF) {
+      if (!await paste71(text)) return;            // told
+    } else if (LITE?.pasteDigits) {
       if (pastingDigits) return;
       pastingDigits = true;
       try {
@@ -8168,6 +8246,10 @@ async function loadPrograms(files) {
       Mod.FS.writeFile(path, new Uint8Array(await files[i].arrayBuffer()));
       paths.push(path);
     }
+    if (!await beginLoad("load", files.length > 3 ? `${files[0].name} and ${files.length - 1} more files` : files.map((file) => file.name).join(", "))) {
+      status("nothing was loaded");
+      return;
+    }
     $("load-name").textContent = "";
     $("load-question").hidden = $("load-report").hidden = $("load-yes").hidden = $("load-no").hidden = $("load-ok").hidden = true;
     $("load-cancel").hidden = false;
@@ -8211,6 +8293,7 @@ async function loadPrograms(files) {
     $("load-question").hidden = $("load-yes").hidden = $("load-no").hidden = true;
     const kept = await keepLoadedDisks(root, drivesBefore);
     if (kept) report.report = `${report.report.replace(/\s+$/, "")}\n\n${kept}`;
+    await endLoad("load", report.fault ? report.report : "");
     $("load-report").textContent = report.report;
     $("load-report").hidden = false;
     $("load-ok").hidden = false;
@@ -8218,9 +8301,11 @@ async function loadPrograms(files) {
     $("load-ok").focus();
     globalThis.__emuwebLoadReport = report;
     await new Promise((resolve) => dlg.addEventListener("close", resolve, { once: true }));
+    if (report.fault) loadReportRead();
     Mod._emuLoadDone();
     status(report.report.split("\n")[0] || "Load program finished", report.fault);
   } finally {
+    await endLoad("load");      // one that did not begin
     try { Mod.FS.rmdirTree?.(root); } catch (e) { /* scratch */ }
     $("load-title").textContent = "Load program";
     loadBusy = false;
@@ -8228,6 +8313,152 @@ async function loadPrograms(files) {
   }
 }
 globalThis.__emuwebLoadPrograms = loadPrograms;
+
+// ---- HP-71B: Paste --------------------------------------------------------------
+// The rules are those of Emu71+ for Windows (LOADPROG.C, "Edit, Paste"). A text of one
+// line goes into the display, END LINE stays the user's key. Several lines are keyed in
+// one by one, each with END LINE, the next when the calculator is back at its command
+// line. Empty lines are left out. What cannot go in is told.
+const LINE71 = 95, DSPCHARS71 = 96;               // characters a line takes; those of the display buffer
+const PASTE_BUSY = "The calculator is busy: nothing was pasted. Paste again when the cursor blinks.";
+const read71 = (address, count) => {              // bytes, the low nibble first
+  const nibbles = cc("emuMemRead", "string", ["number", "number"], [address, 2 * count]);
+  return Array.from({ length: count }, (_, i) => parseInt(nibbles[2 * i + 1] + nibbles[2 * i], 16));
+};
+const cursor71 = () => read71(0x2F47E, 1)[0];
+const shown71 = () => read71(0x2F480, DSPCHARS71 - 1)
+  .map((code) => code >= 33 && code <= 126 ? String.fromCharCode(code) : " ").join("").replace(/ +$/, "");
+const atPrompt71 = () => cursor71() === 1 && read71(0x2F480, 1)[0] === 62;
+const cursorOff71 = () => (read71(0x2F479, 1)[0] & 4) !== 0;
+// A program runs, or waits in an INPUT, a WAIT or a PAUSE. Lite's engine does not tell.
+const programRuns71 = () => !LITE && (new Uint32Array(Mod.HEAPU8.buffer, Mod._emuDbgRegs(), 160)[159] & 2) !== 0;
+// The calculator came to rest: asleep at every look for 50 ms.
+async function rest71(limit) {
+  const begun = performance.now();
+  for (let since = 0; performance.now() - begun < limit; await new Promise((r) => setTimeout(r, 5))) {
+    const now = performance.now();
+    if (!C.docAvail()) return false;
+    if (!Mod._emuIsAsleep()) since = 0;
+    else if (!since) since = now;
+    else if (now - since >= 50) return true;
+  }
+  return false;
+}
+// The number of each line that is not empty, and its text.
+const lines71 = (text) => text.split(/\r\n|\r|\n/).map((line, i) => ({ number: i + 1, line })).filter(({ line }) => /[^ \t]/.test(line));
+// END LINE, until the calculator wakes up on it. False if it did not come to rest again.
+async function endLine71() {
+  for (let attempt = 0, woke = false; attempt < 4 && !woke; attempt++) {
+    const cycles = Mod._emuCycles();
+    C.keyDown(13);
+    woke = Boolean(await waitUntil(() => Mod._emuCycles() !== cycles, 250));
+    C.keyUp(13);
+    if (!woke) await new Promise((r) => setTimeout(r, 20));
+    if (!woke && attempt === 3) return false;
+  }
+  return rest71(15000);
+}
+// Pastes a text into the HP-71B. True when all of it went in.
+async function paste71(text) {
+  const lines = lines71(text), refuse = (message) => { status(message, true); return false; };
+  if (loadBusy) return refuse("a program is being loaded");
+  if (!lines.length) return refuse("the clipboard holds no text for the calculator");
+  const several = lines.length > 1, before = alerts;
+  const long = lines.find(({ line }) => line.length > LINE71);
+  if (several && long)
+    return refuse(`Line ${long.number} of the text has ${long.line.length} characters, a line of the HP-71B takes ${LINE71}. Nothing was pasted.`);
+  if (!several) {
+    const [{ line }] = lines;
+    const room = C.displayOn() && !cursorOff71() ? Math.min(LINE71, DSPCHARS71 - cursor71()) : LINE71;
+    if (line.length > room) {
+      if (!await rest71(1500)) return refuse(PASTE_BUSY);
+      return refuse(`The text has ${line.length} characters, the line of the HP-71B takes ${room} more. Nothing was pasted.`);
+    }
+    cc("emuSetPasteText", null, ["string"], [line]);
+    calculatorChanged();
+    cc("emuStackPaste", null, [], []);
+    return alerts === before;
+  }
+  loadBusy = true;
+  const dlg = $("loaddlg"), gen = loadGen;
+  let stopped = false;
+  try {
+    releaseHeldKeys();
+    releaseTerminalKeys();
+    if (!C.displayOn()) await pressKeys([27]);     // ON, as Paste has always done it
+    if (!await rest71(1500) || !C.displayOn() || cursorOff71()) return refuse(PASTE_BUSY);
+    if (!atPrompt71() || programRuns71() || shown71() !== ">")
+      return refuse(`Several lines go into an empty command line only, and the HP-71B shows "${shown71()}". Nothing was pasted.`);
+    if (!await beginLoad("paste", "")) { status("nothing was pasted"); return false; }
+    $("load-title").textContent = "Paste";
+    $("load-name").textContent = "";
+    $("load-question").hidden = $("load-report").hidden = $("load-yes").hidden = $("load-no").hidden = $("load-ok").hidden = true;
+    $("load-cancel").hidden = $("load-progress").hidden = false;
+    $("load-cancel").onclick = () => { stopped = true; };
+    $("load-progress").max = lines.length;
+    dlg.showModal();
+    calculatorChanged();
+    let fault = "";
+    for (const [at, { number, line }] of lines.entries()) {
+      if (stopped) {
+        fault = `Pasting was stopped before line ${number} of the text. That line and the ones after it were not typed.`;
+        break;
+      }
+      $("load-name").textContent = `The pasted text goes into the HP-71B. Line ${at + 1} of ${lines.length}.`;
+      $("load-progress").value = at;
+      const last = at === lines.length - 1, cursor = Math.min(line.length + 1, DSPCHARS71 - 1), told = alerts;
+      cc("emuSetPasteText", null, ["string"], [line]);
+      cc("emuStackPaste", null, [], []);
+      const written = await waitUntil(() => alerts !== told || cursor71() === cursor, 2000) && alerts === told;
+      const rested = written && await endLine71();
+      if (gen !== loadGen || !C.docAvail()) return false;
+      if (rested && atPrompt71() && !programRuns71()) continue;
+      const shown = shown71();
+      // the last line may leave its output in the display
+      if (last && rested && !shown.startsWith("ERR:") && !shown.startsWith(`>${line.trimEnd()}`)) break;
+      fault = `Pasting stopped at line ${number} of the text: the HP-71B shows "${shown}".${last ? "" : " The lines after it were not typed."}`;
+      break;
+    }
+    $("load-progress").hidden = $("load-cancel").hidden = true;
+    await endLoad("paste", fault);
+    if (!fault) return true;
+    $("load-name").textContent = "";
+    $("load-report").textContent = fault;
+    $("load-report").hidden = $("load-ok").hidden = false;
+    $("load-ok").focus();
+    await new Promise((resolve) => dlg.addEventListener("close", resolve, { once: true }));
+    loadReportRead();
+    return refuse(fault);
+  } finally {
+    await endLoad("paste");
+    if (dlg.open) dlg.close();
+    $("load-title").textContent = "Load program";
+    loadBusy = false;
+    canvas.focus({ preventScroll: true });
+  }
+}
+// The browser's own box for a text takes one line only.
+function pasteBox71() {
+  let dlg = $("pastedlg");
+  if (!dlg) {
+    dlg = document.createElement("dialog");
+    dlg.id = "pastedlg";
+    dlg.setAttribute("aria-labelledby", "paste-title");
+    dlg.innerHTML = '<h3 id="paste-title">Paste</h3><p class="dialog-note">Paste text into the calculator:</p>' +
+      '<textarea id="paste-text" rows="10" cols="50" spellcheck="false" aria-labelledby="paste-title" style="max-width:100%;box-sizing:border-box"></textarea>' +
+      '<form method="dialog" class="dialog-actions"><button value="cancel" id="paste-cancel">Cancel</button><button value="ok" id="paste-ok">Paste</button></form>';
+    document.body.append(dlg);
+  }
+  $("paste-text").value = dlg.returnValue = "";
+  return new Promise((resolve) => {
+    dlg.addEventListener("close", () => {
+      canvas.focus({ preventScroll: true });
+      resolve(dlg.returnValue === "ok" ? $("paste-text").value : null);
+    }, { once: true });
+    dlg.showModal();
+    $("paste-text").focus();
+  });
+}
 
 function wireLoadProgram() {
   $("b-load").onclick = () => $("f-load").click();

@@ -86,7 +86,9 @@ PASTE = """async ([line, wait, on, text]) => {
   Object.defineProperty(navigator, "clipboard", {value: {readText: async () => text}, configurable: true});
   window.prompt = () => text;
   status(""); const before = performance.now();
-  await $("b-paste").onclick();
+  const done = $("b-paste").onclick();
+  if ($("pastedlg")?.open) { $("paste-text").value = text; $("paste-ok").click(); }   // no clipboard here
+  await done;
   const held = Math.round(performance.now() - before);
   await sleep(300);
   lastCopied = ""; const said = $("status").textContent; cc("emuStackCopy", null, [], []);

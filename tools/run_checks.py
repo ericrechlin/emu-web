@@ -154,6 +154,9 @@ CHECKS = [
     ("start-help-firefox", "browser", [PY, "tools/test_start_help.py", "--browser", "firefox"]),
     ("emu71-paste", "browser", [PY, "tools/test_emu71_paste.py", "--base", BASE]),
     ("emu71-paste-coop", "browser", [PY, "tools/test_emu71_paste.py", "--base", BASE, "--build", "coop"]),
+    ("emu71-broken-load", "browser", [PY, "tools/test_emu71_broken_load.py", "--base", BASE]),
+    ("emu71-broken-load-coop", "browser", [PY, "tools/test_emu71_broken_load.py", "--base", BASE, "--build", "coop"]),
+    ("emu71-broken-load-firefox", "browser", [PY, "tools/test_emu71_broken_load.py", "--base", BASE, "--browser", "firefox"]),
     ("emu71-paste-large-screen", "browser", [PY, "tools/test_emu71_paste.py", "--base", BASE, "--large-screen"]),
     ("emu71-drive-write", "browser", [PY, "tools/test_emu71_drive_write.py", "--base", BASE]),
     ("emu71-drive-write-coop", "browser", [PY, "tools/test_emu71_drive_write.py", "--base", BASE, "--build", "coop"]),
@@ -220,6 +223,7 @@ CHECKS = [
     ("lite-nested-objects", "lite", [PY, "tools/test_nested_objects.py", "--lite", "{lite-package}"]),
     ("lite-28c-memory", "lite", [PY, "tools/test_28c_memory.py", "--lite", "{lite-package}"]),
     ("lite-paste", "lite", [PY, "tools/test_emu71_paste.py", "--lite", "{lite-package}/71b.html"]),
+    ("lite-broken-load", "lite", [PY, "tools/test_emu71_broken_load.py", "--lite", "{lite-package}"]),
     ("lite-drive-write", "lite", [PY, "tools/test_emu71_drive_write.py", "--lite", "{lite-package}/71b.html"]),
     ("lite-cut-disk", "lite", [PY, "tools/test_emu71_cut_disk.py", "--lite", "{lite-package}/71b.html"]),
     ("lite-foreign-journal", "lite", [PY, "tools/test_emu71_foreign_journal.py", "--lite", "{lite-package}/71b.html"]),
@@ -248,6 +252,7 @@ SECONDS = {"keyboard-symbols-graphing": 870, "keyboard-symbols-49": 275, "keyboa
            "open-state": 420, "state-models": 300, "open-state-firefox": 420, "lite-open-state": 200, "lite-open-state-firefox": 200,
            "own-rom": 150, "own-rom-firefox": 150, "lite-own-rom": 60,
            "28c-memory": 480, "28c-memory-firefox": 480, "lite-28c-memory": 360,
+           "emu71-broken-load": 1500, "emu71-broken-load-coop": 1500, "emu71-broken-load-firefox": 1500, "lite-broken-load": 1500,
            "emu71-paste": 240, "emu71-paste-large-screen": 300, "emu71-paste-coop": 240, "lite-paste": 240,
            "emu71-drive-write": 180, "emu71-drive-write-coop": 180, "lite-drive-write": 180,
            "emu71-cut-disk": 120, "emu71-cut-disk-coop": 120, "lite-cut-disk": 120, "emu71-foreign-journal": 240, "emu71-foreign-journal-coop": 240, "lite-foreign-journal": 240, "emu71-first-disk": 240, "emu71-missing-image": 300, "emu71-missing-image-coop": 300, "lite-missing-image": 240, "emu71-first-disk-coop": 240, "lite-first-disk": 60,
@@ -376,6 +381,8 @@ def main():
         if name == "package-notices" and args.lite_package:
             command += ["--lite", args.lite_package]
         # The checks run in the repository's folder: a relative path means the caller's.
+        if "broken-load" in name and args.life_dir:
+            command += ["--lex", os.path.join(os.path.abspath(args.life_dir), "LIFELEX.dat")]
         if name in ("emu71-bigscreen", "emu71-main-ram") and args.life_dir:
             command += ["--life-dir", os.path.abspath(args.life_dir)]
         if name == "emu71-bigscreen" and args.reversi:
