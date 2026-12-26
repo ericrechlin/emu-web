@@ -5,7 +5,8 @@ the Large Screen and HP-IL groups; speed,
 sound and the state buttons are in Settings; Factory reset is in Reset; KML
 Log and About are dialogs of Help's menu.
 """
-_DIALOGS = {"appearancedlg": "#b-appearance", "settingsdlg": "#b-settings", "resetdlg": "#b-reset"}
+_DIALOGS = {"appearancedlg": "#b-appearance", "settingsdlg": "#b-settings", "resetdlg": "#b-reset",
+            "settings": "#settings-link"}  # Lite
 _HELP = ("kmllog", "about")
 
 

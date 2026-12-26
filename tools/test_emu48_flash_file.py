@@ -190,7 +190,8 @@ def way(browser, args, name, address, model):
             page.reload()
             ready(calc)
             same(str(777 + turn), objects, f"after reload {turn}")
-        patch = page.evaluate(PATCH)
+        # Lite omits the KML log. The comparisons above read the actual flash objects.
+        patch = "no KML log in Lite" if args.lite else page.evaluate(PATCH)
         if name == "other":
             state = download(page)
             assert state.endswith(FLASH_MAGIC), "no flash pages in the state"
