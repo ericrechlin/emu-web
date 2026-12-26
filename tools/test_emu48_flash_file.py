@@ -3,7 +3,7 @@
 GPL-2.0-or-later.
 
     python3 tools/test_emu48_flash_file.py http://127.0.0.1:8000/ [--build coop] [--browser firefox]
-        [--model 49G|49g+|48gII] [--old URL] [--only WAY ...]
+        [--model 49G|49g+|48gII] [--old URL] [--pair ROM STATE] [--only WAY ...]
     python3 tools/test_emu48_flash_file.py --lite PACKAGE [--browser firefox]
 
 included      the ROM that comes with the page
@@ -15,6 +15,8 @@ other         as moved; then the state is changed so that its fingerprint does n
               another ROM file: what the page did with such states must stay
 old-included, old-moved   (with --old, the address of version 1.0) as included and moved, but
               version 1.0 stored the calculator that this version opens
+pair          (with --pair ROM STATE) as moved, with files that Emu48+ itself wrote: 41 in port 2 as
+              BEFORE and in the variable VBEFORE, 777 on the stack
 The HP 48gII has no port 2 for the user: there only the stack and a variable are looked at.
 """
 import argparse
@@ -134,6 +136,13 @@ def way(browser, args, name, address, model):
             upload(page, state)
             page.wait_for_timeout(1500)
             same("776", objects, "the state from version 1.0")
+        elif name == "pair":
+            rom, state = (Path(file).read_bytes() for file in args.pair)
+            calc.own_rom(rom)
+            objects["BEFORE"] = "41"
+            upload(page, state)
+            page.wait_for_timeout(1500)
+            same("777", objects, "the files from Emu48+")
         elif name != "included":
             rom = plain = bytes(page.evaluate("[...Mod.FS.readFile(ASSET_DIR + '/rom.49g')]"))
             if name != "same":
@@ -193,6 +202,8 @@ def run(args, address):
     ways = ["included", "same", "filled", "moved"] + (["other"] if args.model != "48gII" else [])
     if args.old:
         ways += ["old-included", "old-moved"]
+    if args.pair:
+        ways.append("pair")
     with sync_playwright() as playwright, getattr(playwright, args.browser).launch() as browser:
         for name in args.only or ways:
             try:
@@ -211,6 +222,7 @@ def main():
     parser.add_argument("--browser", choices=("chromium", "firefox"), default="chromium")
     parser.add_argument("--model", choices=("50g", "49g+", "49G", "48gII"), default="50g")
     parser.add_argument("--old", help="the address of version 1.0")
+    parser.add_argument("--pair", nargs=2, metavar=("ROM", "STATE"), help="files of the 50g written by Emu48+")
     parser.add_argument("--only", nargs="+")
     parser.add_argument("--lite", help="the Lite package (ZIP or folder)")
     args = parser.parse_args()
