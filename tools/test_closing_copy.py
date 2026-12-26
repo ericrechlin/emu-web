@@ -39,7 +39,7 @@ def reopen(browser, base, download, card, expected="333"):
         tabs.ctx.close()
 
 
-def close_after_store(page):
+def close_after_store(page, observe):
     """Use the normal save timer. Close just after a confirmed STO."""
     page.evaluate("""text => {
         cc("emuSetPasteText", null, ["string"], [text]);
@@ -57,6 +57,13 @@ def close_after_store(page):
     page.mouse.down()
     page.wait_for_timeout(120)
     page.mouse.up()
+    if not observe:
+        # No explicit flush or inspection of calculator memory. The
+        # reopened file and the separate card must both prove the STO.
+        page.wait_for_timeout(420)
+        with page.expect_event("close"):
+            page.close(run_before_unload=True)
+        return
     page.wait_for_timeout(235)
     page.wait_for_function("""text => {
         cc("emuCardsFlush", "number", [], []);
@@ -74,7 +81,7 @@ def close_after_store(page):
     print("Closed after STO", round(age), "ms from key release", flush=True)
 
 
-def competing(tabs, card, warned, delayed=False, immediate=False):
+def competing(tabs, card, warned, delayed=False, immediate=False, observe=True):
     first = tabs.open("48gx")
     if card:
         tabs.insert(first, 2, True)
@@ -98,7 +105,7 @@ def competing(tabs, card, warned, delayed=False, immediate=False):
     if immediate:
         enter(b, "333")
         assert value(b) == "333"
-        close_after_store(b)
+        close_after_store(b, observe)
     elif card:
         tabs.store(b, 2, "B", SECOND)
     if not immediate:
@@ -265,6 +272,7 @@ def main():
     parser.add_argument("--browser", default="chromium", choices=("chromium", "firefox"))
     parser.add_argument("--delayed-only", action="store_true")
     parser.add_argument("--names-only", action="store_true")
+    parser.add_argument("--no-flush-only", action="store_true")
     args = parser.parse_args()
     failures = 0
     with sync_playwright() as pw, getattr(pw, args.browser).launch() as browser:
@@ -273,10 +281,13 @@ def main():
                            ("unanswered with a card", lambda t: competing(t, True, False)),
                            ("Stay here with a card", lambda t: competing(t, True, True)),
                            ("just after STO", lambda t: competing(t, True, True, immediate=True)),
+                           ("STO without a flush", lambda t: competing(t, True, True, immediate=True, observe=False)),
                            ("delayed save after another family", lambda t: competing(t, True, False, delayed=True))):
             if args.delayed_only and not name.startswith(("delayed", "single exit")):
                 continue
             if args.names_only and name != "independent":
+                continue
+            if args.no_flush_only and name != "STO without a flush":
                 continue
             tabs = Tabs(browser, args.base)
             try:
