@@ -262,6 +262,7 @@ SECONDS = {"keyboard-symbols-graphing": 870, "keyboard-symbols-49": 275, "keyboa
 MANUAL = {
     "test_emu71_drive_from_1_0.py": "needs the packages of version 1.0 and of this one; a drive image that 1.0 wrote to",
     "test_hosting.py": "needs --package DIR (an unpacked release); each hosting path, Chromium and Firefox",
+    "test_update_from_1_0.py": "needs the unpacked packages of version 1.0 and of this one with the dates of their ZIP files, Chromium and Firefox",
     "test_saved_by_1_0.py": "needs the unpacked packages of version 1.0 and of this one, web and Lite, Chromium and Firefox",
     "test_back_to_1_0.py": "needs the unpacked packages of version 1.0 and of this one, web and Lite, Chromium and Firefox",
     "test_update_cache.py": "stages two releases; the update shows the new faceplate",
