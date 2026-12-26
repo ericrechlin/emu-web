@@ -3203,13 +3203,23 @@ function gridBounds() {
   const width = (cells - 1) * spacing + cols * dx, height = rows * dy;
   if (cols <= 0 || rows <= 0 || dx <= 0 || dy <= 0 || x < 0 || y < 0 ||
       x + width > canvas.width || y + height > canvas.height) return null;
-  return { x, y, width, height, cells, cols, rows, spacing, dx, dy,
+  return { x, y, width, height, cells, cols, rows, spacing, dx, dy, glass,
     color: "#" + glass.toString(16).padStart(6, "0") };
 }
 
 function drawGrid(lcd) {
   const { cells, cols, rows, dx, spacing, x, y, height } = lcd;
   const scale = lcdCanvas.width / lcd.width, h = lcdCanvas.height;
+  // On the 48 family the off-dot color follows the contrast register.
+  if (EMU === "emu48") {
+    const ptr = Mod._emuLcdGrid();
+    if (!ptr) return;
+    const glass = new Int32Array(Mod.HEAPU8.buffer, ptr, 9)[8];
+    if (lcd.glass !== glass) {
+      lcd.glass = glass;
+      lcd.color = "#" + glass.toString(16).padStart(6, "0");
+    }
+  }
   lcdContext.fillStyle = lcd.color;
   for (let cell = 0; cell < cells; ++cell) {
     const offset = cell * spacing;

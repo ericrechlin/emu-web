@@ -47,6 +47,8 @@ def check(browser, args, model, width, height, ratio):
         label = page.locator("#grid-label")
         if model in ("10b", "20s", "21s"):
             assert label.is_hidden() and page.evaluate("Mod._emuLcdGrid() === 0")
+            if args.pictures:
+                page.screenshot(path=args.pictures / f"{args.browser}-{model}-segment.png")
             print("PASS", model, "segment artwork has no grid", flush=True)
             return
         assert label.is_visible() and not page.locator("#lcd-grid").is_checked()
@@ -59,6 +61,22 @@ def check(browser, args, model, width, height, ratio):
         if args.pictures:
             page.screenshot(path=args.pictures / f"{name}.png")
             page.locator("#screen-lcd").screenshot(path=args.pictures / f"{name}-lcd.png")
+        if model == "48gx":
+            for contrast in ("C0", "F0"):
+                page.evaluate("v => cc('emuMemWrite', 'number', ['number', 'string'], [0x101, v])", contrast)
+                page.wait_for_timeout(300)
+                assert page.evaluate("""() => {
+                    drawSnappedLcd();
+                    const p = Mod._emuLcdGrid();
+                    return p && gridLayout.glass === new Int32Array(Mod.HEAPU8.buffer, p, 9)[8];
+                }""")
+        if model == "71b":
+            assert page.evaluate("selectKml('real71b-terminal.kml', {fresh:true})")
+            page.wait_for_function("terminalFace && lcdCanvas.hidden && !faceStarting()")
+            page.locator("#b-appearance").click()
+            assert label.is_hidden()
+            if args.pictures:
+                page.screenshot(path=args.pictures / f"{name}-terminal.png")
         if model == "42s":
             page.evaluate("$('compact-mode').click()")
             page.wait_for_function("currentModel.kml.includes('compact') && !faceStarting()")
