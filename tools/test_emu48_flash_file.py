@@ -113,15 +113,16 @@ def way(browser, args, name, address, model):
         page, wrong = calc.page, []
 
         def same(stack, objects, when):
-            got = page.evaluate(STACK)
-            if got != stack:
-                wrong.append(f"{when}: stack {got!r}, not {stack!r}")
+            """Expected and found, in the log for every step."""
+            wanted, found = {"stack": stack}, {"stack": page.evaluate(STACK)}
             for label, content in objects.items():
                 for place in ([f":2:{label}"] if calc.flash() else []) + [f"'V{label}'"]:
-                    got = calc.rpl(f"IFERR {place} RCL THEN DROP 0 END")
-                    if got != content:
-                        wrong.append(f"{when}: {place} {got!r}, not {content!r}")
+                    wanted[place] = content
+                    found[place] = calc.rpl(f"IFERR {place} RCL THEN DROP 0 END")
                 calc.rpl(f"CLEAR {stack or ''}".strip())
+            wrong.extend(f"{when}: {place} {found[place]!r}, not {wanted[place]!r}"
+                         for place in wanted if found[place] != wanted[place])
+            print(f"  {model} {name}, {when}: expected {wanted}, found {'the same' if found == wanted else found}", flush=True)
 
         objects = {}
         if old:
