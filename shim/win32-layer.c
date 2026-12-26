@@ -3380,6 +3380,11 @@ static void insertTimer(struct timerEvent *newTimer) {
 #endif
 }
 
+// Held while a callback runs, and by a save (shim/emscripten/snapshot.c).
+static pthread_mutex_t timerCallLock = PTHREAD_MUTEX_INITIALIZER;
+void emuwebTimersHold(void) { pthread_mutex_lock(&timerCallLock); }
+void emuwebTimersRelease(void) { pthread_mutex_unlock(&timerCallLock); }
+
 static void *timerThreadStart(void *lpThreadParameter) {
 	TIMER_LOGD("timerThreadStart() START");
 	pthread_mutex_lock(&timerEventsLock);
@@ -3419,7 +3424,9 @@ static void *timerThreadStart(void *lpThreadParameter) {
 			pthread_mutex_unlock(&timerEventsLock);
 
 			// Call the timer callback now!
+			pthread_mutex_lock(&timerCallLock);
 			fptc((UINT) timerId, 0, (DWORD) dwUser, 0, 0);
+			pthread_mutex_unlock(&timerCallLock);
 #ifdef EMUWEB_COOP
 			// Overdue callbacks must share the browser thread with input and painting.
 			coop_yield_if_slice_ended();

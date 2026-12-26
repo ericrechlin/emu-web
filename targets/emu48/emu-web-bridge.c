@@ -22,6 +22,7 @@
 #include "emu-web-flash.h"
 #include "win32-layer.h"
 #include <emscripten.h>
+#include "../../shim/emscripten/snapshot.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -484,9 +485,10 @@ int emuFileSave(void) {
 	// szBufferFilename must be set before calling this (open or saveAs).
 	BOOL result = FALSE;
 	if (bDocumentAvail) {
-		PauseForCards();
+		const BOOL live = SnapshotBegin();
+		if (!live) PauseForCards();
 		result = FlushCards() && WebFlashSave(szCurrentFilename, FALSE);
-		SwitchToState(SM_RUN);
+		if (live) SnapshotEnd(); else SwitchToState(SM_RUN);
 	}
 	return result;
 }
@@ -495,10 +497,11 @@ EMSCRIPTEN_KEEPALIVE
 int emuFileSaveAs(const char *newStateFilename) {
 	BOOL result = FALSE;
 	if (bDocumentAvail) {
-		PauseForCards();
+		const BOOL live = SnapshotBegin();
+		if (!live) PauseForCards();
 		_tcscpy(szBufferFilename, newStateFilename);
 		result = FlushCards() && WebFlashSave(szBufferFilename, TRUE);
-		SwitchToState(SM_RUN);
+		if (live) SnapshotEnd(); else SwitchToState(SM_RUN);
 	}
 	return result;
 }

@@ -24,6 +24,7 @@
 #include "core/debugger.h"
 #include "win32-layer.h"
 #include <emscripten.h>
+#include "../../shim/emscripten/snapshot.h"
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
@@ -731,9 +732,10 @@ int emuFileSave(void) {
 	// szBufferFilename must be set before calling this (open or saveAs).
 	BOOL result = FALSE;
 	if (bDocumentAvail) {
-		SwitchToState(SM_INVALID);
+		const BOOL live = SnapshotBegin();
+		if (!live) SwitchToState(SM_INVALID);
 		result = SaveDocument();
-		SwitchToState(SM_RUN);
+		if (live) SnapshotEnd(); else SwitchToState(SM_RUN);
 	}
 	return result;
 }
@@ -742,10 +744,11 @@ EMSCRIPTEN_KEEPALIVE
 int emuFileSaveAs(const char *newStateFilename) {
 	BOOL result = FALSE;
 	if (bDocumentAvail) {
-		SwitchToState(SM_INVALID);
+		const BOOL live = SnapshotBegin();
+		if (!live) SwitchToState(SM_INVALID);
 		_tcscpy(szBufferFilename, newStateFilename);
 		result = SaveDocumentAs(szBufferFilename);
-		SwitchToState(SM_RUN);
+		if (live) SnapshotEnd(); else SwitchToState(SM_RUN);
 	}
 	return result;
 }

@@ -3,6 +3,7 @@
 #include "core/Emu48.h"
 #include "core/io.h"
 #include "emu-web-cards.h"
+#include "../../shim/emscripten/snapshot.h"
 #include <emscripten.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -148,9 +149,15 @@ BOOL FlushCards(void)
 
 EMSCRIPTEN_KEEPALIVE int emuCardsFlush(void)
 {
-	UINT oldState = PauseForCards();
-	BOOL ok = FlushCards();
-	restoreState(oldState);
+	BOOL ok;
+	if (SnapshotBegin()) {
+		ok = FlushCards();
+		SnapshotEnd();
+	} else {
+		UINT oldState = PauseForCards();
+		ok = FlushCards();
+		restoreState(oldState);
+	}
 	EMUWEB_RET(ok);
 }
 
