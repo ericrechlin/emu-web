@@ -913,9 +913,8 @@ function emu48StateSkin(path) {
   return { standard };
 }
 
-// Two tabs can run the same model. Each knows the times of the sessions it
-// loaded or saved itself; a stored session with another time was saved by
-// another tab, and this tab must not write over it.
+// A quick copy can follow other saves from this page, including pending ones.
+// Only the last confirmed baseline identifies the session in IndexedDB.
 const isSession = (path) => path.startsWith(`${PERSIST}/sessions/`) && !path.includes(".set-aside");
 const ownTimes = new Map();        // session path -> all times that are this tab's own
 const savedElsewhere = new Set();  // session paths another tab has saved since; this tab no longer saves them
@@ -1011,7 +1010,7 @@ function sessionFileSystem(idbfs) {
       if (quick) { expectTime(path, +(baseline[path]?.timestamp ?? 0)); return write(); }
       idbfs.loadRemoteEntry(files, path, (err, stored) => {
         if (err) fail(err);
-        else if (stored && !isOwnTime(path, +stored.timestamp)) taken.push([path, stored]);
+        else if (stored && +stored.timestamp !== +baseline[path]?.timestamp) taken.push([path, stored]);
         else write();
       });
     };
@@ -1102,7 +1101,7 @@ function sessionFileSystem(idbfs) {
         if (err) return reject(err);
         idbfs.loadRemoteEntry(store(db, "readonly"), path, (err, stored) => {
           if (err) reject(err);
-          else resolve(stored && !isOwnTime(path, +stored.timestamp) ? stored : null);
+          else resolve(stored && +stored.timestamp !== +baseline[path]?.timestamp ? stored : null);
         });
       }));
     },

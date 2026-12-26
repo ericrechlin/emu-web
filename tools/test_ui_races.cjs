@@ -510,3 +510,53 @@ test('a second restore after a failed write keeps the only durable copy', async 
   assert.equal(run('Mod.FS.readFile(path)[0]'), 2);
   assert.ok(!run('storedCheckpoint(key)'));
 });
+
+test('a proposed timestamp never gives a second tab ownership of a save', async () => {
+  const path = '/persist/sessions/emu42-42S.e42';
+  let stored;
+  function open(value) {
+    const {run, api, files} = saved42();
+    // One record, with the index read before the speculative put. An abort
+    // rolls back that put and the page retries in a new transaction.
+    const db = {transaction() {
+      const before = stored;
+      let aborted = false;
+      const tx = {abort() { aborted = true; }, objectStore() { return store; }};
+      const store = {transaction: tx, index: () => ({getAllKeys(date) {
+        const request = {result: +before.timestamp === +date ? [path] : []};
+        queueMicrotask(() => request.onsuccess());
+        return request;
+      }})};
+      setImmediate(() => {
+        if (!aborted) return tx.oncomplete();
+        stored = before;
+        tx.onabort({type:'abort', preventDefault() {}, target:{error:null}});
+      });
+      return tx;
+    }};
+    const stamp = () => run('Mod.FS.stat(path).mtime');
+    run(`idb => {
+      Mod.sessionFiles = sessionFileSystem(idb);
+      Mod.FS.syncfs = (populate, done) => Mod.sessionFiles.syncfs({mountpoint:PERSIST}, populate, done);
+      Mod.FS.syncfs(true, () => {});
+    }`)({
+      syncfs: (_, pop, done) => done(null),
+      getDB: (_, done) => done(null, db),
+      getLocalSet: (_, done) => done(null, {entries:{[path]:{timestamp:stamp()}}}),
+      loadLocalEntry: (p, done) => done(null, {timestamp:stamp(), contents:files.get(p)}),
+      storeLocalEntry: (p, entry, done) => { files.set(p, entry.contents); done(null); },
+      loadRemoteEntry: (_, p, done) => done(null, stored),
+      storeRemoteEntry: (_, p, entry, done) => { stored=entry; done(null); }
+    });
+    api.native('fileSaveAs', f => { files.set(f, Uint8Array.of(value)); return 1; });
+    return clock => run('Date.now = () => ' + clock + '; saveSession()');
+  }
+  for (const [one, two] of [[200,201], [200,200], [80,90]]) {
+    stored = {timestamp:new Date(100), contents:Uint8Array.of(1)};
+    const first = open(2), second = open(3);
+    assert.equal(await first(one), true);
+    assert.equal(await second(two), false, 'clocks ' + [one,two]);
+    assert.equal(stored.contents[0], 2);
+    assert.equal(await first(one + 10), true);
+  }
+});
