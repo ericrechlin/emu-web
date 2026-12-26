@@ -316,6 +316,23 @@ def kept_28c(page, before, report, what, pictures=None):
     report(len(names) == 1 and f"kept in this browser as {names[0]}." in said, f"28C, the original is stored as it was and named: {what}", [names, said])
 
 
+def damaged(page):
+    """A state that 1.0 saved in its first pause, and the same for the browser's own copy."""
+    fill(page)
+    with page.expect_download() as download:     # its first pause
+        page.evaluate("$('b-save').click()")
+    state = Path(download.value.path()).read_bytes()
+    page.wait_for_timeout(1000)
+    page.reload()                                # a new one for the browser's own copy
+    ready(page, "28C")
+    page.evaluate("$('b-new').click()")
+    page.locator("#confirm-ok").click()
+    page.wait_for_timeout(5500)
+    fill(page)
+    hide(page)
+    return state
+
+
 def stack_28c(playwright, args, port, report):
     """HP-28C: 1.0 saved a new calculator with the data of both modules in one."""
     profile, place = tempfile.mkdtemp(prefix="emu-web-profile-"), Path(tempfile.mkdtemp(prefix="emu-lite-place-"))
@@ -346,18 +363,16 @@ def stack_28c(playwright, args, port, report):
 
     try:
         page = visit(args.old)
-        fill(page)
-        with page.expect_download() as download:     # its first pause
-            page.evaluate("$('b-save').click()")
-        state = Path(download.value.path()).read_bytes()
-        page.wait_for_timeout(1000)
-        page.reload()                                # a new one for the browser's own copy
-        ready(page, "28C")
-        page.evaluate("$('b-new').click()")
-        page.locator("#confirm-ok").click()
-        page.wait_for_timeout(5500)
-        fill(page)
-        hide(page)
+        if not args.lite:
+            state = damaged(page)
+            if args.state:
+                args.state.write_bytes(state)
+        else:
+            # Lite 1.0 did not save it so by itself: the page's file is put in the place of its saved calculator.
+            state = args.state.read_bytes()
+            page.evaluate("""async bytes => { saveSession = async () => false; await persistQueue; Mod.FS.mkdirTree(`${PERSIST}/sessions`);
+                Mod.FS.writeFile(sessionPath("28C"), Uint8Array.from(bytes)); if (!await syncPersist()) throw new Error("not stored");
+                for (const key of Object.keys(localStorage)) if (/:checkpoint/.test(key)) localStorage.removeItem(key); }""", list(state))
         page.close(run_before_unload=True)
         ctx.close()
         site.stop()
@@ -380,10 +395,14 @@ def stack_28c(playwright, args, port, report):
         page = visit(args.new)
         report(bytes(page.evaluate(SESSION)) == session, "28C, storage refused: the next visit finds the original")
 
-        for what, old in (("the calculator in the browser", session), ("the state file", state)):
+        at = 20 + int.from_bytes(state[16:20], "little") + 4        # the window's place, the first field of the calculator
+        # Another file than the calculator in the browser: what is kept already is not told again.
+        other = state[:at] + bytes([100]) + state[at + 1:]
+        assert other != session
+        for what, old in (("the calculator in the browser", session), ("the state file", other)):
             try:
                 if what == "the state file":
-                    opened(page, "saved.bin", state)
+                    opened(page, "saved.bin", other)
                 kept_28c(page, old, report, what, args.pictures)
                 total(page, "saved by 1.0 in its first pause")
                 hide(page)
@@ -399,7 +418,6 @@ def stack_28c(playwright, args, port, report):
                 report(False, f"28C, {what}", str(error).splitlines()[0][:200])
 
         # Two tabs, each with another file, and neither knows what the other one keeps.
-        at = 20 + int.from_bytes(state[16:20], "little") + 4        # the window's place, the first field of the calculator
         files = [state[:at] + bytes([number]) + state[at + 1:] for number in (101, 102)]
         page.close()
         pages = [visit(args.new, query="?sessions=off") for _ in range(2)]
@@ -484,6 +502,7 @@ def main():
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--lite", action="store_true")
     parser.add_argument("--pictures", type=Path, help="a folder for pictures of the HP-28C's message")
+    parser.add_argument("--state", type=Path, help="28c-stack: the page writes the state of 1.0 there, Lite reads it")
     parser.add_argument("--same-names", action="store_true", help="control: the originals of two tabs have one name, and one is lost")
     args = parser.parse_args()
     results = []
