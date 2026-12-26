@@ -9039,6 +9039,7 @@ async function loadPrograms(files) {
   try {
     releaseHeldKeys();
     releaseTerminalKeys();
+    if (!await line71()) { status("The calculator is busy: nothing was loaded. Load again when the cursor blinks.", true); return; }
     Mod.FS.mkdirTree(root);
     for (let i = 0; i < files.length; i++) {
       const dir = `${root}/${i}`;
@@ -9147,6 +9148,15 @@ async function rest71(limit) {
   }
   return false;
 }
+// Without a blinking cursor the core presses ON before it pastes or loads, which breaks off
+// what runs: a program, or a COPY to a disk. So the page waits for the line first.
+async function line71() {
+  const gen = loadGen, until = performance.now() + 1500;
+  do {
+    if (!await rest71(until - performance.now()) || gen !== loadGen) return false;
+  } while (!Mod._emuPasteReady());
+  return true;
+}
 // The number of each line that is not empty, and its text. A tab or a non-breaking space is a blank.
 const lines71 = (text) => text.replace(/^\uFEFF/, "").replace(/[\t\u00A0]/g, " ").split(/\r\n|\r|\n/).map((line, i) => ({ number: i + 1, line })).filter(({ line }) => /[^ ]/.test(line));
 // The line stands in the display as it was pasted, with the cursor behind it.
@@ -9195,12 +9205,7 @@ async function paste71(text) {
       if (!await rest71(1500)) return refuse(PASTE_BUSY);
       return refuse(`The text has ${line.length} characters, the line of the HP-71B takes ${room} more. Nothing was pasted.`);
     }
-    // Without a blinking cursor the core presses ON, which breaks off what runs:
-    // a program, or a COPY to a disk. So the page waits for the line first.
-    const gen = loadGen, until = performance.now() + 1500;
-    do {
-      if (!await rest71(until - performance.now()) || gen !== loadGen) return refuse(PASTE_BUSY);
-    } while (!Mod._emuPasteReady());
+    if (!await line71()) return refuse(PASTE_BUSY);
     cc("emuSetPasteText", null, ["string"], [line]);
     calculatorChanged();
     cc("emuStackPaste", null, [], []);

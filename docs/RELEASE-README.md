@@ -217,7 +217,7 @@ U+00FF without a match becomes one `?`, even for an emoji. The HP-71B
 checks all the text first. It names any unsupported character and leaves
 the input line untouched.
 
-On the HP-71B, **Paste** waits for the blinking cursor. While a program or
+On the HP-71B, **Paste** and **Load program** wait for the blinking cursor. While a program or
 a command runs, the page says that the calculator is busy.
 
 If the page ever hangs or crashes while it resumes a model's saved

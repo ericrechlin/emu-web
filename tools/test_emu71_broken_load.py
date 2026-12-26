@@ -407,7 +407,9 @@ def while_running(page, action):
     if action != "Load program":
         return pasted(page, "DISP 9988" if action == "Paste" else "DISP 9988\nDISP 9989")
     page.evaluate(LOAD, ["LOADED.txt", "10 DISP 9988\n"])
-    until(page, "!$('load-ok').hidden && $('loaddlg').open", 15, "the load report")
+    until(page, "loadEnded || !$('load-ok').hidden && $('loaddlg').open", 15, "the load report")
+    if page.evaluate("loadEnded"):
+        return page.evaluate("$('status').textContent")
     said = page.locator("#load-report").inner_text()
     page.locator("#load-ok").click()
     until(page, "loadEnded", 10, "the end of the load")
