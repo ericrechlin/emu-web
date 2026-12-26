@@ -343,16 +343,6 @@ int emuFileNew(const char *kmlFilename, const char *kmlFolder) {
 	return result;
 }
 
-// The core asks while it can still restore the previous document.
-EM_JS(int, js_keep_original, (void), {
-	try { return globalThis.emuBridge && globalThis.emuBridge.keepOriginal ? globalThis.emuBridge.keepOriginal() : 0; }
-	catch (err) { console.warn("could not keep the state", err); return 0; }
-});
-
-BOOL KeepSharedRamOriginal(VOID) {
-	return js_keep_original() ? TRUE : FALSE;
-}
-
 EMSCRIPTEN_KEEPALIVE
 int emuFileOpen(const char *stateFilename, const char *kmlFolder) {
 	if (bDocumentAvail) {

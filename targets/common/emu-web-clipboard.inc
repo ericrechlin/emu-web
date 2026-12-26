@@ -1,5 +1,5 @@
 // Clipboard for the byte-oriented calculator stacks. GPL-2.0-or-later.
-#include "core/HPPASTE.H"
+#include "hp-symbols.h"
 
 static unsigned clipboardModel(void) {
 #if EMUXX == 42

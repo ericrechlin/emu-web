@@ -203,31 +203,6 @@ static VOID PutPages(const FlashSnapshot *snapshot)
 	}
 }
 
-// While a state is opened, with a guarded patch applied: would the ROM have the
-// state's fingerprint with the state's own flash pages, as OpenDocument compares
-// it after WebFlashRestore()? The mapped pages are back in every case.
-BOOL WebFlashFitsState(VOID)
-{
-	if (!incoming.records || cCurrentRomType != Chipset.type || !pbyRomDirtyPage ||
-		memcmp(romDigest, incoming.footer.digest, sizeof romDigest)) return FALSE;
-	BYTE *mapped = malloc(incoming.footer.count * ROMPAGESIZE);
-	if (!mapped) return FALSE;
-
-	WORD crc;
-	UpdatePatches(FALSE);
-	for (DWORD i = 0; i < incoming.footer.count; ++i)
-		memcpy(mapped + i * ROMPAGESIZE, pbyRom + PageOf(&incoming, i) * ROMPAGESIZE, ROMPAGESIZE);
-	PutPages(&incoming);
-	UpdatePatches(TRUE);
-	BOOL fits = CrcRom(&crc) && crc == Chipset.wRomCrc;
-	UpdatePatches(FALSE);
-	for (DWORD i = 0; i < incoming.footer.count; ++i)
-		memcpy(pbyRom + PageOf(&incoming, i) * ROMPAGESIZE, mapped + i * ROMPAGESIZE, ROMPAGESIZE);
-	UpdatePatches(TRUE);
-	free(mapped);
-	return fits;
-}
-
 // InitKML has just applied its patches. Restore raw flash before OpenDocument
 // compares its fingerprint, then reapply the KML patches over the saved flash.
 BOOL WebFlashRestore(BOOL rollback)

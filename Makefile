@@ -21,7 +21,7 @@ LITE_EXCLUDED_EXPORTS := _emuLcdGrid _getKMLLog _emuDbgDescribe _emuDbgRegs _emu
 LITE_EXPORTS := $(subst $(space),$(comma),$(filter-out $(LITE_EXCLUDED_EXPORTS),$(subst $(comma),$(space),$(EXPORTS))))
 
 # The browser builds are a port of the Windows programs: the guards in the cores (docs/CORES.md).
-PORT_FLAGS := -DEMUPLUS_PORT -DEMUPLUS_PORT_WEB -DSHAREDRAM_BY_PORT -DNP_FACE_BACKGROUND_ALPHA
+PORT_FLAGS := -DEMUPLUS_PORT -DEMUPLUS_PORT_WEB -DNP_FACE_BACKGROUND_ALPHA
 SHIM_SRC := shim/emscripten/web-kml.c shim/emscripten/web-window.c shim/emscripten/web-cache.c shim/win32-layer.c shim/emscripten/android-compat.c shim/emscripten/webaudio.c shim/emscripten/emu-settings.c shim/emscripten/key-hold.c shim/emscripten/run-state.c shim/emscripten/emu-debug.c
 # Every change of the cores' run state passes shim/emscripten/run-state.c.
 STATE_LINK := -Wl,--wrap=SwitchToState
@@ -31,12 +31,17 @@ emu28_EXTRA_EXPORTS := ,_emuObjectLoad,_emuObjectSave,_emuKeyHoldStat
 emu48_EXTRA_EXPORTS := ,_emuObjectLoad,_emuObjectSave,_emuCardsDescribe,_emuSetPort1,_emuSetPort2,_emuApplyCards,_emuCardIdleMs,_emuCardsFlush,_emuPort1Export,_emuPort1Attach,_emuCardsRename,_emuSdCardImage,_emuSdCardWrites,_emuSdCardCreate,_emuSdCardSelect,_emuKeyHoldStat
 # Every key edge and every read of the keyboard passes targets/emu71/emu-web-bridge.c.
 emu71_LINK := -Wl,--wrap=KeyboardEvent,--wrap=ScanKeyboard
-emu71_EXTRA_EXPORTS := ,_emuPortDescribe,_emuPortSet,_emuDisplayOn,_emuViewReset,_emuSetRealSpeed,_emuLifSnapshot,_emuLifLabel,_emuLifExport,_malloc,_free,_emuKeyWaitStat,_emuKeyTrace,_emuPortDiag,_emuModuleCheck,_emuPeekHex,_emuTerminalPollFrame,_emuTerminalFit,_emuTerminalZoom,_emuTerminalState,_emuTerminalCommand,_emuTerminalDosKeyboard,_emuTerminalKeyDown,_emuTerminalKeyUp,_emuTerminalReleaseKeys,_emuTerminalHintDown,_emuTerminalHintUp,_emuTerminalHintAt,_emuTerminalDosMap,_emuTerminalText,_emuDriveSizes,_emuDriveStatus,_emuDriveJson,_emuDriveError,_emuDriveNews,_emuDriveAttach,_emuDriveCreate,_emuDriveDetach,_emuDriveSetSize,_emuDriveFlush,_emuDriveCopy,_emuLoadStart,_emuLoadAnswer,_emuLoadCancel,_emuLoadPoll,_emuLoadDone,_emuSettingsDump,_emuSettingsLoad,_emuDoslinkEnable,_emuDoslinkEnabled,_emuDoslinkSetIn,_emuDoslinkSetOut,_emuDoslinkFlush,_emuDoslinkClear
+emu71_EXTRA_EXPORTS := ,_emuPortDescribe,_emuPortSet,_emuDisplayOn,_emuViewReset,_emuSetRealSpeed,_emuLifSnapshot,_emuLifLabel,_emuLifExport,_malloc,_free,_emuKeyWaitStat,_emuKeyTrace,_emuPortDiag,_emuModuleCheck,_emuPeekHex,_emuTerminalPollFrame,_emuTerminalFit,_emuTerminalZoom,_emuTerminalState,_emuTerminalCommand,_emuTerminalDosKeyboard,_emuTerminalKeyDown,_emuTerminalKeyUp,_emuTerminalReleaseKeys,_emuTerminalHintDown,_emuTerminalHintUp,_emuTerminalHintAt,_emuTerminalDosMap,_emuTerminalText,_emuDriveSizes,_emuDriveStatus,_emuDriveJson,_emuDriveError,_emuDriveAttach,_emuDriveCreate,_emuDriveDetach,_emuDriveSetSize,_emuDriveFlush,_emuDriveCopy,_emuLoadStart,_emuLoadAnswer,_emuLoadCancel,_emuLoadPoll,_emuLoadDone,_emuSettingsDump,_emuSettingsLoad,_emuDoslinkEnable,_emuDoslinkEnabled,_emuDoslinkSetIn,_emuDoslinkSetOut,_emuDoslinkFlush,_emuDoslinkClear
 # KML skin setup and the font rasterizer can share the main C stack.
-WEB_STACK := -sSTACK_SIZE=256KB
+STACK_KB = 256
+WEB_STACK = -sSTACK_SIZE=$(STACK_KB)KB
 # A function that takes more than 64 KB of the C stack is an error: the main
 # stack, each thread and each fiber have 256 KB, and nothing stops one that needs more.
-FRAME_LIMIT := -Wframe-larger-than=65536 -Werror=frame-larger-than
+FRAME_BYTES = 65536
+FRAME_LIMIT = -Wframe-larger-than=$(FRAME_BYTES) -Werror=frame-larger-than -DEMUWEB_STACK_KB=$(STACK_KB)
+# imgfile.c, for the HP-71B's drives, has a buffer of 1 MB on the stack.
+build/emu71/%: STACK_KB = 2560
+build/emu71/%: FRAME_BYTES = 1126400
 WEB_MODULE := -sMODULARIZE=1 -sEXPORT_NAME=makeEmuWeb
 RUNTIME_METHODS := ccall,cwrap,FS,IDBFS,stringToUTF8,UTF8ToString,HEAPU8
 
@@ -54,7 +59,7 @@ define TARGET
 
 $(1)_TREE := third_party/$(1)plus
 $(1)_PORT := third_party/$(3)/app/src/main/cpp
-$(1)_HEADERS := targets/common/emu-web-output.inc targets/common/emu-web-clipboard.inc $(wildcard targets/$(1)/*.h \
+$(1)_HEADERS := targets/common/emu-web-output.inc targets/common/emu-web-clipboard.inc targets/common/hp-symbols.h $(wildcard targets/$(1)/*.h \
 	third_party/$(1)plus/core/*.h third_party/$(1)plus/core/*.H \
 	third_party/$(1)plus/core/*/*.h third_party/$(1)plus/core/third_party/stb/*.h) \
 	third_party/$(1)plus/core/kml.c third_party/$(1)plus/core/files.c $(wildcard third_party/$(1)plus/core/hpildisk.c)
@@ -76,21 +81,21 @@ $(1)_CXX_COOP := $$(patsubst %.cpp,build/$(1)/coop/%.o,$$($(1)_CXX_SRC))
 
 build/$(1)/mt/%.o: %.cpp Makefile
 	@mkdir -p $$(dir $$@)
-	$$(EMXX) -std=c++17 -DEMUXX=$(2) $(PORT_FLAGS) $(6) -Ishim -Ishim/win32 -I$$($(1)_TREE)/core -fno-strict-aliasing -pthread -Wno-everything $(FRAME_LIMIT) -O2 -MMD -MP -c $$< -o $$@
+	$$(EMXX) -std=c++17 -DEMUXX=$(2) $(PORT_FLAGS) $(6) -Ishim -Ishim/win32 -I$$($(1)_TREE)/core -fno-strict-aliasing -pthread -Wno-everything $$(FRAME_LIMIT) -O2 -MMD -MP -c $$< -o $$@
 
 build/$(1)/coop/%.o: %.cpp Makefile
 	@mkdir -p $$(dir $$@)
-	$$(EMXX) -std=c++17 -DEMUXX=$(2) $(PORT_FLAGS) -DEMUWEB_COOP -DEMUPLUS_PORT_WEB_COOP $(6) -Ishim -Ishim/win32 -I$$($(1)_TREE)/core -fno-strict-aliasing -Wno-everything $(FRAME_LIMIT) -O2 -MMD -MP -c $$< -o $$@
+	$$(EMXX) -std=c++17 -DEMUXX=$(2) $(PORT_FLAGS) -DEMUWEB_COOP -DEMUPLUS_PORT_WEB_COOP $(6) -Ishim -Ishim/win32 -I$$($(1)_TREE)/core -fno-strict-aliasing -Wno-everything $$(FRAME_LIMIT) -O2 -MMD -MP -c $$< -o $$@
 
 build/$(1)/$(1).js: $$($(1)_SRC) $$($(1)_CXX_MT) $(SHIM_DEPS) $$($(1)_HEADERS) Makefile
 	@mkdir -p build/$(1)
 	$$(EMCC) -DEMUXX=$(2) $(PORT_FLAGS) -DNP_FACE_EMBED -DNEW_WIN32_SOUND_ENGINE $(6) \
 		-Ishim -Ishim/win32 -I$$($(1)_TREE) -I$$($(1)_TREE)/core -Itargets/$(1) -I$$($(1)_PORT) -I$$($(1)_TREE)/core/third_party/stb -ffp-contract=off -fno-strict-aliasing \
 		-pthread -sPTHREAD_POOL_SIZE=6 -sALLOW_MEMORY_GROWTH=1 \
-		-sINITIAL_MEMORY=64MB -sMAXIMUM_MEMORY=1GB $(WEB_STACK) \
+		-sINITIAL_MEMORY=64MB -sMAXIMUM_MEMORY=1GB $$(WEB_STACK) \
 		-sEXPORTED_RUNTIME_METHODS=$(RUNTIME_METHODS) \
 		-lidbfs.js -sEXPORTED_FUNCTIONS=$(EXPORTS)$$($(1)_EXTRA_EXPORTS) \
-		-Wno-everything $(FRAME_LIMIT) -O2 $(WEB_MODULE) \
+		-Wno-everything $$(FRAME_LIMIT) -O2 $(WEB_MODULE) \
 		$(STATE_LINK) $$($(1)_LINK) $$($(1)_SRC) $$($(1)_CXX_MT) -o build/$(1)/$(1).js
 
 build/$(1)/$(1)-node.js: $$($(1)_SRC) $$($(1)_CXX_MT) $(SHIM_DEPS) $$($(1)_HEADERS) Makefile
@@ -98,10 +103,10 @@ build/$(1)/$(1)-node.js: $$($(1)_SRC) $$($(1)_CXX_MT) $(SHIM_DEPS) $$($(1)_HEADE
 	$$(EMCC) -DEMUXX=$(2) $(PORT_FLAGS) -DNP_FACE_EMBED -DNEW_WIN32_SOUND_ENGINE $(6) \
 		-Ishim -Ishim/win32 -I$$($(1)_TREE) -I$$($(1)_TREE)/core -Itargets/$(1) -I$$($(1)_PORT) -I$$($(1)_TREE)/core/third_party/stb -ffp-contract=off -fno-strict-aliasing \
 		-pthread -sPTHREAD_POOL_SIZE=6 -sALLOW_MEMORY_GROWTH=1 \
-		-sINITIAL_MEMORY=64MB -sMAXIMUM_MEMORY=1GB $(WEB_STACK) \
+		-sINITIAL_MEMORY=64MB -sMAXIMUM_MEMORY=1GB $$(WEB_STACK) \
 		-sEXPORTED_RUNTIME_METHODS=$(RUNTIME_METHODS) \
 		-lidbfs.js -sEXPORTED_FUNCTIONS=$(EXPORTS)$$($(1)_EXTRA_EXPORTS) \
-		-Wno-everything $(FRAME_LIMIT) -O2 -sMODULARIZE=1 -sEXPORT_NAME=makeEmu -sENVIRONMENT=node \
+		-Wno-everything $$(FRAME_LIMIT) -O2 -sMODULARIZE=1 -sEXPORT_NAME=makeEmu -sENVIRONMENT=node \
 		$(STATE_LINK) $$($(1)_LINK) $$($(1)_SRC) $$($(1)_CXX_MT) -o build/$(1)/$(1)-node.js
 
 # Cooperative variant (no SharedArrayBuffer, no cross-origin isolation): the
@@ -125,10 +130,10 @@ build/$(1)/$(1)-coop.js build/$(1)/$(1)-lite.js: $$($(1)_SRC) $$($(1)_CXX_COOP) 
 		-include shim/emscripten/coop.h \
 		-Ishim -Ishim/win32 -I$$($(1)_TREE) -I$$($(1)_TREE)/core -Itargets/$(1) -I$$($(1)_PORT) -I$$($(1)_TREE)/core/third_party/stb -ffp-contract=off -fno-strict-aliasing \
 		-sASYNCIFY=1 -sALLOW_MEMORY_GROWTH=1 \
-		-sINITIAL_MEMORY=64MB -sMAXIMUM_MEMORY=1GB $(WEB_STACK) \
+		-sINITIAL_MEMORY=64MB -sMAXIMUM_MEMORY=1GB $$(WEB_STACK) \
 		-sEXPORTED_RUNTIME_METHODS=$(RUNTIME_METHODS) \
 		-lidbfs.js -sEXPORTED_FUNCTIONS=$$(COOP_MODE_EXPORTS)$$($(1)_EXTRA_EXPORTS),$(COOP_EXPORTS) \
-		-Wno-everything $(FRAME_LIMIT) -O2 $(WEB_MODULE) \
+		-Wno-everything $$(FRAME_LIMIT) -O2 $(WEB_MODULE) \
 		$(STATE_LINK) $$($(1)_LINK) $$($$(COOP_MODE_SRC)) $$($(1)_CXX_COOP) -o $$@
 
 .PHONY: $(1) $(1)-coop
@@ -138,7 +143,7 @@ endef
 
 $(eval $(call TARGET,emu42,42,emu42android,ddeserv disasm dismem display dispnum disrpl engine fetch files keyboard keymacro lodepng lowbat mops mru opcodes pngcrc pch redeye registers rpl settings sound stack stegano symbfile timer usrprg32 usrprg42,,-DLODEPNG_NO_COMPILE_CRC,../common/emu-web-objects.c))
 
-$(eval $(call TARGET,emu48,48,emu48android,apple ddeserv disasm dismem disrpl engine fetch i28f160 keyboard keymacro lodepng mops mru opcodes pch redeye romcrc rpl serial settings sound stack symbfile timer display pngcrc fat16 sdcard,,-DLODEPNG_NO_COMPILE_CRC,../common/emu-web-objects.c emu-web-cards.c emu-web-power.c emu-web-flash.c emu-web-files.c))
+$(eval $(call TARGET,emu48,48,emu48android,apple ddeserv disasm dismem disrpl engine fetch files i28f160 keyboard keymacro lodepng mops mru opcodes pch redeye romcrc rpl serial settings sound stack symbfile timer display pngcrc fat16 sdcard,,-DLODEPNG_NO_COMPILE_CRC,../common/emu-web-objects.c emu-web-cards.c emu-web-power.c emu-web-flash.c))
 
 $(eval $(call TARGET,emu28,28,emu28android,ddeserv disasm dismem display dispnum disrpl document engine fetch files keyboard keymacro lodepng mops mru opcodes pngcrc pch redeye rpl settings sound stack stegano symbfile timer,,-DLODEPNG_NO_COMPILE_CRC,../common/emu-web-objects.c))
 

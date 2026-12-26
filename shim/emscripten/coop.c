@@ -40,7 +40,10 @@
 #include <string.h>
 
 #define MAX_FIBERS 32
-#define DEFAULT_STACK (256 * 1024)
+#ifndef EMUWEB_STACK_KB
+#define EMUWEB_STACK_KB 256
+#endif
+#define DEFAULT_STACK (EMUWEB_STACK_KB * 1024)
 #define ASYNC_STACK (128 * 1024)
 #define MAIN_ASYNC_STACK (512 * 1024)
 #define OPCODE_CHECK_INTERVAL 256
