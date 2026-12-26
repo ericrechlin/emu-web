@@ -223,6 +223,13 @@ def replay_business_scientific(page, model):
     if model in ("32sii", "19bii"):
         stored = "A" if model == "32sii" else "R0"
         expect(page.locator(f'[data-group="Registers"] [data-register="{stored}"]')).to_have_text("27")
+    if model == "21s":
+        for key in (71, 63, 75, 64):  # C 2 + 3, before equals
+            face_key(page, key, scan=True)
+        expect(value).to_have_text("3")
+        face_key(page, 74, scan=True)
+        expect(value).to_have_text("5")
+        load(page, name, state)
     if model == "32sii":
         # Store through the physical i key, then accumulate (x=5, y=4).
         for key in (42, 21, 73, 52, 31, 53, 16):
@@ -230,6 +237,10 @@ def replay_business_scientific(page, model):
         for label, expected in {"i": 7, "n": 1, "Σx": 5, "Σy": 4,
                                 "Σx²": 25, "Σy²": 16, "Σxy": 20}.items():
             expect(page.locator(f'[data-register="{label}"]')).to_have_text(str(expected))
+        load(page, name, state)
+        for key in (63, 73, 64, 73, 53):  # 2 . 3 . 5, before ENTER
+            face_key(page, key, scan=True)
+        expect(value).to_have_text("2 3/5")
         load(page, name, state)
     return name, state
 

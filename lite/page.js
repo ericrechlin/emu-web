@@ -755,11 +755,24 @@
       [name, statsSize ? packedReal(address + i * 16) : "0"])]];
   }
 
+  // The first X in the core's report is the current value. A variable
+  // also called X can follow it in the registers section.
+  function currentX() {
+    const text = cc("emuRegistersText", "string", [], []);
+    const value = /^X:  (.+)$/m.exec(text)?.[1];
+    return value && value !== "-" ? value.replace(/\.?E/, "e") : null;
+  }
+
   function stack32() {
     const sii = payload.model === "32SII";
     const offset = sii ? 2 : 0;
     const stack = ["T", "Z", "Y", "X", "Last X"].map((name, i) =>
       [name, packedReal(offset + (i === 4 ? 0x20094 : 0x200a4 + i * 16))]);
+    // During fraction entry the denominator is still in CPU register R3.
+    if (sii) {
+      const entry = currentX();
+      if (entry?.includes("/")) stack[3][1] = entry;
+    }
     const layout = sii
       ? { maskAt: 0x200f9, startAt: 0x200ef, limit: 0x20100,
           stats: ["n", "Σx", "Σy", "Σx²", "Σy²", "Σxy"] }
@@ -771,15 +784,16 @@
   function calculatorValues() {
     if (payload.model === "42S") return stack42s();
     if (payload.model === "32S" || payload.model === "32SII") return stack32();
-    // Use the same X locations as the native clipboard. The 22S stores
-    // the offset to the end of its current value in RAM.
+    // The core follows pending operators to the latest operand. The fixed
+    // locations are still useful if the core has no report for this ROM.
     const address = payload.model === "22S" ? 0x20000 - 17 + (word(0x20074) & 0xfff)
       : numericValues[payload.model];
     if (address !== undefined) {
       const rpn = payload.model === "17BII" && word(0x5001f, 1) === 0;
+      const operand = ["10B", "14B", "20S", "21S", "22S"].includes(payload.model) ? currentX() : null;
       const groups = rpn
         ? [["Stack", ["T", "Z", "Y", "X"].map((name, i) => [name, packedReal(address + (3 - i) * 16)])]]
-        : [["", [["Value", packedReal(address)]]]];
+        : [["", [["Value", operand ?? packedReal(address)]]]];
       if (payload.model === "22S") {
         groups.push(...scientificRegisters({ maskAt: 0x20089, startAt: 0x20064, limit: 0x200e5,
           indirect: false, stats: statsLabels }));
