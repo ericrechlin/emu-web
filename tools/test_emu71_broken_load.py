@@ -354,11 +354,14 @@ def strange(browser):
     page = open_page(browser)
     command(page, "EDIT PASTED")
     command(page, "")
-    for sign, code in (("\u201c", "201C"), ("\u00e4", "00E4"), ("\u2260", "2260")):
+    for sign, code in (("\u201c", "201C"), ("\u00e4", "00E4"), ("\u2260", "2260"),
+                       ("\u2033", "2033"), ("\U0001f600", "1F600")):
         words = f'has a character that the HP-71B does not take: "{sign}" (U+{code}). Nothing was pasted.'
-        said = pasted(page, f"10 A=1\r\n\r\n20 DISP {sign}\r\n30 B=2\r\n")
+        # If any first line slips through, RUN below will skip DISP 8.
+        said = pasted(page, f"5 GOTO 20\r\n\r\n20 DISP {sign}\r\n30 B=2\r\n")
         assert said == "Line 3 of the text " + words, said
-        said = pasted(page, "DISP " + sign)
+        assert display(page) == ">", f"part of the first line was typed: {display(page)!r}"
+        said = pasted(page, "DISP 12" + sign)
         assert said == "The text " + words, said
         assert display(page) == ">", f"something was typed: {display(page)!r}"
     pasted(page, "\ufeff10\tDISP\u00a08\r\n20 END\r\n")
