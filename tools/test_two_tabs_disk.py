@@ -45,7 +45,7 @@ def round_(context, args, order):
     put(first, whole(), b"")
     first.reload()
     ready(first, args)
-    first.wait_for_function("!resumeGuardTripped(currentModel.modelId)")
+    first.wait_for_function("() => !resumeGuardTripped(currentModel.modelId)")
     hold(first)
     second = context.new_page()
     second.goto(args.address)

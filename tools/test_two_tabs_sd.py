@@ -52,7 +52,7 @@ def mount(calc, name, size=None):
 
 def put(calc, key, value):
     assert calc.rpl(f"CLEAR {value} :3:{key} STO :3:{key} RCL") == str(value)
-    calc.page.wait_for_function("(Mod._emuSdCardWrites() >>> 0) === sdPersistedWrites", timeout=30000)
+    wait_condition(calc.page, "(Mod._emuSdCardWrites() >>> 0) === sdPersistedWrites", timeout=30000)
 
 
 def run(context, args):
