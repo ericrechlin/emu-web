@@ -111,6 +111,7 @@ DWORD __wrap_WaitForSingleObject(HANDLE hHandle, DWORD dwMilliseconds)
 		SET(atStop,1);
 		result = __real_WaitForSingleObject(hHandle,dwMilliseconds);
 		SET(atStop,0);
+		if (GET(wanted)) park(&held);		// a save that found it at the stop
 		return result;
 	}
 	// only the CPU thread waits for this event, in SM_RUN only in SHUTDN
@@ -203,7 +204,6 @@ int SnapshotBegin(void)
 			if (GET(atStop) && DebuggerStopped())
 			{
 				if (!safePlace()) return refuse();
-				SET(wanted,0);
 				active = stopped = TRUE;
 				return SNAPSHOT_HELD;
 			}
@@ -241,7 +241,11 @@ void SnapshotEnd(void)
 {
 	if (!active) return;
 	active = FALSE;
-	if (stopped) return;
+	if (stopped)
+	{
+		SET(wanted,0);
+		return;
+	}
 	if (staleSleep) Chipset.Shutdn = TRUE;
 	timersBack();
 	letGo();

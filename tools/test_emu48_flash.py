@@ -2,12 +2,13 @@
 """Exercise flash-backed port 2 through firmware STO/RCL and web state saves."""
 import argparse
 import struct
+from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
 import topbar_controls
 
-from browser_helpers import CHROME, finish_memory_recovery, upload_state
+from browser_helpers import CHROME, finish_memory_recovery, upload_state, wait_condition
 from test_emu48_sd_card import Calculator
 from test_shared_rom_sessions import pick
 
@@ -150,13 +151,56 @@ def shared_firmware(browser, base, build):
         print(f"PASS {build} 49g+, 48gII and 49G: independent flash across model switches", flush=True)
 
 
+def unopened(browser, base, build):
+    """Resume state cannot open what another ROM saved: the next Save state as keeps it first."""
+    from test_emu48_flash_file import Own       # that file uses this one
+    with browser.new_context(viewport={"width": 1320, "height": 950}, accept_downloads=True) as context:
+        calc = Own(context, f"{base}/?build={build}#50g")
+        page = calc.page
+        calc.own_rom((Path(__file__).resolve().parents[1] / "web/bundled-roms/emu48/rom-210.49g").read_bytes())
+        store(calc, 123)
+        first = download(page)
+        page.evaluate("persistQueue")
+        slot = "() => [...Mod.FS.readFile(STATE_PERSIST)]"
+        assert bytes(page.evaluate(slot)) == first
+        store(calc, 456)
+        page.evaluate("saveSession()")
+        page.evaluate("() => { void useIncludedRom(); }")
+        page.locator("#confirm-ok").click()
+        page.wait_for_timeout(3000)
+        wait_condition(page, "globalThis.__emuwebReady && C.docAvail() && storageReady", timeout=90000)
+        finish_memory_recovery(page, rpn=True)
+        page.wait_for_timeout(1500)
+        page.evaluate("() => { $('b-resume').click(); }")
+        wait_condition(page, "$('confirmdlg').open || /needs the ROM/.test($('status').textContent)", timeout=20000)
+        if page.evaluate("$('confirmdlg').open"):
+            page.locator("#confirm-ok").click()
+        wait_condition(page, "/needs the ROM/.test($('status').textContent)", timeout=30000)
+        second = download(page)
+        page.evaluate("persistQueue")
+        said = page.locator("#status").inner_text()
+        page.reload()
+        wait_condition(page, "globalThis.__emuwebReady && C.docAvail() && storageReady", timeout=90000)
+        kept = page.evaluate("""() => { const d = `${PERSIST}/originals`; return Mod.FS.analyzePath(d).exists ?
+            Mod.FS.readdir(d).filter(f => f[0] !== ".").map(f => [f, [...Mod.FS.readFile(`${d}/${f}`)], !!$(f)]) : []; }""")
+        assert bytes(page.evaluate(slot)) == second != first
+        assert [(bytes(data) == first, offered) for _, data, offered in kept] == [(True, True)], f"the earlier state is gone: {[name for name, *_ in kept]}"
+        assert kept[0][0] in said, said
+        assert not page.errors, page.errors
+        print(f"PASS {build} 50g: a state that Resume state could not open is kept", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("base")
     parser.add_argument("--build", choices=("threads", "coop"), default="threads")
+    parser.add_argument("--only-unopened", action="store_true")
     parser.add_argument("--extended", action="store_true", help="also exercise New, state files and the other 49-series models")
     args = parser.parse_args()
     with sync_playwright() as playwright, playwright.chromium.launch(executable_path=CHROME) as browser:
+        unopened(browser, args.base.rstrip("/"), args.build)
+        if args.only_unopened:
+            return
         replay(browser, args.base.rstrip("/"), args.build, args.extended)
         if args.extended:
             shared_firmware(browser, args.base.rstrip("/"), args.build)

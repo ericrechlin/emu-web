@@ -617,7 +617,7 @@ async function activateEngine(engine, modelId) {
   storageReady = false;
   if (engine.mounted) Mod.FS.unmount(PERSIST);
   engine.mounted = await rehydratePersisted();
-  if ((EMU === "emu28" || EMU === "emu71") && storageReady) offerOriginals();
+  if (storageReady) offerOriginals();
   if (LITE) LITE.restoreCheckpoint();
   else restoreCheckpoints();
   loadCoreSettings();
@@ -2711,6 +2711,7 @@ async function startModel(entry) {
   }
   if (SESSIONS && entry.modelId && (storageReady || LITE) && Mod.FS.analyzePath(path).exists) {
     const name = entry.modelName || entry.title;
+    if (!fresh && lacksMemory(path)) return startWithBackup(entry, gen, "It is damaged: it has no main memory.");
     if (fresh || (resumeGuardTripped(entry.modelId) && await confirmDialog(
         `The ${name} did not start last time`,
         `The last time this page resumed the saved ${name}, it stopped responding or was ` +
@@ -4202,8 +4203,11 @@ async function mayReplace(entry, displayName, gen) {
 }
 
 // ask: the user opens a file, or resumes one, over what is saved.
+let openFailed = false;      // the last file was refused, not declined by the user
 async function openStatePath(path, displayName, gen = ++loadGen, ask = false) {
+  openFailed = false;
   if (lacksMemory(path)) {
+    openFailed = true;
     status(`state open failed: ${displayName} is damaged, it has no main memory`, true);
     return false;
   }
@@ -4256,6 +4260,7 @@ async function openStatePath(path, displayName, gen = ++loadGen, ask = false) {
     checkModulesSoon(`opening ${displayName}`, restored);
     return gen === loadGen;
   }
+  openFailed = true;
   status(r === -4 ? flashStateMessage(stateEntry)
                   : `state open failed (${r}) — see KML log`, true);
   return false;
@@ -4786,11 +4791,26 @@ function downloadState(bytes, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
 
+// The state that Resume state could not open stays: the next Save state as moves it here first.
+// The name of the copy, null when there is nothing to keep, false when it could not be written.
+const UNOPENED = "state-unopened";
+function keepUnopened() {
+  const fs = Mod.FS;
+  if (!storageReady || !fs.analyzePath(STATE_PERSIST).exists ||
+      Number(readPref(`${EMU}:${UNOPENED}`, 0)) !== +fs.stat(STATE_PERSIST).mtime) return null;
+  try {
+    const bytes = fs.readFile(STATE_PERSIST), name = `state-unopened-${originalSum(bytes)}.${STATE_EXT}`;
+    fs.mkdirTree(ORIGINALS);
+    if (!fs.analyzePath(`${ORIGINALS}/${name}`).exists) fs.writeFile(`${ORIGINALS}/${name}`, bytes);
+    return name;
+  } catch (err) { console.warn("could not keep the earlier saved state", err); return false; }
+}
+
 function offerOriginals() {
   const fs = Mod.FS;
   if (!fs.analyzePath(ORIGINALS).exists) return;
   for (const name of fs.readdir(ORIGINALS)) {
-    if (!/^(28C|71B)-original-/.test(name) || $(name)) continue;
+    if (!/^((28C|71B)-original|state-unopened)-/.test(name) || !name.endsWith(`.${STATE_EXT}`) || $(name)) continue;
     const button = document.createElement("button");
     button.type = "button";
     button.id = name;
@@ -6228,15 +6248,21 @@ function wireUI() {
   $("b-resume").onclick = async () => {
     if (stackStartup) await stackStartup;
     if (!Mod.FS.analyzePath(STATE_PERSIST).exists) return;
-    await openStatePath(STATE_PERSIST, "saved state", undefined, true);
+    // The mark stands while the file is opened too: a page that ends there has not opened it.
+    const key = `${EMU}:${UNOPENED}`, before = readPref(key, "");
+    writePref(key, +Mod.FS.stat(STATE_PERSIST).mtime);
+    if (await openStatePath(STATE_PERSIST, "saved state", undefined, true)) clearPref(key);
+    else if (!openFailed) before ? writePref(key, before) : clearPref(key);
   };
 
   $("b-save").onclick = async () => {
     if (!C.docAvail()) { status("no calculator running", true); return; }
     if (C.fileSaveAs(STATE_TMP) !== 1) { status(Mod._emuSaveRefused() ? SAVE_REFUSED : "save failed", true); return; }
     const bytes = savedStateBytes(STATE_TMP);
-    const persisted = await persistBytes(`states/state.${STATE_EXT}`, bytes);
+    const earlier = keepUnopened();
+    const persisted = earlier !== false && await persistBytes(`states/state.${STATE_EXT}`, bytes);
     if (persisted) void requestPersistentStorage();
+    if (persisted && earlier) { clearPref(`${EMU}:${UNOPENED}`); offerOriginals(); }
     $("b-resume").disabled = !persisted && !Mod.FS.analyzePath(STATE_PERSIST).exists;
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
@@ -6245,7 +6271,8 @@ function wireUI() {
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
     status(`state saved (state.${STATE_EXT}, ${bytes.length} bytes` +
            (!persisted ? "; the browser could not keep a copy. Check your downloaded file.)" :
-             LITE ? "; copy stored in this browser)" : "; saved for Resume state)"));
+             LITE ? "; copy stored in this browser)" : "; saved for Resume state)") +
+           (persisted && earlier ? `. The earlier one, which could not be opened, is kept as ${earlier}: download it in Settings.` : ""));
   };
 
   // Copy and Paste use the clipboard directly. The

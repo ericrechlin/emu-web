@@ -155,6 +155,16 @@ def case_no_memory(tabs):
     page.wait_for_function("() => /fail/.test($('status').textContent)")
     assert not page.evaluate("$('confirmdlg').open"), "a question for a file that cannot be opened"
     expect(value(page), "222", "after the damaged file")
+    # The same as the calculator the browser holds: set aside and offered, not run and saved over.
+    bad = state[:at + 8] + [0] * 4 + state[at + 12:]
+    page.evaluate("""async bytes => { await saveSession(); saveSession = async () => false; saveWhenIdle = () => {}; await persistQueue;
+        Mod.FS.writeFile(sessionPath("48GX"), Uint8Array.from(bytes)); if (!await syncPersist()) throw new Error("not stored");
+        for (const key of Object.keys(localStorage)) if (/checkpoint/.test(key)) localStorage.removeItem(key); }""", bad)
+    page.close()
+    page = tabs.open("48gx")
+    page.wait_for_function("() => /set aside/.test($('status').textContent)", timeout=30000)
+    kept = page.evaluate("""() => Mod.FS.readdir(`${PERSIST}/sessions`).filter(f => /set-aside/.test(f)).map(f => [...Mod.FS.readFile(`${PERSIST}/sessions/${f}`)])""")
+    assert kept == [bad], "the damaged calculator was not kept as it was"
 
 
 def case_closed(tabs):

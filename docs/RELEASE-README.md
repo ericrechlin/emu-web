@@ -201,8 +201,9 @@ On the HP 38G, 39G, 40G, 48, 49 and 50 series, version 1.0 could reset
 the calculator and clear its stack or history if it saved while the
 calculator was reading its clock. Version 1.1 normally saves while the
 calculator runs. If a save is refused, let it run a little longer and try
-again. A file that version 1.0 saved at that very moment can still
-clear the stack when it is opened. If the debugger has stopped one of these
+again. When the calculator resumes during a clock read, the page waits
+until the read finishes before setting the clock. A file saved after a
+reset cannot bring back lost entries. If the debugger has stopped one of these
 calculators in the middle of reading the clock, the page does not save it.
 It keeps the last save and says so. Let the calculator run on, or step a
 little further, and save again.
