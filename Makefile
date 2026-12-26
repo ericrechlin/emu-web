@@ -31,7 +31,7 @@ emu28_EXTRA_EXPORTS := ,_emuObjectLoad,_emuObjectSave,_emuKeyHoldStat
 emu48_EXTRA_EXPORTS := ,_emuObjectLoad,_emuObjectSave,_emuCardsDescribe,_emuSetPort1,_emuSetPort2,_emuCardsFlush,_emuPort1Export,_emuPort1Attach,_emuCardsRename,_emuSdCardImage,_emuSdCardWrites,_emuSdCardCreate,_emuSdCardSelect,_emuKeyHoldStat
 # Every key edge and every read of the keyboard passes targets/emu71/emu-web-bridge.c.
 emu71_LINK := -Wl,--wrap=KeyboardEvent,--wrap=ScanKeyboard
-emu71_EXTRA_EXPORTS := ,_emuPortDescribe,_emuPortSet,_emuDisplayOn,_emuViewReset,_emuSetRealSpeed,_emuLifSnapshot,_emuLifLabel,_emuLifExport,_malloc,_free,_emuKeyWaitStat,_emuKeyTrace,_emuPortDiag,_emuModuleCheck,_emuPeekHex,_emuTerminalPollFrame,_emuTerminalFit,_emuTerminalZoom,_emuTerminalState,_emuTerminalCommand,_emuTerminalDosKeyboard,_emuTerminalKeyDown,_emuTerminalKeyUp,_emuTerminalReleaseKeys,_emuTerminalHintDown,_emuTerminalHintUp,_emuTerminalHintAt,_emuTerminalDosMap,_emuTerminalText,_emuDriveSizes,_emuDriveStatus,_emuDriveJson,_emuDriveError,_emuDriveNews,_emuDriveAttach,_emuDriveCreate,_emuDriveDetach,_emuDriveSetSize,_emuDriveFlush,_emuLoadStart,_emuLoadAnswer,_emuLoadCancel,_emuLoadPoll,_emuLoadDone,_emuSettingsDump,_emuSettingsLoad,_emuDoslinkEnable,_emuDoslinkEnabled,_emuDoslinkSetIn,_emuDoslinkSetOut,_emuDoslinkFlush,_emuDoslinkClear
+emu71_EXTRA_EXPORTS := ,_emuPortDescribe,_emuPortSet,_emuDisplayOn,_emuViewReset,_emuSetRealSpeed,_emuLifSnapshot,_emuLifLabel,_emuLifExport,_malloc,_free,_emuKeyWaitStat,_emuKeyTrace,_emuPortDiag,_emuModuleCheck,_emuPeekHex,_emuTerminalPollFrame,_emuTerminalFit,_emuTerminalZoom,_emuTerminalState,_emuTerminalCommand,_emuTerminalDosKeyboard,_emuTerminalKeyDown,_emuTerminalKeyUp,_emuTerminalReleaseKeys,_emuTerminalHintDown,_emuTerminalHintUp,_emuTerminalHintAt,_emuTerminalDosMap,_emuTerminalText,_emuDriveSizes,_emuDriveStatus,_emuDriveJson,_emuDriveError,_emuDriveNews,_emuDriveAttach,_emuDriveCreate,_emuDriveDetach,_emuDriveSetSize,_emuDriveFlush,_emuDriveCopy,_emuLoadStart,_emuLoadAnswer,_emuLoadCancel,_emuLoadPoll,_emuLoadDone,_emuSettingsDump,_emuSettingsLoad,_emuDoslinkEnable,_emuDoslinkEnabled,_emuDoslinkSetIn,_emuDoslinkSetOut,_emuDoslinkFlush,_emuDoslinkClear
 # KML skin setup and the font rasterizer can share the main C stack.
 WEB_STACK := -sSTACK_SIZE=256KB
 # A function that takes more than 64 KB of the C stack is an error: the main
@@ -57,7 +57,7 @@ $(1)_PORT := third_party/$(3)/app/src/main/cpp
 $(1)_HEADERS := targets/common/emu-web-output.inc $(wildcard targets/$(1)/*.h \
 	third_party/$(1)plus/core/*.h third_party/$(1)plus/core/*.H \
 	third_party/$(1)plus/core/*/*.h third_party/$(1)plus/core/third_party/stb/*.h) \
-	third_party/$(1)plus/core/kml.c third_party/$(1)plus/core/files.c
+	third_party/$(1)plus/core/kml.c third_party/$(1)plus/core/files.c $(wildcard third_party/$(1)plus/core/hpildisk.c)
 # What a .face skin does in a KML script: Emu71+ has the web's version in its facewin.c, the others have it here.
 $(1)_FACEWIN := $(if $(filter emu71,$(1)),third_party/$(1)plus/core/facewin.c,targets/$(1)/facewin_web.c)
 $(1)_SRC := $(addprefix $$($(1)_TREE)/core/,$(addsuffix .c,$(4) face)) $$($(1)_FACEWIN) \
@@ -143,7 +143,7 @@ $(eval $(call TARGET,emu48,48,emu48android,apple ddeserv disasm dismem disrpl en
 $(eval $(call TARGET,emu28,28,emu28android,ddeserv disasm dismem display dispnum disrpl document engine fetch files keyboard keymacro lodepng mops mru opcodes pngcrc pch redeye rpl settings sound stack stegano symbfile timer,,-DLODEPNG_NO_COMPILE_CRC,../common/emu-web-objects.c))
 
 EMU71_CXX := targets/emu71/emu-web-doslink.cpp third_party/emu71plus/core/ilper/IldevBase.cpp third_party/emu71plus/core/ilper/Ildrive.cpp third_party/emu71plus/core/ilper/bridge.cpp third_party/emu71plus/core/ilvideo/Vid80Dev.cpp
-$(eval $(call TARGET,emu71,71,emu71android,disasm dismem display engine fetch files hpil hpilbuf hpilcmd hpildev hp71file hpildisk hpilvid imgfile lif loadprog terminal ilvideo/Vid80Display keyboard keymacro lodepng mops mru opcodes pch portmem satmem settings sound stack symbfile timer pngcrc,lif71.c,-DLODEPNG_NO_COMPILE_CRC -fexceptions -sDEFAULT_TO_CXX,emu-web-beep.c emu-web-portcfg.c emu-web-layer.c emu-web-lif.c emu-web-ports.c emu-web-tcpip.c emu-web-imgfile.c emu-web-hpildisk.c emu-web-loadprog.c emu-web-terminal.c,$(EMU71_CXX)))
+$(eval $(call TARGET,emu71,71,emu71android,disasm dismem display engine fetch files hpil hpilbuf hpilcmd hpildev hp71file hpilvid imgfile lif loadprog terminal ilvideo/Vid80Display keyboard keymacro lodepng mops mru opcodes pch portmem satmem settings sound stack symbfile timer pngcrc,lif71.c,-DLODEPNG_NO_COMPILE_CRC -fexceptions -sDEFAULT_TO_CXX,emu-web-beep.c emu-web-portcfg.c emu-web-layer.c emu-web-lif.c emu-web-ports.c emu-web-tcpip.c emu-web-imgfile.c emu-web-disk-image.c emu-web-hpildisk.c emu-web-loadprog.c emu-web-terminal.c,$(EMU71_CXX)))
 
 .PHONY: all coop lite serve assets clean node-smoke test check
 

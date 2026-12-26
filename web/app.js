@@ -7981,8 +7981,17 @@ function renderDrives() {
     });
     const download = button("drive-download", "Download", async () => {
       if (!s.attached) throw new Error("No image is attached.");
-      cc("emuDriveFlush", null, [], []);
-      const bytes = Mod.FS.readFile(s.path);
+      const copy = (ptr, size) => cc("emuDriveCopy", "number", ["number", "string", "number", "number"],
+        [drive, s.path, ptr, size]);
+      const length = copy(0, 0);
+      if (!length) throw new Error("This drive has no disk image to download.");
+      const ptr = Mod._malloc(length);
+      if (!ptr) throw new Error("There is not enough memory to copy this disk.");
+      let bytes;
+      try {
+        if (copy(ptr, length) !== length) throw new Error("The disk changed. Try Download again.");
+        bytes = new Uint8Array(Mod.HEAPU8.buffer, ptr, length).slice();
+      } finally { Mod._free(ptr); }
       const a = document.createElement("a");
       a.download = imageName(s.path);
       a.href = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));

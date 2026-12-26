@@ -12,6 +12,7 @@ and one message says so. The journal of A still completes A, and a journal witho
 marks, as version 1.0 wrote it, is still taken in.
 """
 import argparse
+import base64
 import struct
 import sys
 import tempfile
@@ -60,6 +61,25 @@ def run(page, args):
     image, journal = stored(page), stored(page, IMAGE + ".journal") or b""
     assert ended and image == a and journal and len(journal) % 276 == 0, f"no journal to test with: {shown!r}, {len(journal)} bytes"
     check(all(journal[at + 6:at + 8] != bytes(2) for at in range(0, len(journal), 276)), f"{name}: each of its {len(journal) // 276} records has a mark")
+
+    # Mount a crash copy read-only before any writable attach can commit
+    # the journal. Download must see the same catalog as the calculator.
+    page.evaluate("""async ([path, image, left]) => {
+        const bytes = data => Uint8Array.from(atob(data), c => c.charCodeAt(0));
+        cc('emuDriveDetach', null, ['number'], [0]);
+        Mod.FS.writeFile(path, bytes(image));
+        Mod.FS.writeFile(path + '.journal', bytes(left));
+        await attachDrive(0, path, true);
+        renderDrives();
+    }""", [IMAGE, base64.b64encode(image).decode(), base64.b64encode(journal).decode()])
+    assert status(page)["readOnly"] and status(page)["files"] == 41, "read-only replay did not mount"
+    with page.expect_download() as saved:
+        page.evaluate("$('drive-download-0').onclick()")
+    backup = disks.contents(saved.value.path().read_bytes())
+    check(bool(backup.get("LATE")) and all(backup.get(k) == v for k, v in disks.contents(a).items()),
+          f"{name}: Download includes LATE and the original files on the read-only disk")
+    check(stored(page) == image and stored(page, IMAGE + ".journal") == journal,
+          f"{name}: Download leaves the source image and journal unchanged")
 
     end = len(a) // 256
     at, sector = named(a, ("OTHER", end, 2))
