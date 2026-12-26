@@ -54,6 +54,13 @@ def read_card_notice(page):
         page.locator("#confirm-ok").click()
 
 
+def close_tab(page):
+    # run_before_unload returns before the handler and any writes it
+    # submits. A new tab can otherwise mount the previous session.
+    with page.expect_event("close"):
+        page.close(run_before_unload=True)
+
+
 def two_tabs(browser, args, empty):
     """How often anything of tab A's save was changed by tab B, which closed without knowing it."""
     harmed, shown, seen = 0, 0, set()
@@ -62,14 +69,17 @@ def two_tabs(browser, args, empty):
     if args.card:
         card(page, args.card)
     enter(page, "111")
-    page.evaluate("saveSession()")
+    assert page.evaluate("saveSession()"), "VOID: the initial tab has not saved"
     page.evaluate(SETTLED)
-    page.close(run_before_unload=True)
+    close_tab(page)
     for number in range(args.rounds):
         a, b = browser.tabs.open("48gx"), browser.tabs.open("48gx")
         for tab in (a, b):
             read_card_notice(tab)
             tab.evaluate(HOLD)
+        initial = [tab.evaluate("+Mod.FS.stat(sessionPath(currentModel.modelId)).mtime") for tab in (a, b)]
+        print(f"Round {number + 1}, loaded times {initial}", flush=True)
+        assert initial[0] == initial[1], "VOID: the tabs started with different saves"
         if args.card:
             texts.append(f"TEXTOFTABB{number:05d}")
             browser.tabs.store(b, 2, "B", texts[-1])
@@ -81,7 +91,7 @@ def two_tabs(browser, args, empty):
         assert a.evaluate("saveSession()"), "VOID: tab A has not saved"
         a.evaluate(SETTLED)
         before = a.evaluate(FILES)
-        b.close(run_before_unload=True)
+        close_tab(b)
         time.sleep(2)
         look = browser.ctx.new_page()
         look.goto(empty)
@@ -101,7 +111,7 @@ def two_tabs(browser, args, empty):
             if sorted(copies) != [[text] for text in texts]:
                 missing += 1
                 print(f"Round {number + 1}, expected one file per closed tab B, found {stored}", flush=True)
-        page.close(run_before_unload=True)
+        close_tab(page)
     good = not harmed and not missing and shown == args.rounds
     print(f"{'PASS' if good else 'FAIL'} {args.label} {args.browser}, two tabs, card {args.card} KB: tab A's save was changed in {harmed} "
           f"of {args.rounds} rounds {sorted(seen)}; the next visit showed tab A's number in {shown}"
@@ -138,7 +148,7 @@ def main():
             enter(page, typed)
             page.wait_for_timeout(2500)
             closing = time.time() * 1000
-            page.close(run_before_unload=True)
+            close_tab(page)
             time.sleep(2)
             look = browser.ctx.new_page()
             look.goto(empty)
