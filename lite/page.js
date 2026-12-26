@@ -326,19 +326,33 @@
     catch { return null; }
   }
 
+  let otherSave;
   function checkpoint(data, timestamp, follows) {
+    if (otherSave?.pending) return;
     // The native IDBFS still holds the calculator and every peripheral. A
     // synchronous copy covers a reload before that transaction can finish.
     try {
       const saved = `${timestamp}:${base64(data)}`;
-      localStorage.setItem(followsKey(checkpointKey), `${timestamp}:${follows}`);
-      localStorage.setItem(checkpointKey, saved);
+      const key = followsKey(checkpointKey), previous = localStorage.getItem(key);
+      const note = `${timestamp}:${follows}`;
+      localStorage.setItem(key, note);
+      try {
+        localStorage.setItem(checkpointKey, saved);
+      } catch (error) {
+        // A failed setItem leaves the previous data intact. Put its note
+        // back too, unless a different writer has already replaced ours.
+        if (localStorage.getItem(key) === note) {
+          if (previous === null) localStorage.removeItem(key);
+          else localStorage.setItem(key, previous);
+        }
+        throw error;
+      }
       return saved;
-    }
-    catch { clearCheckpoint(); }
+    } catch { /* the save can still reach IndexedDB */ }
   }
 
   function clearCheckpoint(saved) {
+    if (otherSave?.pending) return;
     try {
       if (saved === undefined || localStorage.getItem(checkpointKey) === saved)
         for (const key of [checkpointKey, followsKey(checkpointKey)]) localStorage.removeItem(key);
@@ -355,15 +369,50 @@
       const fs = Mod.FS;
       // A browser reload can expose an older copy of localStorage even
       // after IndexedDB has committed a newer session, this tab's or another's.
-      if (fs.analyzePath(path).exists && !followsStored(copy, +fs.stat(path).mtime))
-        return clearCheckpoint(saved);
+      if (fs.analyzePath(path).exists) {
+        const stored = +fs.stat(path).mtime;
+        if (!followsStored(copy, stored)) {
+          if (copy.follows?.[0] !== 0) return clearCheckpoint(saved);
+          // A visit without IndexedDB could not name the session it followed.
+          // Resume the database session and keep the independent copy, even if
+          // the browser still refuses writes or the page closes during backup.
+          // The clock can have moved back. Only identical bytes prove
+          // that this copy has already reached the database.
+          const data = bytes(copy.data), previous = fs.readFile(path);
+          if (data.length === previous.length && data.every((byte, i) => byte === previous[i]))
+            return clearCheckpoint(saved);
+          const prefix = path.slice(0, path.lastIndexOf(".")) + ".set-aside-local-" + copy.timestamp;
+          let file = prefix + "." + STATE_EXT;
+          for (let i = 2; fs.analyzePath(file).exists; ++i) file = prefix + "-" + i + "." + STATE_EXT;
+          const name = file.split("/").pop();
+          otherSave = { name, data, pending: true };
+          persistBytes("sessions/" + name, data, copy.timestamp).then(ok => {
+            if (!ok) return;
+            otherSave.pending = false;
+            clearCheckpoint(saved);
+          }).catch(error => console.warn("Could not back up the checkpoint", error));
+          return;
+        }
+      }
       fs.mkdirTree(path.slice(0, path.lastIndexOf("/")));
       fs.writeFile(path, bytes(copy.data));
       addOwnTimes(path, ...copy.follows || [], copy.timestamp);
       if (HAS_CARDS) keepCardNote(payload.model, path, copy);
     } catch (error) {
-      clearCheckpoint();
       console.warn("Could not restore the local checkpoint", error);
+    }
+  }
+
+  // As on the full page, four awake samples distinguish a running program
+  // from the brief wakeups of a calculator displaying its clock.
+  let awake = 0, nextProgramSave = 0;
+  function watchProgram() {
+    if (document.hidden || checkpointDeadline || performance.now() < nextProgramSave ||
+        guardedLoad?.running || keptElsewhere() || !C.docAvail() || Mod._emuIsAsleep()) {
+      awake = 0;
+    } else if (++awake === 4) {
+      awake = 0;
+      queueCheckpoint();
     }
   }
 
@@ -387,8 +436,17 @@
         return;
       }
       checkpointDeadline = 0;
-      saveSession().catch(error => console.warn("Could not save the session", error))
-        .then(() => { if (keptElsewhere()) return checkOtherTabs(false); });
+      nextProgramSave = Infinity;
+      const start = performance.now(), saving = saveSession();
+      const pause = Math.min(30000, Math.max(3000, 50 * (performance.now() - start)));
+      saving.catch(error => console.warn("Could not save the session", error))
+        .then(saved => {
+          nextProgramSave = performance.now() + pause;
+          if (generation !== loadGen || guardedLoad?.running) return;
+          if (keptElsewhere()) return checkOtherTabs(false);
+          if (!saved && !checkpointKept)
+            status("The browser could not save this calculator. In Settings, choose Save state as to download a copy.", true);
+        });
     };
     saveTimer = setTimeout(saveWhenIdle, Math.max(0, Math.min(450, checkpointDeadline - now)));
   }
@@ -608,7 +666,10 @@
     digits = digits.replace(/0+$/, "");
     if (!digits) return "0";
     const mantissa = digits.length === 1 ? digits : `${digits[0]}.${digits.slice(1)}`;
-    const value = `${negative ? "-" : ""}${mantissa}e${exponent > 499 ? exponent - 1000 : exponent}`;
+    const power = exponent > 499 ? exponent - 1000 : exponent;
+    const value = `${negative ? "-" : ""}${mantissa}e${power}`;
+    // Below 1e-307 a double can lose significant digits even when nonzero.
+    if (power < -307) return value;
     const number = Number(value);
     return Number.isFinite(number) && number !== 0 ? String(number) : value;
   }
@@ -697,11 +758,24 @@
       [name, statsSize ? packedReal(address + i * 16) : "0"])]];
   }
 
+  // The first X in the core's report is the current value. A variable
+  // also called X can follow it in the registers section.
+  function currentX() {
+    const text = cc("emuRegistersText", "string", [], []);
+    const value = /^X:  (.+)$/m.exec(text)?.[1];
+    return value && value !== "-" ? value.replace(/\.?E/, "e") : null;
+  }
+
   function stack32() {
     const sii = payload.model === "32SII";
     const offset = sii ? 2 : 0;
     const stack = ["T", "Z", "Y", "X", "Last X"].map((name, i) =>
       [name, packedReal(offset + (i === 4 ? 0x20094 : 0x200a4 + i * 16))]);
+    // During fraction entry the denominator is still in CPU register R3.
+    if (sii) {
+      const entry = currentX();
+      if (entry?.includes("/")) stack[3][1] = entry;
+    }
     const layout = sii
       ? { maskAt: 0x200f9, startAt: 0x200ef, limit: 0x20100,
           stats: ["n", "Σx", "Σy", "Σx²", "Σy²", "Σxy"] }
@@ -713,15 +787,16 @@
   function calculatorValues() {
     if (payload.model === "42S") return stack42s();
     if (payload.model === "32S" || payload.model === "32SII") return stack32();
-    // Use the same X locations as the native clipboard. The 22S stores
-    // the offset to the end of its current value in RAM.
+    // The core follows pending operators to the latest operand. The fixed
+    // locations are still useful if the core has no report for this ROM.
     const address = payload.model === "22S" ? 0x20000 - 17 + (word(0x20074) & 0xfff)
       : numericValues[payload.model];
     if (address !== undefined) {
       const rpn = payload.model === "17BII" && word(0x5001f, 1) === 0;
+      const operand = ["10B", "14B", "20S", "21S", "22S"].includes(payload.model) ? currentX() : null;
       const groups = rpn
         ? [["Stack", ["T", "Z", "Y", "X"].map((name, i) => [name, packedReal(address + (3 - i) * 16)])]]
-        : [["", [["Value", packedReal(address)]]]];
+        : [["", [["Value", operand ?? packedReal(address)]]]];
       if (payload.model === "22S") {
         groups.push(...scientificRegisters({ maskAt: 0x20089, startAt: 0x20064, limit: 0x200e5,
           indirect: false, stats: statsLabels }));
@@ -730,7 +805,9 @@
       } else if (payload.model === "10B" || payload.model === "14B") {
         const ten = payload.model === "10B";
         const finance = ["N", "I/YR", "PV", "PMT", "FV"];
-        const tvm = finance.map((name, i) => [name, ten ? business10Real(0x08180 + i * 13) : packedReal(0x20103 + i * 16)]);
+        // The HP-14B stores FV before PMT.
+        const tvm14 = [0x20103, 0x20113, 0x20123, 0x20143, 0x20133];
+        const tvm = finance.map((name, i) => [name, ten ? business10Real(0x08180 + i * 13) : packedReal(tvm14[i])]);
         const storage = ten
           ? [["M", business10Real(0x08092)], ...fixedRegisters(0x080a1, 10, 15, business10Real)]
           : fixedRegisters(0x20093, 4);
@@ -801,11 +878,27 @@
     stackLink.disabled = false;
     openPane(Boolean(payload.panel) && preference("stack", "0") === "1");
     fit();
+    setInterval(watchProgram, 500);
     if (hasRegisterView) setInterval(refreshStack, 180);
     if (payload.family === "emu71") setInterval(() => {
       if (!pane.hidden) updateDoslink();
     }, 400);
     if (/ running$|resumed/.test($("status").textContent)) status("");
+    if (otherSave)
+      offerDownload("Two saved calculators were found. The other copy was set aside", otherSave.data, otherSave.name);
+    // A message can be missed. The other copy is still available on later visits.
+    const dir = "/persist/sessions";
+    if (Mod.FS.analyzePath(dir).exists) {
+      for (const name of Mod.FS.readdir(dir)) {
+        if (!name.includes(".set-aside-local-")) continue;
+        const button = document.createElement("button");
+        button.type = "button";
+        const path = dir + "/" + name;
+        button.textContent = "Download copy from " + Mod.FS.stat(path).mtime.toLocaleString();
+        button.onclick = () => downloadState(Mod.FS.readFile(path), name);
+        settings.append(button);
+      }
+    }
     if (typeof history.state?.liteCompact === "boolean" &&
         history.state.liteCompact === (currentModel?.kml === payload.compactKml))
       void saveLayout(history.state.liteCompact);

@@ -121,6 +121,13 @@ def replay_resume(browser, directory, model, action, record):
         checkpoint = start_counter(page, model)
         if not record:
             wait_session_write(page, checkpoint)
+            if model == "42s" and action == "reload":
+                # Keep the program running in the foreground, without a key or a hide.
+                first = session_write(page)
+                count = wait_count(page, model, 5)
+                wait_session_write(page, first)
+                assert read_count(page, model) > count, "The running calculator stopped"
+                print("PASS 42s second foreground save without input", flush=True)
         before = wait_count(page, model, wait_count(page, model, 5) + 5)
         if action == "reload":
             page.reload()
@@ -171,6 +178,8 @@ def run(directory, models, actions, record):
                 held_key_resume(browser, directory, model)
         if "42s" in models and "reload" in actions and not record:
             no_database_resume(browser, directory)
+            database_returns(browser, directory)
+            checkpoint_full(browser, directory)
             unreadable_saves(browser, directory)
 
 
@@ -245,6 +254,128 @@ def no_database_resume(browser, directory, model="42s"):
         open_panel(page)
         assert float(copy(page).replace(",", ".")) == 37, f"{model}: the checkpoint did not bring the calculator back"
     print(f"PASS {model} without IndexedDB: kept by the checkpoint, no failure reported", flush=True)
+
+
+def database_returns(browser, directory):
+    """A visit without IndexedDB must not cost either of two independent saves."""
+    for offset in (None, 0, -60000):
+        independent_saves(browser, directory, offset)
+
+
+def independent_saves(browser, directory, offset):
+    path = directory / "42s.html"
+    context, page, _, _ = page_from_file(browser, path)
+    with context:
+        check_first_start(page, "42s", None)
+        open_panel(page)
+        paste(page, "12")
+        assert page.evaluate("() => saveSession()")
+        stored = page.evaluate("""() => {
+          saveSession = async () => true;  // keep the exact time on close
+          return storedTime(sessionPath("42S"));
+        }""")
+        page.close()
+
+        middle = context.new_page()
+        middle.add_init_script(
+            "IDBFactory.prototype.open = () => { throw new DOMException('denied', 'SecurityError'); };")
+        middle.goto(path.as_uri())
+        check_first_start(middle, "42s", None)
+        open_panel(middle)
+        if offset is not None:
+            middle.evaluate("time => { Date.now = () => time; }", stored + offset)
+        paste(middle, "37")
+        assert middle.evaluate("() => !storageReady && checkpointKept")
+        if offset is not None:
+            assert middle.evaluate("emuWebLite.storedCheckpoint().timestamp") == stored + offset
+        middle.close()
+
+        page = context.new_page()
+        if offset == 0:
+            # The database opens but aborts every attempt to back up the
+            # independent copy on this visit. Try again on the next reload.
+            page.add_init_script("""if (!sessionStorage.retry) {
+              const put = IDBObjectStore.prototype.put;
+              IDBObjectStore.prototype.put = function(value, key) {
+                const result = put.apply(this, arguments);
+                if (String(key).includes(".set-aside-local-")) {
+                  this.transaction.abort();
+                  window.aborted = true;
+                }
+                return result;
+              };
+            }""")
+        page.goto(path.as_uri())
+        ready(page)
+        assert page.evaluate("() => storageReady")
+        link = page.locator("#set-aside-link")
+        if offset == 0:
+            assert link.is_visible(), "No download with an equal timestamp"
+            assert page.evaluate("""async () => {
+              await persistQueue;
+              await saveSession();
+              sessionStorage.retry = "1";
+              return window.aborted && !!emuWebLite.storedCheckpoint();
+            }"""), "The checkpoint was lost after an aborted backup"
+            page.reload()
+            ready(page)
+        assert link.is_visible(), f"No download for the other save: {page.locator('#status').inner_text()!r}"
+        with page.expect_download() as download:
+            link.click()
+        name, data = download.value.suggested_filename, download.value.path().read_bytes()
+        open_panel(page)
+        assert float(copy(page).replace(",", ".")) == 12
+        page.reload()
+        ready(page)
+        assert page.evaluate(STORED, f"/persist/sessions/{name}") == base64.b64encode(data).decode("ascii")
+        page.locator("#settings-link").click()
+        with page.expect_download() as again:
+            page.get_by_role("button", name="Download copy from").click()
+        assert again.value.path().read_bytes() == data
+    context, page, _, _ = page_from_file(browser, path)
+    with context:
+        load(page, name, data)
+        open_panel(page)
+        assert float(copy(page).replace(",", ".")) == 37
+    print(f"PASS 42s IndexedDB returned (clock offset {offset}): resumed 12, kept and reopened 37", flush=True)
+
+
+def checkpoint_full(browser, directory):
+    """A failed replacement must leave the last checkpoint and its history together."""
+    context = browser.new_context(offline=True)
+    context.add_init_script(
+        "IDBFactory.prototype.open = () => { throw new DOMException('denied', 'SecurityError'); };")
+    with context:
+        page = context.new_page()
+        page.goto((directory / "42s.html").as_uri())
+        check_first_start(page, "42s", None)
+        open_panel(page)
+        paste(page, "37")
+        saved = page.evaluate("""() => {
+          const set = Storage.prototype.setItem;
+          document.addEventListener("keyup", () => { window.failed = false; });
+          Storage.prototype.setItem = function (key, value) {
+            if (key.endsWith(":checkpoint")) {
+              window.failed = true;
+              throw new DOMException("full", "QuotaExceededError");
+            }
+            return set.call(this, key, value);
+          };
+          return emuWebLite.storedCheckpoint();
+        }""")
+        assert saved and saved["follows"]
+        keys(page, "3", "8", "Enter", scan=True)
+        page.wait_for_function("() => window.failed")
+        assert page.locator('[data-register="X"]').inner_text() == "38"
+        shown = page.locator("#status")
+        kept = page.evaluate("() => emuWebLite.storedCheckpoint()") == saved
+        assert kept and shown.is_visible() and "Save state as" in shown.inner_text(), (
+            f"Checkpoint intact: {kept}, status: {shown.inner_text()!r}")
+        page.reload()
+        ready(page)
+        open_panel(page)
+        assert float(copy(page).replace(",", ".")) == 37
+    print("PASS 42s full storage: warned before leaving, reopened 37", flush=True)
 
 
 STORED = """path => Mod.FS.analyzePath(path).exists
