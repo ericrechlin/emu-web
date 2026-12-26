@@ -7,7 +7,9 @@ GPL-2.0-or-later.
 killed-*  a number is typed, the browser is killed a few seconds later: the next visit has the number
 half      the browser is killed in the middle of a save with a 4 MB card: the old or the new calculator, whole
 program   a program that runs is saved from time to time, not without end
-killed-program*  the same, killed after a minute without a key: at most about the last five seconds are lost
+killed-program*  the same, killed after a minute without a key: at most the last ten seconds are lost
+same      a program that counts gives the same result in the same time while the page saves
+off       a calculator that is switched off is not saved
 clock     a clock in the display alone is no reason to save
 idle      an unused calculator is not saved
 other     two tabs, each with a card of its own: the closing one takes nothing from the other
@@ -248,6 +250,8 @@ def killed_program(size=0, seconds=60):
         page.close()
         opened = time.time()
         page = browser.tabs.open("48gx")
+        page.wait_for_timeout(1000)
+        assert not page.evaluate("Mod._emuIsAsleep()"), "the program does not go on after the calculator is opened"
         counted_on = time.time() - opened + 3
         number = stop()
         # A save that is not complete is lost with the browser: the one before it is what remains.
@@ -256,10 +260,49 @@ def killed_program(size=0, seconds=60):
               f"the page stood still for at most {max([one['held'] for one in saves] or [0]):.0f} ms; "
               f"counter {number:.0f}, {rate:.0f} a second", flush=True)
         assert rate * (seconds - 10) * 0.8 < number < rate * (seconds + counted_on) * 1.3, f"the counter is {number}, {rate:.0f} a second"
-        assert age <= 5.5 and most <= 5.5, f"{age:.1f} s were lost, at most {most:.1f} s can be"
+        assert age <= 10 and most <= 10, f"{age:.1f} s were lost, at most {most:.1f} s can be"
         if size:
             assert (page.evaluate("cardsInfo().port2.file") or "").endswith("/large.bin"), "the card is gone"
     return case
+
+
+def same(browser, _):
+    """A program's result and its time by the calculator's own clock: without a save, as shipped, and with a save each second."""
+    for size in (0, 4096):
+        page = browser.tabs.open("48gx")
+        if size:
+            card(page, size)
+        got = []
+        for way in ("no save", "as shipped", "each second"):
+            settled(page)
+            page.evaluate("on => { regularSave.running = on; }", way == "no save")
+            page.evaluate(WATCH)
+            if way == "each second":
+                page.evaluate(SAVING, 1000)
+            run_text(page, "TICKS 0 1 3000 FOR I I + NEXT SWAP TICKS SWAP - B\u2192R")
+            page.wait_for_timeout(5000)
+            assert not page.evaluate("Mod._emuIsAsleep()"), "VOID: the program is too short"
+            asleep(page)
+            count = page.evaluate("clearInterval(globalThis.often), saves.length")
+            took = float(value(page)) / 8192
+            page.evaluate("regularSave.running = false")
+            run_text(page, "SWAP")
+            asleep(page)
+            got.append((way, float(value(page)), round(took, 2), count))
+        print(f"      card {size} KB: result, seconds, saves: {got}", flush=True)
+        assert not got[0][3] and got[1][3] and got[2][3] > 5, f"VOID: saves {got}"
+        assert {one[1] for one in got} == {4501500}, f"the result differs: {got}"
+        assert all(abs(one[2] / got[0][2] - 1) < 0.02 for one in got), f"the time differs: {got}"
+        page.close()
+
+
+def off(browser, _):
+    page = browser.tabs.open("48gx")
+    enter(page, "5")
+    run_text(page, "OFF")
+    settled(page)
+    saves = counted(page, 20)
+    assert not saves, f"{len(saves)} saves in 20 s while the calculator is off"
 
 
 def clock(browser, _):
@@ -592,7 +635,7 @@ def times(browser, _):
 
 CASES = {"killed-42s": killed("42s"), "killed-48gx": killed("48gx"), "killed-50g": killed("50g"), "killed-71b": killed_71b, "killed-28c": killed("28c"),
          "killed-1s": killed("48gx", wait=1), "killed-2mb": killed("48gx", 2048, 10), "killed-4mb": killed("48gx", 4096, 10),
-         "half": half, "program": program, "killed-program": killed_program(), "killed-program-2mb": killed_program(2048), "killed-program-4mb": killed_program(4096), "clock": clock, "idle": idle, "refused": refused, "other": other, "held": held, "typing": typing,
+         "half": half, "program": program, "killed-program": killed_program(), "killed-program-2mb": killed_program(2048), "killed-program-4mb": killed_program(4096), "same": same, "off": off, "clock": clock, "idle": idle, "refused": refused, "other": other, "held": held, "typing": typing,
          "sound": sound, "unopened": unopened, "question": question, "taking": taking, "time": times}
 
 

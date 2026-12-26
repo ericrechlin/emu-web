@@ -2644,12 +2644,12 @@ globalThis.saveSession = saveSession;
 // ends within two seconds looks the same: it is saved with the next use or when the page is
 // left. While the use or the program goes on, the pause between two saves is longer where a
 // save takes longer; once the calculator rests, it is saved after the shortest pause.
-const SAVE_IDLE = 450, SAVE_PAUSE = 3000, SAVE_PAUSE_MOST = 30000, SAVE_LATEST = 3000;
+const SAVE_IDLE = 450, SAVE_PAUSE = 3000, SAVE_PAUSE_MOST = 30000, SAVE_LATEST = 5000;
 const regularSave = { timer: 0, first: 0, last: 0, ended: 0, pause: SAVE_PAUSE, running: false, failed: false, awake: 0 };
-function queueSave(since = 0) {
+function queueSave() {
   const now = performance.now();
   regularSave.last = now;
-  regularSave.first ||= since || now;
+  regularSave.first ||= now;
   if (!regularSave.timer) regularSave.timer = setTimeout(saveWhenDue, SAVE_IDLE);
 }
 function saveWhenDue() {
@@ -2682,7 +2682,7 @@ setInterval(() => {
   try { regularSave.awake = C.docAvail() && !Mod._emuIsAsleep() ? regularSave.awake + 1 : 0; } catch { return; }
   if (regularSave.awake < 4) return;
   regularSave.awake = 0;
-  queueSave(performance.now() - 1500);      // since the first of the four looks
+  queueSave();
 }, 500);
 // END HOSTED ONLY
 
