@@ -5,33 +5,29 @@
 - Opening a state file asks before it replaces a calculator. Each model has one saved calculator, and an opened state took its place without a word, also when it was the state of another model than the one on the screen. Now **Open state**, a dropped state file and **Resume state** ask, and **Save as a File** downloads the calculator that would be replaced first.
 - A state file from Emu+ for Windows with a rotated faceplate loads a second faceplate. When the page was hidden or closed just then, the opened calculator was saved in the place of the one that ran before.
 - The page saves a calculator soon after it was used. Before, it was saved when its tab was hidden or closed, so a browser that crashed or a computer that lost its power took everything since then. While a program runs, it is saved from time to time.
+- Two tabs with the same calculator: a tab no longer writes its calculator over one that another tab has saved since. It keeps its own calculator, says that it is not saved, and offers to reload.
+- Two tabs with the same RAM card: neither writes over what the other one stored in it. The second card is kept under a name of its own, and a message names both.
 - HP 48SX and 48GX: a RAM card stays one card when the page is closed before the browser has stored the last save. The library could get a second, nearly equal card.
-- Two tabs with the same RAM card: neither writes over what the other one stored in it. The second card is kept under a name of its own, and one message names both.
-- HP-71B: ON and then **Paste** while a command writes to a disk broke the command off, and the disk could list a file that was not completely written. Paste now waits until the cursor blinks. When it does not, the page says that the calculator is busy and nothing is pasted.
-- HP-71B: an HP-IL drive whose disk image does not exist is now on the loop without a medium, as in Emu71+ for Windows, and `INITIALIZE` makes the disk. Before, the drive was refused.
-- HP-71B: a command that shows its result in steps, such as `CAT`, could stop at its first line until a key was pressed. It now goes on by itself.
-- HP-71B: after an interrupted session, a disk image that had been replaced by another disk or an older copy got the old journal written into it. Such a journal is now not used: it is renamed to NAME.journal.old, and a message names the image and that file.
-- HP-71B: the Large Screen starts faster.
-- When emu-web cannot start, for example because the page was opened as a file, the message that says why can be read in the light color scheme too. Its text was dark on a dark background.
-- Going back from this version to version 1.0 at the same place keeps the last changes too when the page was closed before they were stored. After 1.0.1, version 1.0 showed the calculator without them.
+- HP-28C: a new or reset calculator no longer loses its stack when the page first saves it. A calculator that 1.0 saved in this state opens with its stack again. This does not work if it had been reset after earlier use. The page keeps the saved state as it was, and says under which name.
 - HP 49G, 49g+ and 50g with a ROM file of your own: a calculator that belongs to it, for example from Emu48+ for Windows, keeps its stack when it is opened. Version 1.0 cleared the stack once.
+- HP-71B, HP-IL drives: writing to a disk image (`INITIALIZE`, `COPY`, `CREATE DATA`) could stop or crash the page, show a wrong drive status, and leave a disk with which the HP-71B did not start again. It no longer does, and the HP-71B starts with such a disk.
+- HP-71B: a disk image on which one file was not completely written, because the page stopped or was closed in the middle of it, can be used again. The missing part is blank, the other files are unchanged, and a message names the file.
+- HP-71B: when a disk image cannot be opened at the start, a message now names it and says why. The file is kept as it is.
+- HP-71B: an HP-IL drive whose disk image does not exist is now on the loop without a medium, as in Emu71+ for Windows, and `INITIALIZE` makes the disk. Before, the drive was refused.
+- HP-71B: after an interrupted session, a disk image that had been replaced by another disk or an older copy got the old journal written into it. Such a journal is now not used: it is renamed to NAME.journal.old, and a message names the image and that file.
+- HP-71B: ON and then **Paste** while a command writes to a disk broke the command off, and the disk could list a file that was not completely written. Paste now waits until the cursor blinks. When it does not, the page says that the calculator is busy and nothing is pasted.
+- HP-71B: a command that shows its result in steps, such as `CAT`, could stop at its first line until a key was pressed. It now goes on by itself.
+- HP-71B: the Large Screen starts faster.
+- A ROM file of the wrong size is refused, and the message names the right size. **Use included ROM** removes a ROM file of your own again; the saved calculators stay.
+- When the connection breaks while a calculator loads, the message says so. Before, the page could ask for a ROM file that the site has, or show the text of a programming error in Firefox.
+- When emu-web cannot start, for example because the page was opened as a file, the message that says why can be read in the light color scheme too. Its text was dark on a dark background.
 - HP 48G, 48G+ and 48GX: the DEL legend is centered on its key.
 - The rounded corners of the photo-realistic faceplates no longer have a light rim. The pixels at the edge now have the color of the case.
-- When the connection breaks while a calculator loads, the message says so. Before, the page could ask for a ROM file that the site has, or show the text of a programming error in Firefox.
 - Your own faceplates: buttons whose scripts press or release each other no longer stop the page, a script with many buttons and very large numbers no longer overruns the button list, and a bitmap whose header does not fit its data is refused.
 - Load object: a file with objects nested more than about 1,000 deep is refused instead of stopping the page.
 - HP 50g: a damaged SD card, whose directory runs in a circle or names clusters outside the card, no longer stops the page or changes other files.
 - HP 39g+, 48gII, 49g+ and 50g: a division by zero in one of the additional processor instructions gives 0 instead of stopping the page.
 - HP 48 and 49 family: a damaged state file without main memory is refused.
-
-## [1.0.1]
-
-- Two tabs with the same calculator: a tab no longer writes its calculator over one that another tab has saved since. It keeps its own calculator, says that it is not saved, and offers to reload.
-- A ROM file of the wrong size is refused, and the message names the right size. **Use included ROM** removes a ROM file of your own again; the saved calculators stay.
-- HP-28C: a new or reset calculator no longer loses its stack when the page first saves it. An HP-28C that lost its stack in 1.0 gets it back when it is opened, if the calculator was at rest when 1.0 saved it and was not used or reset since. The page keeps the saved state as it was, and says under which name.
-- HP-71B, HP-IL drives: writing to a disk image (`INITIALIZE`, `COPY`, `CREATE DATA`) could stop or crash the page, show a wrong drive status, and leave a disk with which the HP-71B did not start again. It no longer does, and the HP-71B starts with such a disk.
-- HP-71B: a disk image on which one file was not completely written, because the page stopped or was closed in the middle of it, can be used again. The missing part is blank, the other files are unchanged, and a message names the file.
-- HP-71B: when a disk image cannot be opened at the start, a message now names it and says why. The file is kept as it is.
 - The page's self test for developers no longer runs on a released page, where a link with `?selftest=1` replaced the saved calculator.
 
 ## [1.0]

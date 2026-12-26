@@ -308,8 +308,8 @@ def case_storage_fails_killed(tabs):
 
 
 def case_old_copy(tabs):
-    """A copy that follows an older session than the stored one is not used, whether this version or 1.0.1
-    wrote it; one of version 1.0 still is."""
+    """A copy that follows an older session than the stored one is not used, whether it has the
+    form of this version or an earlier one; one of version 1.0 still is."""
     a = tabs.open()
     start(a, "111")
     assert a.evaluate("saveSession()")
@@ -325,7 +325,7 @@ def case_old_copy(tabs):
     time, data = copy.split(":")
     assert follows.split(":")[0] == time, f"the times of the copy are not beside it: {follows}"
     for saved, beside, wanted, what in ((copy, follows, "222", "a copy that follows an older session"),
-                                        (f"{follows}:{data}", None, "222", "the same as version 1.0.1 wrote it"),
+                                        (f"{follows}:{data}", None, "222", "the same in the earlier form"),
                                         (copy, None, "111", "a copy of version 1.0")):
         page = tabs.ctx.new_page()
         page.goto(f"{tabs.base}no-such-page")
