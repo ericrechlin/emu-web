@@ -460,3 +460,53 @@ test('Firefox numbers ;, = and - like the other browsers', () => {
     assert.equal(run(`kmiScancodes = new Set([186, 187, 189]); calculatorKeyCode(${event})`), table, key);
   }
 });
+
+function saved42() {
+  const tab = fixture();
+  tab.run(`
+    const localStorage = Object.create({
+      getItem(k) { return this[k] ?? null; }, setItem(k,v) { this[k]=v; }, removeItem(k) { delete this[k]; }
+    });
+    currentModel = {modelId: '42S', kml: '42.kml'};
+    storageReady = true;
+    C.docAvail = () => true;
+    const key = checkpointKey(EMU, '42S'), path = sessionPath('42S');
+    let modified = 100;
+    Mod.FS.writeFile(path, Uint8Array.of(1));
+    Mod.FS.stat = () => ({mtime: new Date(modified)});
+    Mod.FS.utime = (file, a, m) => { modified=m; };
+    Mod.FS.analyzePath = file => ({exists: file===path, object: {mtime: modified}});
+    addOwnTimes(path, modified);
+  `);
+  return tab;
+}
+
+test('a second restore after a failed write keeps the only durable copy', async () => {
+  const {run} = saved42();
+  await run(`
+    const atob = () => String.fromCharCode(2), btoa = () => 'Ag==';
+    Mod.FS.syncfs = (_, done) => done(Error('quota'));
+    Mod.sessionFiles = {timeOf: () => 100, fromElsewhere: async () => null};
+    writeCheckpoint(key, Uint8Array.of(2), 200, '100');
+    restoreCheckpoints();
+    persistQueue
+  `);
+  assert.equal(run('Mod.FS.readFile(path)[0]'), 2);
+  assert.equal(run('storedCheckpoint(key).timestamp'), 200);
+  await run(`
+    currentModel = null;
+    stageFiles = async () => 'ROM unavailable';
+    loadFailed = () => false;
+    startModel({modelId:'42S', kml:'42.kml'})
+  `);
+  assert.equal(run('storedCheckpoint(key)?.timestamp'), 200);
+  await run(`
+    modified = 100;
+    Mod.FS.writeFile(path, Uint8Array.of(1));
+    Mod.FS.syncfs = (_, done) => done(null);
+    restoreCheckpoints();
+    persistQueue
+  `);
+  assert.equal(run('Mod.FS.readFile(path)[0]'), 2);
+  assert.ok(!run('storedCheckpoint(key)'));
+});

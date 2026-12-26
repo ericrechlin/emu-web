@@ -2585,7 +2585,13 @@ function restoreCheckpoints(modelId = "") {
       const copy = storedCheckpoint(key);
       if (!copy) throw new Error("not a saved calculator");
       const { timestamp } = copy;
-      if (fs.analyzePath(path).exists && !followsStored(copy, fs.stat(path).mtime.getTime())) { dropCheckpoint(key); continue; }
+      // Activation may already have restored this copy into memory, while
+      // writing it back to IndexedDB failed. Only a durable save replaces it.
+      if (fs.analyzePath(path).exists) {
+        const local = +fs.stat(path).mtime;
+        if (local >= timestamp && storedTime(path) < timestamp) continue;
+        if (!followsStored(copy, local)) { dropCheckpoint(key); continue; }
+      }
       const bytes = Uint8Array.from(atob(copy.data), (c) => c.charCodeAt(0));
       fs.mkdirTree(path.slice(0, path.lastIndexOf("/")));
       fs.writeFile(path, bytes);
