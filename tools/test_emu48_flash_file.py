@@ -27,7 +27,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from browser_helpers import finish_memory_recovery, open_page, upload_state
+from browser_helpers import wait_condition, finish_memory_recovery, open_page, upload_state
 from lite_pages import lite_pages
 from test_emu48_flash import FLASH_MAGIC, download, native_state, upload
 from test_emu48_sd_card import Calculator
@@ -39,17 +39,17 @@ PATCH = r"() => (C.kmlLog().match(/Patch (hp49-[0-9]+\.gpatch) loaded\./) || [])
 
 def ready(calc):
     page = calc.page
-    page.wait_for_function("id => globalThis.__emuwebReady && currentModel?.modelId === id && C.docAvail()",
+    wait_condition(page, "id => globalThis.__emuwebReady && currentModel?.modelId === id && C.docAvail()",
                            arg=calc.model, timeout=90000)
     page.wait_for_timeout(1500)
-    page.wait_for_function("Mod._emuIsAsleep() === 1")
+    wait_condition(page, "Mod._emuIsAsleep() === 1")
     calc.points = page.evaluate("async () => (await skinButtonMap(currentModel.kml)).byId")
 
 
 class Own(Calculator):
     def __init__(self, context, address, model="50g"):
         self.page, self.model = open_page(context, address), model
-        self.page.wait_for_function("C.docAvail() && storageReady")
+        wait_condition(self.page, "C.docAvail() && storageReady")
         finish_memory_recovery(self.page, rpn=True)
         ready(self)
 
@@ -188,7 +188,7 @@ def way(browser, args, name, address, model):
             skins = page.evaluate("[...$('skin').options].map(o => o.value)")
             for kml in [kml for kml in skins if kml != page.evaluate("currentModel.kml")][:2]:
                 page.evaluate("kml => { $('skin').value = kml; $('skin').dispatchEvent(new Event('change', { bubbles: true })); }", kml)
-                page.wait_for_function("kml => currentModel?.kml === kml", arg=kml, timeout=60000)
+                wait_condition(page, "kml => currentModel?.kml === kml", arg=kml, timeout=60000)
                 ready(calc)
                 same("780", objects, f"with the skin {kml}")
         if page.errors:

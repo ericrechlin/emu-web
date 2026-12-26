@@ -13,7 +13,7 @@ import traceback
 
 from playwright.sync_api import sync_playwright
 
-from browser_helpers import click_key, finish_memory_recovery
+from browser_helpers import wait_condition, click_key, finish_memory_recovery
 from test_two_tabs import SETTLED, hide, show
 
 CARD = "shared.bin"
@@ -46,7 +46,7 @@ class Void(Exception):
 
 def asleep(page):
     page.wait_for_timeout(250)
-    page.wait_for_function("() => Mod._emuIsAsleep()", timeout=30000)
+    wait_condition(page, "() => Mod._emuIsAsleep()", timeout=30000)
     page.wait_for_timeout(250)
 
 
@@ -63,18 +63,18 @@ class Tabs:
         lite = self.base.startswith("file:")
         page.goto(f"{self.base}/{model}.html" if lite else f"{self.base}#{model}", wait_until="domcontentloaded")
         if resume:
-            page.wait_for_function("() => document.querySelector('#confirmdlg').open", polling=100, timeout=60000)
+            wait_condition(page, "() => document.querySelector('#confirmdlg').open", polling=100, timeout=60000)
             asked = page.locator("#confirm-title").inner_text(), page.locator("#confirm-cancel").inner_text()
             if "did not start last time" not in asked[0] or asked[1] != "Resume anyway":
                 raise Void(f"another question: {asked}")
             page.locator("#confirm-cancel").click()
-        page.wait_for_function("""([id, lite]) => { try { return (lite || globalThis.__emuwebReady) && C.docAvail() && currentModel?.modelId.toLowerCase() === id; }
+        wait_condition(page, """([id, lite]) => { try { return (lite || globalThis.__emuwebReady) && C.docAvail() && currentModel?.modelId.toLowerCase() === id; }
             catch (e) { return false; } }""", arg=[model, lite], timeout=120000)
         page.wait_for_timeout(1000)
         # For about four seconds after the start, a second page of the same calculator asks whether it did not start.
         if soon:
             return page
-        page.wait_for_function("() => typeof resumeGuardTripped !== 'function' || !resumeGuardTripped(currentModel.modelId)", polling=200, timeout=30000)
+        wait_condition(page, "() => typeof resumeGuardTripped !== 'function' || !resumeGuardTripped(currentModel.modelId)", polling=200, timeout=30000)
         self.ready(page)
         return page
 

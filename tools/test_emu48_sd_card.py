@@ -4,7 +4,7 @@ import argparse
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
-from browser_helpers import CHROME, finish_memory_recovery, open_page, upload_state
+from browser_helpers import wait_condition, CHROME, finish_memory_recovery, open_page, upload_state
 
 MIB = 1024 * 1024
 
@@ -12,7 +12,7 @@ MIB = 1024 * 1024
 class Calculator:
     def __init__(self, context, base, model, build):
         self.page = open_page(context, f"{base}/?build={build}#{model}")
-        self.page.wait_for_function("C.docAvail() && storageReady")
+        wait_condition(self.page, "C.docAvail() && storageReady")
         finish_memory_recovery(self.page, rpn=True)
         self.points = self.page.evaluate("async () => (await skinButtonMap(currentModel.kml)).byId")
         self.dialog = self.page.locator("#sddlg")
@@ -42,14 +42,14 @@ class Calculator:
 
     def rpl(self, command):
         page = self.page
-        page.wait_for_function("Mod._emuIsAsleep() === 1")
+        wait_condition(page, "Mod._emuIsAsleep() === 1")
         page.locator("#f-object").set_input_files({
             "name": "sd-command.txt", "mimeType": "text/plain", "buffer": command.encode("ascii"),
         })
         expect(page.locator("#status")).to_have_text("sd-command.txt loaded onto the stack")
         # Alpha lock, S T R, right-shift 0 (→), ENTER.
         self.keys(71, 71, 53, 54, 52, 91, 102, 105)
-        page.wait_for_function("Mod._emuIsAsleep() === 1")
+        wait_condition(page, "Mod._emuIsAsleep() === 1")
         return page.evaluate("lastCopied = null; cc('emuStackCopy', null, [], []); lastCopied?.trim()")
 
     def settings(self):

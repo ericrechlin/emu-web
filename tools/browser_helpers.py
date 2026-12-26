@@ -19,23 +19,35 @@ MODEL_NAMES = {
 }
 
 
+def wait_condition(page, expression, arg=None, timeout=30000, polling=100):
+    """Lite disallows the eval used by Playwright's wait_for_function."""
+    if not page.url.startswith("file:"):
+        page.wait_for_function(expression, arg=arg, timeout=timeout, polling=polling)
+        return
+    until = time.monotonic() + timeout / 1000
+    while not page.evaluate(expression, arg):
+        if time.monotonic() >= until:
+            raise TimeoutError(expression)
+        page.wait_for_timeout(polling)
+
+
 def open_page(ctx, url):
     page = ctx.new_page()
     page.errors = []
     page.on("pageerror", lambda e: page.errors.append(str(e)[:200]))
     page.goto(url, wait_until="domcontentloaded")
-    page.wait_for_function("globalThis.__emuwebReady === true", timeout=120000)
+    wait_condition(page, "globalThis.__emuwebReady === true", timeout=120000)
     return page
 
 
 def running(page, timeout=60):
-    page.wait_for_function("/ running$|resumed|new faceplate|memory cleared/.test(document.getElementById('status').textContent)",
+    wait_condition(page, "/ running$|resumed|new faceplate|memory cleared/.test(document.getElementById('status').textContent)",
                            timeout=timeout * 1000)
 
 
 def open_without_saving(page):
     """After a state file was given or Resume pressed, with an empty status line: answer the question if it comes."""
-    page.wait_for_function("""() => $("confirmdlg").open || /^opened |^state |needs the ROM/.test($("status").textContent)""",
+    wait_condition(page, """() => $("confirmdlg").open || /^opened |^state |needs the ROM/.test($("status").textContent)""",
                            timeout=60000)
     if page.evaluate("$('confirmdlg').open"):
         page.locator("#confirm-ok").click()
@@ -55,9 +67,9 @@ def finish_memory_recovery(page, rpn=False):
     screen = page.locator("#screen")
     screen.focus()
     page.keyboard.press("F6", delay=150)  # No
-    page.wait_for_function("rplStackInitialized(currentModel.model) && Mod._emuIsAsleep()")
+    wait_condition(page, "rplStackInitialized(currentModel.model) && Mod._emuIsAsleep()")
     page.keyboard.press("Escape" if model in ("S", "G") else "F6", delay=150)
-    page.wait_for_function("Mod._emuIsAsleep()")
+    wait_condition(page, "Mod._emuIsAsleep()")
     if rpn and model not in ("S", "G"):
         for key in (22, 12, 111, 16, 16):  # MODE → CHOOS → RPN → OK
             x, y = page.evaluate("""id => {
@@ -66,7 +78,7 @@ def finish_memory_recovery(page, rpn=False):
               return [rect.x + x*rect.width/canvas.width, rect.y + y*rect.height/canvas.height];
             }""", key)
             page.mouse.click(x, y, delay=150)
-            page.wait_for_function("Mod._emuIsAsleep()")
+            wait_condition(page, "Mod._emuIsAsleep()")
         assert not page.evaluate('parseInt(cc("emuMemRead", "string", ["number", "number"], [0x80f19, 1]), 16) & 4')
 
 
