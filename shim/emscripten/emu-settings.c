@@ -276,3 +276,31 @@ EMSCRIPTEN_KEEPALIVE unsigned emuLcdPitch(void) {
     GetScaledLcd(&lcd);
     return lcd.kind == SCALE_LCD_DOTS ? (unsigned) lcd.zoomX | ((unsigned) lcd.zoomY << 16) : 0;
 }
+
+#ifndef EMUWEB_LITE
+// Geometry of each separate dot matrix, in the face bitmap. On a
+// Sacajawea LCD the gaps between digits and the annunciators are artwork.
+EMSCRIPTEN_KEEPALIVE const int *emuLcdGrid(void) {
+    static int geometry[9];
+    ScaleLcd lcd;
+    GetScaledLcd(&lcd);
+    if (lcd.kind != SCALE_LCD_DOTS || !lcd.zoomX || !lcd.zoomY) return NULL;
+    geometry[0] = lcd.cells > 1 ? lcd.cells : 1;
+    geometry[1] = lcd.cells > 1 ? lcd.cellCols : lcd.cols;
+    geometry[2] = lcd.rows;
+    geometry[3] = lcd.zoomX;
+    geometry[4] = lcd.zoomY;
+    geometry[5] = lcd.cellX;
+    geometry[6] = lcd.cellY;
+    geometry[7] = lcd.cellPitch;
+#if EMUXX == 48
+    geometry[8] = lcd.off & 0xffffff;
+#else
+    // Match the LCD glass on this face, even when off dots are transparent.
+    COLORREF glass = hMainDC && hMainDC->selectedBitmap ? GetPixel(hMainDC, nLcdX, nLcdY) : CLR_INVALID;
+    geometry[8] = glass == CLR_INVALID ? (lcd.off & 0xffffff) :
+        ((glass & 0xff) << 16) | (glass & 0xff00) | ((glass >> 16) & 0xff);
+#endif
+    return geometry;
+}
+#endif

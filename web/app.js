@@ -2087,6 +2087,9 @@ function syncAppearance() {
   // The Large Screen's bitmap font keeps its own steps.
   $("snap-label").hidden = terminalFace || !adaptiveFace || segmentZoom();
   $("snap-zoom").checked = snapZoom();
+  $("grid-label").hidden = terminalFace || !C.docAvail() || !Mod?._emuLcdMatrix?.();
+  $("lcd-grid").checked = showGrid;
+  $("lcd-grid").disabled = busy;
   $("b-skin-remove").hidden = !custom;
 }
 
@@ -2102,6 +2105,12 @@ function wireAppearance() {
     chooseFace(kml);
   };
   $("snap-zoom").onchange = () => writePref("snapZoom", $("snap-zoom").checked ? "1" : "0");
+  $("lcd-grid").onchange = () => {
+    showGrid = $("lcd-grid").checked;
+    writePref("grid", showGrid ? "1" : "0");
+    placeSnappedLcd(faceScale());
+    drawSnappedLcd();
+  };
   $("b-skin-load").onclick = () => $("f-skin").click();
   $("f-skin").onchange = async (event) => {
     const files = [...event.target.files];
@@ -3181,21 +3190,68 @@ function markFitted() {
     followsWindow() && face.width <= area.width + .5 && face.height <= area.height + .5);
 }
 
+// BEGIN HOSTED ONLY
+let showGrid = readPref("grid", "0") === "1", gridLayout = null;
+
+// Only the visible LCD overlay changes. The face bitmap remains the source
+// for screen copies and icons, and turning borders off restores normal zoom.
+function gridBounds() {
+  const ptr = showGrid && !terminalFace && C.docAvail() && Mod?._emuLcdGrid?.();
+  if (!ptr) return null;
+  const [cells, cols, rows, dx, dy, left, top, spacing, glass] = new Int32Array(Mod.HEAPU8.buffer, ptr, 9);
+  const x = Mod._getScreenPositionX() + left, y = Mod._getScreenPositionY() + top;
+  const width = (cells - 1) * spacing + cols * dx, height = rows * dy;
+  if (cols <= 0 || rows <= 0 || dx <= 0 || dy <= 0 || x < 0 || y < 0 ||
+      x + width > canvas.width || y + height > canvas.height) return null;
+  return { x, y, width, height, cells, cols, rows, spacing, dx, dy,
+    color: "#" + glass.toString(16).padStart(6, "0") };
+}
+
+function drawGrid(lcd) {
+  const { cells, cols, rows, dx, spacing, x, y, height } = lcd;
+  const scale = lcdCanvas.width / lcd.width, h = lcdCanvas.height;
+  lcdContext.fillStyle = lcd.color;
+  for (let cell = 0; cell < cells; ++cell) {
+    const offset = cell * spacing;
+    const start = Math.round(offset * scale), end = Math.round((offset + cols * dx) * scale);
+    const w = end - start;
+    lcdContext.drawImage(canvas, x + offset, y, cols * dx, height, start, 0, w, h);
+    // One physical pixel, rounded independently at each boundary so a
+    // fractional pitch never accumulates an error across a row of dots.
+    if (w >= 2 * cols) for (let i = 1; i < cols; ++i)
+      lcdContext.fillRect(start + Math.round(i * w / cols), 0, 1, h);
+    if (h >= 2 * rows) for (let i = 1; i < rows; ++i)
+      lcdContext.fillRect(start, Math.round(i * h / rows), w, 1);
+  }
+}
+// END HOSTED ONLY
+
 // Clip the sampled LCD to a device-pixel rectangle. The face underneath
 // still uses filtered alpha while this copy uses nearest-neighbor sampling.
 function placeSnappedLcd(scale) {
-  const lcd = lcdMatrix;
+  let lcd = lcdMatrix;
   lcdCanvas.hidden = true;
-  if (!lcd?.contiguous || zoomPref === "fit" || faceStretch !== 1) return;
-  const pixelScale = scale * dpr();
-  const width = lcd.width * pixelScale, height = lcd.height * pixelScale;
+  let scaleY = scale;
+  let visible = lcd?.contiguous && zoomPref !== "fit" && faceStretch === 1;
+  // BEGIN HOSTED ONLY
+  gridLayout = gridBounds();
+  if (gridLayout) {
+    lcd = gridLayout;
+    visible = true;
+    const bounds = canvas.getBoundingClientRect();
+    scale = bounds.width / canvas.width;
+    scaleY = bounds.height / canvas.height;
+  }
+  // END HOSTED ONLY
+  if (!visible) return;
+  const width = lcd.width * (scale * dpr()), height = lcd.height * (scaleY * dpr());
   if (width < lcd.cols || height < lcd.rows || width * height > 16_777_216) return;
   const bounds = canvas.getBoundingClientRect();
   const parent = lcdCanvas.parentElement.getBoundingClientRect();
   lcdCanvas.width = Math.round(width);
   lcdCanvas.height = Math.round(height);
   const x = Math.round((bounds.left + lcd.x * scale) * dpr()) / dpr();
-  const y = Math.round((bounds.top + lcd.y * scale) * dpr()) / dpr();
+  const y = Math.round((bounds.top + lcd.y * scaleY) * dpr()) / dpr();
   const cssX = Math.floor(x), cssY = Math.floor(y);
   // Move fractional CSS pixels in the compositor, which also scales the
   // canvas from its backing resolution. Layout can round both before paint.
@@ -3209,9 +3265,12 @@ function placeSnappedLcd(scale) {
 function drawSnappedLcd() {
   lcdNeedsPaint = false;
   if (lcdCanvas.hidden) return;
-  const { x, y, width, height } = lcdMatrix;
   lcdContext.imageSmoothingEnabled = false;
   lcdContext.clearRect(0, 0, lcdCanvas.width, lcdCanvas.height);
+  // BEGIN HOSTED ONLY
+  if (gridLayout) return drawGrid(gridLayout);
+  // END HOSTED ONLY
+  const { x, y, width, height } = lcdMatrix;
   lcdContext.drawImage(canvas, x, y, width, height, 0, 0, lcdCanvas.width, lcdCanvas.height);
 }
 

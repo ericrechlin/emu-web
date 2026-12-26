@@ -98,6 +98,7 @@ CHECKS = [
     # Every model runs in Chromium; Firefox runs one model of each calculator family and keyboard map (what
     # differs there is the key events, not the models). tools/test_keyboard_maps.py checks the typed keys of
     # every model's map without a browser.
+    ("lcd-grid", "browser", [PY, "tools/test_lcd_grid.py", BASE]),
     ("display-registration", "browser", [PY, "tools/test_display_registration.py", BASE, "--browser", "chromium",
                                          "--dpr", "1", "--dpr", "2"]),
     ("display-registration-firefox", "browser", [PY, "tools/test_display_registration.py", BASE, "--browser", "firefox",

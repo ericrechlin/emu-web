@@ -130,6 +130,13 @@ An LCD with rectangular dots uses its smallest whole-pixel aspect ratio at
 where an axis can stay at a whole-pixel pitch. The HP-10B, HP-20S, and HP-21S
 offer quarter-step zoom levels. Adaptive dot-matrix faces snap near preferred
 scales as you drag the resize handle. Hold Ctrl to drag to any proportions.
+
+In **Appearance**, select **Grid lines between the LCD's dots** to separate
+the dots with thin lines. The setting starts off and this browser remembers
+it. Each line uses one screen pixel where there is room. It leaves saved
+calculators and screen copies unchanged. The HP-10B, HP-20S and HP-21S
+have segment displays and the HP-71B Large Screen uses a separate terminal,
+so the option is hidden there.
 Double-click the handle to return to **Fit (Smart)**,
 the default, which uses the largest preferred zoom that fits. The menu
 includes preferred sizes up to twice the window dimensions for dot-matrix
