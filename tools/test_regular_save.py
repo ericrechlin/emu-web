@@ -603,8 +603,12 @@ def question(browser, _):
 def taking(browser, _):
     """Cards put in and taken out while the page saves all the time; then the browser is killed."""
     page = browser.tabs.open("48gx")
-    enter(page, "111")
+    enter(page, "222")
     settled(page)
+    first = page.evaluate(HELD, 222)
+    print(f"      control, 222 saved before any card: {first}; 333, never typed: {page.evaluate(HELD, 333)['number']}", flush=True)
+    assert first["number"], "VOID: the number is not found in the stored calculator"
+    enter(page, "111")
     page.evaluate(SAVING, 40)
     for name in ("first.bin", "second.bin", "third.bin"):
         card(page, 128, name)
@@ -613,18 +617,18 @@ def taking(browser, _):
         asleep(page)
         print(f"      {name} is out: {value(page)!r}", flush=True)
     card(page, 128, "last.bin")
-    enter(page, "222")
+    enter(page, "444")
     count = page.evaluate("clearInterval(globalThis.often), globalThis.done")
     before = value(page)
     settled(page)
-    print(f"      before the kill: {before!r}, then {value(page)!r}, stored {page.evaluate(HELD, 222)}", flush=True)
-    assert before == "222", f"VOID: the calculator shows {before!r} before the kill"
+    print(f"      before the kill: {before!r}, then {value(page)!r}, stored {page.evaluate(HELD, 444)}", flush=True)
+    assert before == "444", f"VOID: the calculator shows {before!r} before the kill"
     browser.kill()
     page = browser.tabs.open("48gx")
     got = value(page), (page.evaluate("cardsInfo().port2.file") or "").split("/")[-1]
     sizes = page.evaluate("Object.fromEntries(Mod.FS.readdir('/persist/cards').filter(name => name[0] !== '.').map(name => [name, Mod.FS.stat(`/persist/cards/${name}`).size]))")
     print(f"      {count} saves meanwhile, cards {sizes}", flush=True)
-    assert got == ("222", "last.bin"), f"the next visit has {got}"
+    assert got == ("444", "last.bin"), f"the next visit has {got}"
     assert all(sizes.get(name) == 128 * 2048 for name in ("first.bin", "second.bin", "third.bin", "last.bin")), f"cards: {sizes}"
 
 
