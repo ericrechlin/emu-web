@@ -975,11 +975,16 @@ function keepClosingCards({ state, stamp }) {
       changes.push({ file, contents, known, mode: Mod.FS.stat(file).mode });
     }
   }
-  if (!changes.length && !state) return;
+  let images = [];
+  try {
+    if (HAS_LIF && Mod._emuDriveFlush) cc("emuDriveFlush", null, [], []);
+    images = Mod.sessionFiles.closingImages();
+  } catch (err) { console.warn("could not read the closing disk images", err); }
+  if (!changes.length && !state && !images.length) return;
   const dir = changes.length && Mod.FS.stat(CARD_DIR).mode;
   const key = LEFT_CARD + Date.now() + ":" + crypto.getRandomValues(new Uint32Array(4)).join("-");
   const mode = stamp && Mod.FS.analyzePath(session).object?.mode;
-  const data = { session, family: EMU, model, mode, stamp, state, changes, dir };
+  const data = { session, family: EMU, model, mode, stamp, state, changes, dir, images };
   Mod.IDBFS.getDB(PERSIST, (err, db) => {
     if (err) { console.warn("could not keep the closing calculator", err); return; }
     const tx = db.transaction("FILE_DATA", "readwrite");
@@ -1080,7 +1085,7 @@ function restoreClosingCards() {
   return new Promise((resolve, reject) => Mod.IDBFS.getDB(PERSIST, (err, db) => {
     if (err) return reject(err);
     const tx = db.transaction("FILE_DATA", "readwrite"), files = tx.objectStore("FILE_DATA");
-    const messages = [], committed = [], range = prefix => IDBKeyRange.bound(prefix, prefix + "\uffff");
+    const messages = [], drives = [], committed = [], range = prefix => IDBKeyRange.bound(prefix, prefix + "\uffff");
     let copies;
     tx.onabort = () => reject(tx.error);
     tx.oncomplete = () => {
@@ -1091,15 +1096,20 @@ function restoreClosingCards() {
       }
       showClosedStates(db, copies.result);
       for (const [name, copy] of messages) cardKept(name, copy, null, true);
+      for (const [file, copy] of drives) imageKept(file, copy);
       resolve();
     };
     const cursor = files.openCursor(range(LEFT_CARD));
     cursor.onsuccess = () => {
       const at = cursor.result;
       if (!at) return recoverLegacy(files, committed, () => { copies = files.getAllKeys(range(CLOSED_STATE)); });
-      const { session, family, model, mode, stamp, state, changes, dir } = at.value;
+      const record = at.value, { session, family, model, mode, stamp, state, changes, dir } = record;
+      const hadImages = !!record.images?.length;
       const saved = files.get(session);
-      saved.onsuccess = () => {
+      saved.onsuccess = function restore() {
+        // A drive is shared, even with sessions off. Restore it before
+        // deciding if the calculator must wait for another family.
+        if (record.images?.length) return restoreImage(files, record.images.shift(), drives, restore);
         const stored = sameBytes(state, saved.result?.contents);
         const quick = !stored && mode && storedCheckpoint(checkpointKey(family, model));
         // Only the quick copy made by this very save can stand in for it.
@@ -1113,7 +1123,11 @@ function restoreClosingCards() {
         if (follows) {
           // A quick copy can still lose to another tab. Leave it pending
           // until its own family opens, then commit both files together.
-          if (family !== EMU || !SESSIONS) { at.continue(); return; }
+          if (family !== EMU || !SESSIONS) {
+            if (hadImages) at.update(record);
+            at.continue();
+            return;
+          }
           const timestamp = new Date(stamp);
           if (!saved.result) {
             const parent = session.slice(0, session.lastIndexOf("/")), folder = files.getKey(parent);
@@ -1167,6 +1181,40 @@ function imageRoot(path) {
   if (path.startsWith(`${PERSIST}/sd/`)) return path;
   if (path.startsWith(`${PERSIST}/hpil/`)) return path.replace(/\.journal$/, "");
 }
+function imageParts(root) {
+  return root.startsWith(`${PERSIST}/hpil/`) && !/\.journal\.old\d*$/.test(root) ? ["", ".journal"] : [""];
+}
+
+// The save on the way out may have finished, or stopped while it was
+// checking for a conflict. Inspect the whole image and its journal before
+// reusing any name. Process one image at a time so the next sees its writes.
+function restoreImage(files, { target, parts, directory }, messages, done) {
+  function find(n) {
+    const path = n ? imageCopy(target, n) : target;
+    const entries = parts.map(part => files.get(path + part.suffix));
+    entries[entries.length - 1].onsuccess = () => {
+      const same = parts.every(({ entry }, i) => entry
+        ? sameBytes(entry.contents, entries[i].result?.contents) : !entries[i].result);
+      if (same) return done();
+      const available = parts.every(({ known }, i) => {
+        const bytes = entries[i].result?.contents;
+        return n ? !bytes : (bytes && cardSum(bytes)) === known;
+      });
+      if (!available) return find(n + 1);
+      const folder = path.slice(0, path.lastIndexOf("/")), dir = files.getKey(folder);
+      dir.onsuccess = () => {
+        if (dir.result === undefined) files.add({ mode: directory, timestamp: new Date() }, folder);
+        for (const { suffix, entry } of parts) {
+          if (entry) files.put(entry, path + suffix);
+          else if (!n) files.delete(path + suffix);
+        }
+        if (n) messages.push([target, path]);
+        done();
+      };
+    };
+  }
+  find(0);
+}
 function imageCopy(path, n) {
   if (/\.journal\.old\d*$/.test(path)) return path.replace(/\.old\d*$/, `.old${n}`);
   const dir = path.slice(0, path.lastIndexOf("/") + 1), name = path.slice(dir.length);
@@ -1210,7 +1258,33 @@ window.addEventListener("pagehide", () => {
 function sessionFileSystem(idbfs) {
   let baseline, mounted;
   // BEGIN HOSTED ONLY
-  const copies = new Map();
+  const copies = new Map(), imageSums = new Map();
+  function closingImages() {
+    const fs = Mod.FS, images = [];
+    for (const folder of [SD_DIR, HPIL_DIR]) {
+      if (!fs.analyzePath(folder).exists) continue;
+      const roots = new Set();
+      for (const name of fs.readdir(folder)) {
+        if (name === "." || name === "..") continue;
+        const file = folder + "/" + name;
+        if (+fs.stat(file).mtime !== +baseline[file]?.timestamp) roots.add(imageRoot(file));
+      }
+      for (const path of Object.keys(baseline)) {
+        if (path.startsWith(folder + "/") && !fs.analyzePath(path).exists) roots.add(imageRoot(path));
+      }
+      for (const root of roots) {
+        const parts = imageParts(root).map(suffix => {
+          const path = root + suffix, known = imageSums.get(path);
+          if (!fs.analyzePath(path).exists) return { suffix, known };
+          const { mtime, mode } = fs.stat(path);
+          return { suffix, known, entry: { contents: fs.readFile(path), mode, timestamp: mtime } };
+        });
+        if (!parts.some(p => p.entry) || parts.every(p => (p.entry && cardSum(p.entry.contents)) === p.known)) continue;
+        images.push({ target: copies.get(root) || root, directory: fs.stat(folder).mode, parts });
+      }
+    }
+    return images;
+  }
   // END HOSTED ONLY
   const store = (db, mode) => db.transaction(["FILE_DATA"], mode).objectStore("FILE_DATA");
   // quick: the writes go out at once, so that a page that closes has sent them, and what is
@@ -1223,7 +1297,7 @@ function sessionFileSystem(idbfs) {
     const files = store(db, "readwrite"), taken = [], cards = new Map(), moved = [];
     const reserved = new Set();
     // BEGIN HOSTED ONLY
-    const images = new Set(), renamed = new Map();
+    const images = new Set(), renamed = new Map(), sums = new Map();
     // END HOSTED ONLY
     let failed = false, doubt = false;
     const fail = (err) => {
@@ -1243,6 +1317,7 @@ function sessionFileSystem(idbfs) {
       if (failed || doubt) return;
       baseline = local;
       // BEGIN HOSTED ONLY
+      for (const [path, sum] of sums) imageSums.set(path, sum);
       for (const [path, copy] of renamed) {
         imageKept(copies.get(path) || path, copy);
         copies.set(path, copy);
@@ -1318,8 +1393,7 @@ function sessionFileSystem(idbfs) {
     // tab's disk or unlink a journal we have not seen.
     function storeImage(root) {
       const target = copies.get(root) || root;
-      const pair = root.startsWith(`${PERSIST}/hpil/`) && !/\.journal\.old\d*$/.test(root);
-      const parts = (pair ? ["", ".journal"] : [""]).map(suffix => {
+      const parts = imageParts(root).map(suffix => {
         const path = root + suffix;
         return { path, suffix, changed: !local[path] ? !!baseline[path] :
           +local[path].timestamp !== +baseline[path]?.timestamp };
@@ -1339,6 +1413,9 @@ function sessionFileSystem(idbfs) {
         });
       }
       if (failed) return;
+      for (const { path, changed, entry } of parts)
+        if (changed) sums.set(path, entry && cardSum(entry.contents));
+      if (parts.every(p => !p.changed || sums.get(p.path) === imageSums.get(p.path))) return;
       if (quick) return write(target);
       const next = (n) => {
         let copy;
@@ -1411,6 +1488,9 @@ function sessionFileSystem(idbfs) {
               baseline = local.entries;
               // BEGIN HOSTED ONLY
               copies.clear();
+              imageSums.clear();
+              for (const path of Object.keys(baseline)) if (imageRoot(path))
+                imageSums.set(path, cardSum(Mod.FS.readFile(path)));
               // END HOSTED ONLY
               mounted = mount;
               savedElsewhere.clear();
@@ -1440,6 +1520,7 @@ function sessionFileSystem(idbfs) {
     },
     // BEGIN HOSTED ONLY
     savedImage: path => copies.get(path) || path,
+    closingImages,
     // END HOSTED ONLY
     timeOf: (path) => +(baseline?.[path]?.timestamp ?? 0),
     // The session another tab has stored under this path since, or null.
@@ -5985,12 +6066,12 @@ function wireUI() {
     // Both saveSession and preserveCards flush the ports before their first
     // await. Give the ordinary queued save first claim on the available space.
     const send = () => {
-      try { keepClosingCards(snapshot); } catch (err) { console.warn("could not keep the closing calculator", err); }
+      try { keepClosingCards(snapshot || {}); } catch (err) { console.warn("could not keep the closing calculator", err); }
     };
     if (snapshot) {
       if (keptElsewhere()) send();   // this is the only save B can make
       else queueMicrotask(send);
-    }
+    } else if (closing && storageReady && currentModel && (HAS_LIF || isSdModel())) send();
     // END HOSTED ONLY
   };
   document.addEventListener("visibilitychange", () => {

@@ -396,6 +396,9 @@ You can then print stack level 1 with `PR1`.
   download your work. When you close or reload the other tab, the website
   also tries to keep a separate copy under **Settings** → **Saved calculators**.
   A browser that runs out of space or stops suddenly may miss that last save.
+- If both tabs change the same card or disk, the website gives the second
+  image its own name, such as `work-1.dat`. The message names both files.
+  Select the copy in the card or drive settings to continue using it.
 
 Please report problems with the browser name and version, the family and
 model, and what you pressed.

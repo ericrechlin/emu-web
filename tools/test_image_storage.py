@@ -69,6 +69,30 @@ def check(browser, base, name, old, first, second, expected, later=None, final=N
         print("PASS", name, got, flush=True)
 
 
+def close_images(browser, base, name, old, first, second, expected):
+    # Do not mount the one-byte images. Close before the queued writes run.
+    with browser.new_context() as ctx:
+        url = f"{base.rstrip('/')}/?sessions=off#71b"
+        a = open_page(ctx, url)
+        write(a, old, 100)
+        b = open_page(ctx, url)
+        write(a, first, 200)
+        b.evaluate("() => { persistQueue = new Promise(() => {}); }")
+        edit = WRITE.replace("return syncPersist();", "return true;")
+        if name == "reverted":
+            assert b.evaluate(edit, [{key: 8 for key in second}, 250])
+        assert b.evaluate(edit, [second, 300])
+        with b.expect_event("close"):
+            b.close(run_before_unload=True)
+        # Opening a different family must settle even the journal before
+        # a later HP-71B has a chance to see the disk.
+        fresh = open_page(ctx, f"{base.rstrip('/')}/?sessions=off#42s")
+        got = fresh.evaluate(READ)
+        assert got == expected, (got, expected)
+        assert not a.errors + b.errors + fresh.errors
+        print("PASS close", name, got, flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("base")
@@ -103,6 +127,23 @@ def main():
     ]
     failures = 0
     with sync_playwright() as pw, getattr(pw, args.browser).launch() as browser:
+        old = {d: 1, j: 2, sd: 1}
+        first = {d: 3, j: 4, sd: 3}
+        closing = [
+            ("unchanged", old, first, {}, first),
+            ("reverted", old, first, old, first),
+            ("same change", old, first, first, first),
+            ("both changed", old, first, {d: 5, j: 6, sd: 5}, {**first, copy: 5, jc: 6, card: 5}),
+            ("only the journal", old, first, {j: 6}, {**first, copy: 1, jc: 6}),
+            ("journal removed", old, {j: 4}, {d: 5, j: None}, {**old, j: 4, copy: 5}),
+            ("one writer", old, {}, {sd: 5, j: None}, {d: 1, sd: 5}),
+        ]
+        for case in closing:
+            try:
+                close_images(browser, args.base, *case)
+            except Exception as exc:
+                print("FAIL close", case[0], repr(exc), flush=True)
+                failures += 1
         for case in cases:
             try:
                 check(browser, args.base, *case)
