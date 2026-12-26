@@ -3762,7 +3762,8 @@ function sdLibrary() {
 function freeSdName(stem) {
   const used = new Set(sdLibrary());
   for (let i = 1; ; i++) {
-    const name = `${stem}${i === 1 ? "" : "-" + i}.img`;
+    const suffix = i === 1 ? ".img" : `-${i}.img`;
+    const name = stem.slice(0, 64 - suffix.length) + suffix;
     if (!used.has(name)) return name;
   }
 }
@@ -3829,7 +3830,7 @@ function wireSdCards() {
       if (!Number.isInteger(mb) || mb < 16 || mb > SD_LIMIT)
         throw new Error("Choose a FAT16 image from 16 to 64 MiB in whole MiB.");
       const stem = file.name.replace(/\.img$/i, "").replace(/[^A-Za-z0-9_.-]/g, "-")
-        .replace(/^[^A-Za-z0-9_-]+/, "").slice(0, 48) || "sd-card";
+        .replace(/^[^A-Za-z0-9_-]+/, "") || "sd-card";
       const path = `${SD_DIR}/${freeSdName(stem)}`;
       const bytes = new Uint8Array(await file.arrayBuffer());
       Mod.FS.mkdirTree(SD_DIR);

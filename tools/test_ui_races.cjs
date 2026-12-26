@@ -725,3 +725,26 @@ test('Retry leaves other service workers on the same origin alone', async () => 
   await run("regs[1] = registration('/emu/', 'other.js'); retryIsolation()");
   assert.equal(run('removed.join()'), '/emu/coi-sw.js');
 });
+
+test('SD import preserves a full-length image name and still fits the suffix on collision', async () => {
+  const {run, api, files} = fixture();
+  api.configureEngine('emu48');
+  api.storage((_, done) => done(null));
+  await run(`
+    C.docAvail = () => true;
+    C.model = () => 'Q';
+    Mod._emuSdCardImage = () => '';
+    Mod.ccall = () => 1;
+    const Option = function(label,value) { this.value = value; };
+    Object.assign($('sd-image'), {replaceChildren(o) { this.options=[o]; }, add(o) { this.options.push(o); }});
+    $('sddlg').open = true;
+    const name = 'x'.repeat(60)+'.img';
+    $('f-sd').files = [{name, size:16*SD_MIB, arrayBuffer:async () => new ArrayBuffer(1)}];
+    wireSdCards();
+    $('f-sd').onchange()
+  `);
+  assert.ok(files.has(run('SD_DIR + "/" + name')));
+  run("sdLibrary = () => [name]");
+  const second = run("freeSdName(name.slice(0,-4))");
+  assert.match(second, /^x{58}-2\.img$/);
+});
