@@ -4,7 +4,7 @@ import argparse
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
-from browser_helpers import CHROME, finish_memory_recovery, open_page
+from browser_helpers import CHROME, finish_memory_recovery, open_page, upload_state
 
 MIB = 1024 * 1024
 
@@ -76,10 +76,11 @@ def replay(browser, base, model, build, screens):
         size = 64 if model == "49g+" else 16
         page.locator("#sd-size").select_option(str(size))
         page.locator("#sd-create").click()
-        page.locator("#confirm-input").fill("replay")
+        stem = "x" * 60 if model == "50g" else "replay"
+        page.locator("#confirm-input").fill(stem)
         page.locator("#confirm-ok").click()
         expect(page.locator("#sd-status")).to_contain_text("Image saved", timeout=30000)
-        calc.apply("Inserted replay.img.")
+        calc.apply(f"Inserted {stem}.img.")
         assert page.evaluate("Mod.FS.stat(sdImage()).size") == size * MIB
         if screens and model == "50g" and build == "threads":
             calc.dialog.screenshot(path=screens / "50g-sd-settings.png")
@@ -96,14 +97,36 @@ def replay(browser, base, model, build, screens):
         page.wait_for_function("(Mod._emuSdCardWrites() >>> 0) === sdPersistedWrites", timeout=20000)
 
         page.reload()
-        page.wait_for_function("globalThis.__emuwebReady && C.docAvail() && sdImage().endsWith('/replay.img')")
+        page.wait_for_function("name => globalThis.__emuwebReady && C.docAvail() && sdImage().endsWith(name)",
+                               arg=f"/{stem}.img")
         assert calc.rpl("CLEAR :3:WEBSD RCL") == "123"
 
+        if model == "50g":
+            with page.expect_download() as saved:
+                page.evaluate("$('b-save').onclick()")
+            state = saved.value.path().read_bytes()
         calc.settings()
         with page.expect_download() as exported:
             page.locator("#sd-download").click()
         downloaded = exported.value.path()
         assert downloaded.stat().st_size == size * MIB
+        if model == "50g":
+            # In a fresh browser the state must find its card by the name on
+            # the download, before the user has ever pressed Apply.
+            assert exported.value.suggested_filename == stem + ".img"
+            with browser.new_context(viewport={"width": 1320, "height": 950}) as clean:
+                other = Calculator(clean, base, model, build)
+                other.settings()
+                other.page.locator("#f-sd").set_input_files({
+                    "name": exported.value.suggested_filename, "mimeType": "application/octet-stream",
+                    "buffer": downloaded.read_bytes(),
+                })
+                expect(other.page.locator("#sd-status")).to_contain_text("Image saved", timeout=30000)
+                other.close()
+                upload_state(other.page, saved.value.suggested_filename, state)
+                other.page.wait_for_function("name => sdImage().endsWith(name)", arg=f"/{stem}.img")
+                assert other.rpl("CLEAR :3:WEBSD RCL") == "123"
+                print("PASS 50g recalled WEBSD from a 64-character image name in a fresh profile", flush=True)
         page.locator("#sd-image").select_option("")
         calc.apply("SD card removed.")
         calc.close()
