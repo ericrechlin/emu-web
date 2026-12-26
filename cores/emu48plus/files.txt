@@ -4,6 +4,8 @@ core/FACE.H	FACE.H
 core/face/face_compat.h	face/face_compat.h
 core/FACEWIN.H	FACEWIN.H
 core/Opcodes.h	OPCODES.H
+core/SAVEFILE.H	SAVEFILE.H
+core/HPPASTE.H	HPPASTE.H
 core/SCALE.H	SCALE.H
 core/STATEIO.H	STATEIO.H
 core/annunc.c	ANNUNC.C
