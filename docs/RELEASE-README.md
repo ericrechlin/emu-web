@@ -195,11 +195,17 @@ leaves the copy in the browser until you choose **Delete…** and confirm.
 If the browser cannot keep both, automatic saving pauses. Download the
 other save from the status line and reload to try again.
 
-If the stack or calculation history disappeared just after a save in
-version 1.0 on an HP 38G, 39G, 40G, 48, 49 or 50 series calculator, try
-opening the original file in version 1.1. The file can still contain your
-work if the calculator reset as it resumed. A later save made after the
-reset cannot restore the earlier entries.
+On the HP 38G, 39G, 40G, 48, 49 and 50 series, version 1.0 could reset
+the calculator if it saved while the calculator was reading its clock.
+This could happen even when typing a digit with the clock hidden.
+Use **Open state** in version 1.1 to open the original file. A file
+saved during that clock read opens with its stack or history intact.
+A later file saved after the reset cannot bring back entries already lost.
+
+On the HP-71B, saving during a `WAIT` could leave a program waiting
+indefinitely. In version 1.1 the program continues when the wait ends.
+If you have a version 1.0 file saved during the wait, open it in
+version 1.1 to let the program finish.
 
 **Copy stack** (Emu71: **Copy display**) puts the text straight on the
 clipboard. **Paste** reads the clipboard directly on https and localhost.
