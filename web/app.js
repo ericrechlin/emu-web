@@ -9144,7 +9144,7 @@ async function paste71(text) {
       if (after === "rests" && atPrompt71() && !programRuns71()) continue;
       const shown = shown71();
       // the last line may leave its output in the display, or still run
-      if (last && written && !shown.startsWith("ERR:") && !shown.startsWith(`>${line.trimEnd()}`)) break;
+      if (last && written && !shown.startsWith("ERR:") && (after === "busy" || !shown.startsWith(`>${line.trimEnd()}`))) break;
       fault = after === "busy" && !last
         ? `Pasting stopped at line ${number} of the text: the HP-71B is still busy with it. The lines after it were not typed.`
         : `Pasting stopped at line ${number} of the text: the HP-71B shows "${shown}".${last ? "" : " The lines after it were not typed."}`;

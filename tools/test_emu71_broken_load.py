@@ -13,12 +13,14 @@ killed, closed      a text program of 300 lines replaces one of the same name; a
 hidden              the page is hidden during the load, which ends; the tab is closed: the new program is whole
 regular             a regular save falls due during the load, then the browser is killed (page only); with --unguarded
                     the page's protection is switched off, and this must fail
-escape              Esc three times during a load and during a paste: counts as Cancel, the report comes, the next paste goes in
+escape              repeated Esc during a load and a paste counts as Cancel. The report comes and the next paste goes in.
 stopped, refused    Cancel at line 50, or a line that is refused: saved as it is; the report is told again until it is read
 full                the save before the load fails: a question, and Cancel changes nothing
 lex                 the tab is closed at five moments of loading a LEX file: the calculator works, with the file or without
 paste-*             texts of one line and of several, a line too long, a wrong line, a text already begun, Cancel
 paste-killed, paste-closed  the same as with Load program, in the middle of 100 lines
+paste-killed-early  compare the whole save even if the browser has not flushed the notice yet
+during-wait, during-run    Paste and Load program leave WAIT alone. One line still answers INPUT.
 """
 import argparse
 import signal
@@ -28,7 +30,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from test_emu71_drive_write import command
+from test_emu71_drive_write import command, read
 from test_regular_save import Browser
 
 LIMIT = 600
@@ -47,11 +49,13 @@ HIDE = """() => { Object.defineProperty(document, "visibilityState", { get: () =
 OPTIONS = argparse.Namespace()
 
 
-def open_page(browser):
+def open_page(browser, expected=None):
     page = browser.ctx.new_page()
     page.on("pageerror", lambda error: browser.tabs.errors.append(str(error)[:200]))
     page.goto(f"file://{Path(OPTIONS.lite).resolve()}/71b.html" if OPTIONS.lite else f"{OPTIONS.base}?build={OPTIONS.build}#71b", wait_until="domcontentloaded")
     page.wait_for_function("() => { try { return EMU === 'emu71' && Boolean(C.docAvail()); } catch (e) { return false; } }", timeout=120000)
+    if expected is not None:
+        assert read(page, page.evaluate("sessionPath('71B')")) == expected, "the saved calculator changed during Paste"
     page.wait_for_timeout(5000)              # past the guard of a new start
     return page
 
@@ -74,6 +78,7 @@ def with_old(browser):
     got = run(page, "RUN BIG")
     assert got == "OLD 2", f"VOID: the old program: {got!r}"
     size = run(page, "CAT BIG")
+    run(page, "")           # leave the listing and return to the prompt before Load
     saved(page)
     return page, size
 
@@ -110,9 +115,10 @@ def message(page):
     return text
 
 
-def is_old(browser, size, words):
+def is_old(browser, size, words, expected=None, early=False):
     """Opened twice without an answer, then once more after it."""
-    page = open_page(browser)
+    page = open_page(browser, expected)
+    missing = early and OPTIONS.browser == "chromium" and page.evaluate("globalThis.markBeforeStartup === null")
     page.wait_for_timeout(1500)
     first = page.evaluate("$('confirmdlg').open && $('confirm-title').textContent")
     page.close(run_before_unload=True)
@@ -120,7 +126,11 @@ def is_old(browser, size, words):
     told = message(page)
     got = run(page, "RUN BIG"), run(page, "CAT BIG")
     assert got == ("OLD 2", size), f"the old program is not whole: {got}, before {size!r}; told {told!r}"
-    assert words in told and first, f"told {first!r}, then {told!r}"
+    if missing:
+        assert not first and not told, (first, told)
+        print("    Chromium did not retain the early Paste notice. All calculator bytes matched.", flush=True)
+    else:
+        assert words in told and first, f"told {first!r}, then {told!r}"
     saved(page)
     page.close(run_before_unload=True)
     told = message(open_page(browser))
@@ -151,29 +161,44 @@ def closed(browser):
 
 def regular(browser):
     page, size = with_old(browser)
-    begin(page, line=1)
-    page.evaluate("""() => { globalThis.photos = 0; const save = C.fileSaveAs; C.fileSaveAs = (path) => { photos++; return save(path); }; }""")
+    begin(page, line=55)
+    # Take the timer's turn at a known line. A fast load may finish before
+    # a fixed delay expires, making the unguarded control inconclusive.
+    due, saves, pending, line, loading = page.evaluate("""async unguarded => {
+        const save = C.fileSaveAs, due = regularSave.first > 0;
+        let saves = 0;
+        C.fileSaveAs = path => { ++saves; return save(path); };
+        if (unguarded) guardedLoad = null;
+        clearTimeout(regularSave.timer);
+        regularSave.ended = 0;
+        regularSave.first = performance.now() - SAVE_LATEST - 1;
+        saveWhenDue();
+        await persistQueue;
+        return [due, saves, regularSave.first > 0, $("load-progress").value, $("load-ok").hidden];
+    }""", OPTIONS.unguarded)
+    print(f"    line {line}, {saves} saves, still due: {pending}", flush=True)
+    assert due and loading, "VOID: no save due in the middle of the load"
     if OPTIONS.unguarded:
-        page.evaluate("() => { guardedLoad = null; }")
-    begun = time.monotonic()
-    until(page, "$('load-progress').value >= 100", 120, "line 100")
-    page.wait_for_timeout(max(0, 12000 - 1000 * (time.monotonic() - begun)))       # a use is saved after 5 s at the latest
-    photos, due, line = page.evaluate("[photos, regularSave.first > 0, $('load-progress').value]")
-    assert page.evaluate("$('load-ok').hidden"), "VOID: the load had ended"
-    print(f"    line {line}, {photos} saves since line 1, one is due: {due}", flush=True)
-    if not OPTIONS.unguarded:
-        assert due, "VOID: no save was due"
-        assert not photos, f"{photos} saves in the middle of the load"
+        assert saves, "VOID: the unguarded control did not save"
+    else:
+        assert pending and not saves, "the regular save was not deferred"
     browser.kill()
     is_old(browser, size, "while BIG.txt was being loaded")
+
+
+def cancel_with_escape(page):
+    # After Cancel, another Esc acknowledges the report as soon as it appears.
+    for _ in range(3):
+        if not page.evaluate("$('load-ok').hidden"):
+            break
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(30)
 
 
 def escape(browser):
     page, _ = with_old(browser)
     begin(page, line=10)
-    for _ in range(3):
-        page.keyboard.press("Escape")
-        page.wait_for_timeout(150)
+    cancel_with_escape(page)
     until(page, "!$('load-ok').hidden && $('loaddlg').open", 60, "the report of the load")
     said = page.evaluate("$('load-report').textContent")
     assert "stopped after line" in said, said
@@ -183,9 +208,7 @@ def escape(browser):
     command(page, "")
     page.evaluate(PASTE, [HUNDRED, False])
     until(page, "$('load-progress').value >= 10 && $('loaddlg').open", 60, "line 10 of the paste")
-    for _ in range(3):
-        page.keyboard.press("Escape")
-        page.wait_for_timeout(150)
+    cancel_with_escape(page)
     until(page, "!$('load-ok').hidden && $('loaddlg').open", 30, "the report of the paste")
     said = page.evaluate("$('load-report').textContent")
     assert said.startswith("Pasting was stopped before line "), said
@@ -263,6 +286,7 @@ def lex(browser):
     page = open_page(browser)
     seen = []
     for wait in (0, 30, 80, 200, 3000):
+        run(page, "")       # CAT may have left a message instead of the prompt
         page.evaluate(LOAD, [Path(OPTIONS.lex).name, data])
         page.wait_for_timeout(wait)
         page.close(run_before_unload=True)
@@ -369,6 +393,62 @@ def strange(browser):
     assert got == "8", f"a text with a mark at its begin, a tab and a non-breaking space: RUN shows {got!r}"
 
 
+def start_line(page, line):
+    run(page, "")
+    page.evaluate("""line => {
+        cc("emuSetPasteText", null, ["string"], [line]);
+        cc("emuStackPaste", null, [], []);
+        return pressKeys([13]);
+    }""", line)
+    page.wait_for_timeout(700)
+
+
+def while_running(page, action):
+    if action != "Load program":
+        return pasted(page, "DISP 9988" if action == "Paste" else "DISP 9988\nDISP 9989")
+    page.evaluate(LOAD, ["LOADED.txt", "10 DISP 9988\n"])
+    until(page, "!$('load-ok').hidden && $('loaddlg').open", 15, "the load report")
+    said = page.locator("#load-report").inner_text()
+    page.locator("#load-ok").click()
+    until(page, "loadEnded", 10, "the end of the load")
+    return said
+
+
+def during_wait(browser):
+    """A busy message alone does not prove WAIT finished. Check its next assignment."""
+    page = open_page(browser)
+    run(page, "A=0")
+    for action, marker in (("Paste", "731"), ("Load program", "732")):
+        start_line(page, f"WAIT 6 @ A={marker}")
+        said = while_running(page, action)
+        page.wait_for_timeout(6000)
+        got = run(page, "DISP A")
+        print(f"    {action} during WAIT: {said.strip()!r}, A={got}", flush=True)
+        assert "busy" in said and got == marker, f"{action}: expected A={marker}, got {got!r} after {said!r}"
+
+
+def during_run(browser):
+    """DISP before WAIT can leave the calculator looking like it wants a key."""
+    page = open_page(browser)
+    for line in ("EDIT TIMED", '10 DISP "STARTED"', "20 FOR I=1 TO 3", "30 WAIT 5", "40 NEXT I",
+                 '50 DISP "FINISHED"', "60 END"):
+        run(page, line)
+    for action in ("Paste", "Paste several lines", "Load program"):
+        start_line(page, "RUN TIMED")
+        until(page, "shown71().includes('STARTED')", 3, "STARTED")
+        said = while_running(page, action)
+        # No key and no Copy until the program has reached the second DISP.
+        print(f"    {action} during RUN: {said.strip()!r}", flush=True)
+        until(page, "shown71().includes('FINISHED')", 25, "FINISHED")
+        assert "busy" in said or "program is running" in said or "Nothing was pasted" in said, said
+    for line in ("EDIT ASKS", "10 INPUT A", "20 DISP A+100", "30 END"):
+        run(page, line)
+    start_line(page, "RUN ASKS")
+    pasted(page, "77")
+    page.evaluate("pressKeys([13])")
+    until(page, "shown71().trim() === '177'", 5, "177 after INPUT")
+
+
 def busy(browser):
     page = open_page(browser)
     command(page, "")
@@ -386,16 +466,25 @@ def output(browser):
     command(page, "EDIT PASTED")
     command(page, "")
     said = pasted(page, "DISP 5\r\n10 A=1\r\n")
-    assert said == 'Pasting stopped at line 1 of the text: the HP-71B shows "5". The lines after it were not typed.', said
+    assert said == 'Pasting stopped at line 1 of the text: the HP-71B shows " 5". The lines after it were not typed.', said
 
 
 def last_runs(browser):
     page = open_page(browser)
     command(page, "EDIT PASTED")
     command(page, "")
+    said = pasted(page, "10 DISP 6*7\r\nRUN\r\n")
+    assert "stopped" not in said and "nothing" not in said.lower(), said
+    assert display(page) == "42", "the short program did not display 42"
+    command(page, "")
+    said = pasted(page, "10 DISP 5\r\n20 DISP )(\r\n")
+    assert said.startswith('Pasting stopped at line 2 of the text: the HP-71B shows "ERR:'), said
+    command(page, "")
     said = pasted(page, "10 GOTO 10\r\nRUN\r\n")
+    cycles = page.evaluate("Mod._emuCycles()")
+    page.wait_for_timeout(500)
+    assert page.evaluate("Mod._emuCycles()") != cycles and not page.evaluate("Mod._emuIsAsleep()"), "the loop did not run"
     assert "stopped" not in said and "nothing" not in said.lower(), f"a last line that still runs is told: {said}"
-    assert not page.evaluate("Mod._emuIsAsleep()"), "VOID: the program does not run"
 
 
 def begun(browser):
@@ -429,14 +518,24 @@ def paste_cancel(browser):
     assert got == str(line - 2), f"stopped before line {line}, RUN shows {got!r}"
 
 
-def paste_broken(how):
+def paste_broken(how, early=False):
     def case(browser):
         page, size = with_old(browser)
         command(page, "")
         page.evaluate(PASTE, [HUNDRED.replace("990 DISP A", '990 DISP "NEW";A'), False])
-        until(page, "$('load-progress').value >= 40", 90, "line 40")
-        browser.kill() if how == "killed" else page.close(run_before_unload=True)
-        is_old(browser, size, "while text was being pasted")
+        line = 88 if how == "killed" and not early else 40
+        until(page, f"$('load-progress').value >= {line}", 150, f"line {line}")
+        state = read(page, page.evaluate("sessionPath('71B')"))
+        assert state and page.evaluate("guardedLoad?.running && !pasteEnded && JSON.parse(readPref(loadMark('71B'))).sum === stateSum(storedState)")
+        if how == "killed":
+            key = page.evaluate("PREF + ':' + loadMark('71B')")
+            browser.kill()
+            # Chromium can lose a recent localStorage write on a hard kill.
+            # Read it before the app can check the sum and update or clear it.
+            browser.ctx.add_init_script(f"globalThis.markBeforeStartup = localStorage.getItem({key!r});")
+        else:
+            page.close(run_before_unload=True)
+        is_old(browser, size, "while text was being pasted", state, early)
     return case
 
 
@@ -444,7 +543,9 @@ CASES = {"killed": killed, "closed": closed, "regular": regular, "escape": escap
          "paste-three": several(THREE, "42"), "paste-lf": several(THREE.replace("\r\n", "\n"), "42"), "paste-cr": several(THREE.replace("\r\n", "\r"), "42"),
          "paste-empty-lines": several("\n \n" + THREE.replace("\r\n", "\n\n"), "42"), "paste-hundred": several(HUNDRED, "98"), "paste-box": several(THREE, "42", box=True),
          "paste-one": one("DISP 6*7"), "paste-one-end": one("DISP 6*7\r\n"), "paste-long": too_long, "paste-wrong": wrong, "paste-strange": strange, "paste-busy": busy, "paste-output": output, "paste-last-runs": last_runs, "paste-begun": begun, "paste-cancel": paste_cancel,
-         "paste-killed": paste_broken("killed"), "paste-closed": paste_broken("closed")}
+         "paste-killed": paste_broken("killed"), "paste-killed-early": paste_broken("killed", early=True),
+         "paste-closed": paste_broken("closed"),
+         "during-wait": during_wait, "during-run": during_run}
 
 
 def main():
