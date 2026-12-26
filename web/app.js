@@ -8366,13 +8366,14 @@ const lines71 = (text) => text.replace(/^\uFEFF/, "").replace(/[\t\u00A0]/g, " "
 const stands71 = (line) => cursor71() === Math.min(line.length + 1, DSPCHARS71 - 1) &&
   read71(0x2F482, Math.min(line.length, DSPCHARS71 - 2)).every((code, i) => code === (line.charCodeAt(i) & 0xFF));
 // END LINE for a pasted line, as Load program presses it: again when the line still stands
-// there untouched. False if the calculator did not come to rest again.
+// there untouched. "rests", "busy" if it did not come to rest, or "missed" if no press woke it.
 async function endLine71(line) {
   for (let attempt = 0; attempt < 3; attempt++) {
-    if (!await tapEndLine71()) return false;
+    const after = await tapEndLine71();
+    if (after !== "rests") return after;
     if (atPrompt71() || !stands71(line)) break;
   }
-  return true;
+  return "rests";
 }
 // Pressed until the calculator wakes up on it.
 async function tapEndLine71() {
@@ -8382,9 +8383,9 @@ async function tapEndLine71() {
     woke = Boolean(await waitUntil(() => Mod._emuCycles() !== cycles, 250));
     C.keyUp(13);
     if (!woke) await new Promise((r) => setTimeout(r, 20));
-    if (!woke && attempt === 3) return false;
+    if (!woke && attempt === 3) return "missed";
   }
-  return rest71(15000);
+  return await rest71(15000) ? "rests" : "busy";
 }
 // Pastes a text into the HP-71B. True when all of it went in.
 async function paste71(text) {
@@ -8444,13 +8445,13 @@ async function paste71(text) {
       cc("emuSetPasteText", null, ["string"], [line]);
       cc("emuStackPaste", null, [], []);
       const written = await waitUntil(() => alerts !== told || cursor71() === cursor, 2000) && alerts === told;
-      const rested = written && await endLine71(line);
+      const after = written ? await endLine71(line) : "missed";
       if (gen !== loadGen || !C.docAvail()) return false;
-      if (rested && atPrompt71() && !programRuns71()) continue;
+      if (after === "rests" && atPrompt71() && !programRuns71()) continue;
       const shown = shown71();
       // the last line may leave its output in the display, or still run
       if (last && written && !shown.startsWith("ERR:") && !shown.startsWith(`>${line.trimEnd()}`)) break;
-      fault = written && !rested && !last
+      fault = after === "busy" && !last
         ? `Pasting stopped at line ${number} of the text: the HP-71B is still busy with it. The lines after it were not typed.`
         : `Pasting stopped at line ${number} of the text: the HP-71B shows "${shown}".${last ? "" : " The lines after it were not typed."}`;
       break;
