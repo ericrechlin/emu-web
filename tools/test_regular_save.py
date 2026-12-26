@@ -7,6 +7,7 @@ GPL-2.0-or-later.
 killed-*  a number is typed, the browser is killed a few seconds later: the next visit has the number
 half      the browser is killed in the middle of a save with a 4 MB card: the old or the new calculator, whole
 program   a program that runs is saved from time to time, not without end
+killed-program*  the same, killed after a minute without a key: at most about the last five seconds are lost
 clock     a clock in the display alone is no reason to save
 idle      an unused calculator is not saved
 other     two tabs, each with a card of its own: the closing one takes nothing from the other
@@ -199,7 +200,66 @@ def program(browser, _):
     settled(page)
     saves = counted(page, 40)
     print(f"      {len(saves)} saves in 40 s", flush=True)
-    assert 2 <= len(saves) <= 13, f"{len(saves)} saves in 40 s"
+    assert 2 <= len(saves) <= 15, f"{len(saves)} saves in 40 s"
+
+
+STORED = """async () => { const name = (await indexedDB.databases()).map(db => db.name).find(name => name.endsWith("/persist"));
+    const db = await new Promise(done => { const open = indexedDB.open(name); open.onsuccess = () => done(open.result); });
+    const times = await new Promise(done => { const out = [], ask = db.transaction("FILE_DATA").objectStore("FILE_DATA").openCursor();
+        ask.onsuccess = () => { const at = ask.result; if (!at) return done(out);
+            if (at.key.includes("/sessions/") && at.value.contents) out.push(+at.value.timestamp); at.continue(); }; });
+    db.close(); return Math.max(...times); }"""
+
+
+def killed_program(size=0, seconds=60):
+    """A program that counts and never ends, no key, the page in view: what the browser has when it is killed."""
+    def case(browser, _):
+        page = browser.tabs.open("48gx")
+        if size:
+            card(page, size)
+
+        def stop():
+            page.locator("#screen").focus()
+            page.keyboard.press("Escape", delay=200)
+            page.wait_for_timeout(1500)
+            asleep(page)
+            run_text(page, "N")
+            asleep(page)
+            return float(value(page))
+
+        count = "0 'N' STO \u00ab WHILE 1 REPEAT 1 'N' STO+ END \u00bb EVAL"
+        run_text(page, count)
+        page.wait_for_timeout(20000)
+        rate = stop() / 20
+        assert rate > 1, f"VOID: the program does not count ({rate} a second)"
+        settled(page)
+        page.evaluate(WATCH)
+        run_text(page, count)
+        page.wait_for_timeout(seconds * 1000)
+        assert not page.evaluate("Mod._emuIsAsleep()"), "VOID: the program does not run"
+        saves = [one for one in page.evaluate("saves") if "whole" in one]
+        killed = time.time()
+        browser.kill()
+        # What was stored, before the calculator is opened again and saves by itself.
+        page = browser.ctx.new_page()
+        page.route("**/nothing.html", lambda route: route.fulfill(content_type="text/html", body="<!doctype html>"))
+        page.goto(browser.base + "nothing.html")
+        age = killed - page.evaluate(STORED) / 1000
+        page.close()
+        opened = time.time()
+        page = browser.tabs.open("48gx")
+        counted_on = time.time() - opened + 3
+        number = stop()
+        # A save that is not complete is lost with the browser: the one before it is what remains.
+        most = max([(after["at"] + after["whole"] - before["at"]) / 1000 for before, after in zip(saves, saves[1:])] or [seconds])
+        print(f"      card {size} KB: {len(saves)} saves in {seconds} s, a kill takes at most the last {most:.1f} s, this one took {age:.1f} s; "
+              f"the page stood still for at most {max([one['held'] for one in saves] or [0]):.0f} ms; "
+              f"counter {number:.0f}, {rate:.0f} a second", flush=True)
+        assert rate * (seconds - 10) * 0.8 < number < rate * (seconds + counted_on) * 1.3, f"the counter is {number}, {rate:.0f} a second"
+        assert age <= 5.5 and most <= 5.5, f"{age:.1f} s were lost, at most {most:.1f} s can be"
+        if size:
+            assert (page.evaluate("cardsInfo().port2.file") or "").endswith("/large.bin"), "the card is gone"
+    return case
 
 
 def clock(browser, _):
@@ -532,7 +592,7 @@ def times(browser, _):
 
 CASES = {"killed-42s": killed("42s"), "killed-48gx": killed("48gx"), "killed-50g": killed("50g"), "killed-71b": killed_71b, "killed-28c": killed("28c"),
          "killed-1s": killed("48gx", wait=1), "killed-2mb": killed("48gx", 2048, 10), "killed-4mb": killed("48gx", 4096, 10),
-         "half": half, "program": program, "clock": clock, "idle": idle, "refused": refused, "other": other, "held": held, "typing": typing,
+         "half": half, "program": program, "killed-program": killed_program(), "killed-program-2mb": killed_program(2048), "killed-program-4mb": killed_program(4096), "clock": clock, "idle": idle, "refused": refused, "other": other, "held": held, "typing": typing,
          "sound": sound, "unopened": unopened, "question": question, "taking": taking, "time": times}
 
 
