@@ -81,8 +81,27 @@ static int WebErase(void *os, const void *path)
 	return unlink((const char *) path) == 0 || errno == ENOENT ? IMGFILE_OK : IMGFILE_EIO;
 }
 
+// The journal of another image gets a name of its own, never that of a file that
+// exists. Both names are in one folder, so the next FS.syncfs stores the image
+// and the renamed journal in one transaction.
+static int WebKeep(void *os, const void *path, unsigned number)
+{
+	size_t size = strlen((const char *) path) + 16;
+	char *to = malloc(size);
+	int rc;
+
+	(void) os;
+	if (!to) return IMGFILE_ENOMEM;
+	if (number > 1) snprintf(to, size, "%s.old%u", (const char *) path, number);
+	else snprintf(to, size, "%s.old", (const char *) path);
+	if (access(to, F_OK) == 0) rc = IMGFILE_EEXIST;
+	else rc = errno == ENOENT && rename((const char *) path, to) == 0 ? IMGFILE_OK : IMGFILE_EIO;
+	free(to);
+	return rc;
+}
+
 static void *WebDupPath(const void *path) { return strdup((const char *) path); }
 static void WebFreePath(void *path) { free(path); }
 
 // The name is the Windows one: hpildisk.c names it
-const IMGFILE_OPS ImgFileWin32 = { NULL, WebOpen, WebRead, WebWrite, WebFlush, WebResize, WebClose, WebErase, WebDupPath, WebFreePath };
+const IMGFILE_OPS ImgFileWin32 = { NULL, WebOpen, WebRead, WebWrite, WebFlush, WebResize, WebClose, WebErase, WebDupPath, WebFreePath, WebKeep };

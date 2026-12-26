@@ -202,10 +202,10 @@ static void CALLBACK TimeProc(UINT uEventId, UINT uMsg, DWORD_PTR dwUser, DWORD_
 #ifdef EMUPLUS_PORT_WEB
 
 #endif
-	ChangeBit(&Chipset.SREQ,0x01,bSReq);	// update service request of timer
-
 	EnterCriticalSection(&csTLock);			// not between the parts of a SHUTDN
 	{
+		ChangeBit(&Chipset.SREQ,0x01,bSReq); // update service request of timer
+
 		// cpu sleeping and T -> Wake Up
 		if (Chipset.Shutdn && bWke)
 		{

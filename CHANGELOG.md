@@ -10,6 +10,8 @@
 - HP-71B: ON and then **Paste** while a command writes to a disk broke the command off, and the disk could list a file that was not completely written. Paste now waits until the cursor blinks. When it does not, the page says that the calculator is busy and nothing is pasted.
 - HP-71B: an HP-IL drive whose disk image does not exist is now on the loop without a medium, as in Emu71+ for Windows, and `INITIALIZE` makes the disk. Before, the drive was refused.
 - HP-71B: a command that shows its result in steps, such as `CAT`, could stop at its first line until a key was pressed. It now goes on by itself.
+- HP-71B: after an interrupted session, a disk image that had been replaced by another disk or an older copy got the old journal written into it. Such a journal is now not used: it is renamed to NAME.journal.old, and a message names the image and that file.
+- HP-71B: the Large Screen starts faster.
 - When emu-web cannot start, for example because the page was opened as a file, the message that says why can be read in the light color scheme too. Its text was dark on a dark background.
 - Going back from this version to version 1.0 at the same place keeps the last changes too when the page was closed before they were stored. After 1.0.1, version 1.0 showed the calculator without them.
 - HP 48G, 48G+ and 48GX: the DEL legend is centered on its key.

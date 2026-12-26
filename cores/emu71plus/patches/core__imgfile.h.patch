@@ -1,5 +1,5 @@
 diff --git a/core/imgfile.h b/core/imgfile.h
-index 34c0541..5e6c03b 100644
+index b4f986f..0d145e2 100644
 --- a/core/imgfile.h
 +++ b/core/imgfile.h
 @@ -15,7 +15,7 @@

@@ -48,14 +48,19 @@ static BOOL WebTimerStep(BOOL sleeping, BOOL *service, BOOL *wake)
     return TRUE;
 }
 
+// Both in one section, as TimeProc() does it: not between the parts of a SHUTDN.
+static void WebTimerService(BOOL service, BOOL wake)
+{
+    EnterCriticalSection(&csTLock);
+    ChangeBit(&Chipset.SREQ, 0x01, service);
+    if (wake) bRanOut = TRUE;
+    LeaveCriticalSection(&csTLock);
+}
+
 void emu71CoopTimerPoll(void)
 {
     BOOL service, wake;
-    if (bStarted && !Chipset.Shutdn && WebTimerStep(FALSE, &service, &wake))
-    {
-        ChangeBit(&Chipset.SREQ, 0x01, service);
-        if (wake) bRanOut = TRUE;
-    }
+    if (bStarted && !Chipset.Shutdn && WebTimerStep(FALSE, &service, &wake)) WebTimerService(service, wake);
 }
 
 // The web beeper is waiting on its duration with no ROM instructions
@@ -63,9 +68,5 @@ void emu71CoopTimerPoll(void)
 void emu71CoopTimerTone(void)
 {
     BOOL service, wake;
-    if (bStarted && WebTimerStep(TRUE, &service, &wake))
-    {
-        ChangeBit(&Chipset.SREQ, 0x01, service);
-        if (wake) bRanOut = TRUE;
-    }
+    if (bStarted && WebTimerStep(TRUE, &service, &wake)) WebTimerService(service, wake);
 }

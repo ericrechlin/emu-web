@@ -1019,9 +1019,9 @@ VOID o807(LPBYTE I) // SHUTDN
 	// connected to the out register, the rising edge trigger must be done manually.
 	if ((w.in & 0x7FFF) == 0)				// shut down
 	{
-		w.SREQ = 0;							// no respond
 		EnterCriticalSection(&csTLock);
 		{
+			w.SREQ = 0;						// no respond
 			w.Shutdn = TRUE;				// set mode before exit emulation loop
 			bInterrupt = TRUE;
 			if (TimerRanOut())				// a timer ran out since the last sleep

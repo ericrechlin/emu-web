@@ -1,5 +1,5 @@
 diff --git a/core/engine.c b/core/engine.c
-index 175c758..0ff5b88 100644
+index 3b98b2d..0ff5b88 100644
 --- a/core/engine.c
 +++ b/core/engine.c
 @@ -68,7 +68,7 @@ static DWORD dwOldCyc;						// cpu cycles at last event
@@ -11,36 +11,3 @@ index 175c758..0ff5b88 100644
  
  // save last instruction in circular instruction buffer
  static __inline VOID SaveInstrAddr(DWORD dwAddr)
-@@ -435,9 +435,9 @@ UINT SwitchToState(UINT nNewState)
- 		switch (nNewState)
- 		{
- 		case SM_RUN: // -> Run
--			nNextState = SM_RUN;
- 			// don't enter opcode loop on interrupt request
- 			bInterrupt = Chipset.Shutdn || Chipset.SoftInt;
-+			nNextState = SM_RUN;
- 			ResumeDebugger();
- 			SetEvent(hEventShutdn);
- 			while (nState!=nNextState) Sleep(0);
-@@ -459,9 +459,9 @@ UINT SwitchToState(UINT nNewState)
- 		switch (nNewState)
- 		{
- 		case SM_RUN: // -> Run
--			nNextState = SM_RUN;
- 			// don't enter opcode loop on interrupt request
- 			bInterrupt = (nDbgState == DBG_OFF) && (Chipset.Shutdn || Chipset.SoftInt);
-+			nNextState = SM_RUN;
- 			ResumeDebugger();
- 			SetEvent(hEventShutdn);			// leave sleep state
- 			break;
-@@ -575,6 +575,10 @@ loop:
- 				QueryPerformanceCounter(&lDummyInt);
- 				dwSpeedRef = lDummyInt.LowPart;
- 			}
-+			else if (Chipset.Shutdn && nDbgState == DBG_OFF)
-+			{
-+				bInterrupt = TRUE;			// event without a wake up, the cpu still sleeps
-+			}
- 		}
- 		if (Chipset.SoftInt)
- 		{

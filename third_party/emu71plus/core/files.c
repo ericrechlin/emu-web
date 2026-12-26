@@ -765,7 +765,47 @@ static VOID CancelDocumentChange(BOOL bHadDocument)
 		ResetBackup();
 }
 
-BOOL NewDocument(VOID)
+// New and Open keep the outgoing calculator in the backup slot, to bring it back
+// if they fail. The user's own backup is held aside meanwhile.
+static struct
+{
+	BOOL bBackup;
+	CHIPSET Chipset;
+	TCHAR szFilename[MAX_PATH];
+	TCHAR szKml[MAX_PATH];
+	PPORTDATA psPortData[NOEXTPORTS];
+} Held;
+
+static VOID HoldBackup(VOID)
+{
+	Held.bBackup = bBackup;
+	bBackup = FALSE;
+	CopyMemory(&Held.Chipset,&BackupChipset,sizeof(BackupChipset));
+	lstrcpy(Held.szFilename,szBackupFilename);
+	szBackupFilename[0] = 0;
+	lstrcpy(Held.szKml,szBackupKml);
+	szBackupKml[0] = 0;
+	CopyMemory(Held.psPortData,psExtPortDataBackup,sizeof(psExtPortDataBackup));
+	ZeroMemory(psExtPortDataBackup,sizeof(psExtPortDataBackup));
+	HoldBackupBreakpointList();
+	return;
+}
+
+static VOID ReturnBackup(BOOL bSucc)
+{
+	// the old calculator could not be brought back: the slot holds its only copy
+	if (!bSucc && bBackup) return;
+	ResetBackup();
+	bBackup = Held.bBackup;
+	CopyMemory(&BackupChipset,&Held.Chipset,sizeof(BackupChipset));
+	lstrcpy(szBackupFilename,Held.szFilename);
+	lstrcpy(szBackupKml,Held.szKml);
+	CopyMemory(psExtPortDataBackup,Held.psPortData,sizeof(psExtPortDataBackup));
+	ReturnBackupBreakpointList();
+	return;
+}
+
+static BOOL NewDocumentInSlot(VOID)
 {
 	BOOL  bHadDocument;
 	TCHAR selected[MAX_PATH] = _T("");
@@ -784,6 +824,16 @@ BOOL NewDocument(VOID)
 restore:
 	CancelDocumentChange(bHadDocument);
 	return FALSE;
+}
+
+BOOL NewDocument(VOID)
+{
+	BOOL bSucc;
+
+	HoldBackup();
+	bSucc = NewDocumentInSlot();
+	ReturnBackup(bSucc);
+	return bSucc;
 }
 
 static BOOL WriteBlock(HANDLE hFile,CONST VOID *pData,DWORD dwSize)
@@ -887,7 +937,7 @@ static VOID LoadScreenState(HANDLE hFile)
 	return;
 }
 
-BOOL OpenDocument(LPCTSTR szFilename)
+static BOOL OpenDocumentInSlot(LPCTSTR szFilename)
 {
 	#define CHECKAREA(s,e) (offsetof(CHIPSET,e)-offsetof(CHIPSET,s)+sizeof(((CHIPSET *)NULL)->e))
 
@@ -910,7 +960,13 @@ BOOL OpenDocument(LPCTSTR szFilename)
 	hFile = CreateFile(szFilename, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
 	if (hFile == INVALID_HANDLE_VALUE)
 	{
-		AbortMessage(_T("This file is missing or already loaded in another instance of Emu71+."));
+		DWORD dwError = GetLastError();	// why CreateFile failed
+		DWORD dwAttributes = GetFileAttributes(szFilename);
+
+		if (dwAttributes != 0xFFFFFFFF && ((dwAttributes & FILE_ATTRIBUTE_READONLY) || dwError == ERROR_ACCESS_DENIED))
+			AbortMessage(_T("This file is write-protected. It can only be opened when it may be written."));
+		else
+			AbortMessage(_T("This file is missing or already loaded in another instance of Emu71+."));
 		goto restore;
 	}
 
@@ -1291,6 +1347,16 @@ restore:
 	#undef CHECKAREA
 }
 
+BOOL OpenDocument(LPCTSTR szFilename)
+{
+	BOOL bSucc;
+
+	HoldBackup();
+	bSucc = OpenDocumentInSlot(szFilename);
+	ReturnBackup(bSucc);
+	return bSucc;
+}
+
 // Write the document into the file. Every part is checked: a save that
 // did not reach the disk completely must not be reported as done
 static BOOL WriteDocument(HANDLE hFile)
@@ -1419,10 +1485,106 @@ static BOOL WriteDocument(HANDLE hFile)
 		&& SetEndOfFile(hFile);				// cut the rest
 }
 
+// Open the document's file again. Another program, a virus scanner for one, may
+// hold a new file for a moment.
+static HANDLE OpenDocumentAgain(LPCTSTR szFilename)
+{
+	HANDLE hFile;
+	UINT   i;
+
+	for (i = 0; i < 20; ++i)
+	{
+		hFile = CreateFile(szFilename, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+		if (hFile != INVALID_HANDLE_VALUE) return hFile;
+		Sleep(100);
+	}
+	return NULL;
+}
+
+#ifndef EMUPLUS_PORT_WEB
+static BOOL IsSameFile(HANDLE hFile, LPCTSTR szFilename)
+{
+	BY_HANDLE_FILE_INFORMATION one, other;
+	BOOL   bSame;
+	HANDLE h = CreateFile(szFilename, 0, FILE_SHARE_READ|FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+
+	if (h == INVALID_HANDLE_VALUE) return FALSE;
+	bSame = GetFileInformationByHandle(hFile,&one) && GetFileInformationByHandle(h,&other)
+		&& one.dwVolumeSerialNumber == other.dwVolumeSerialNumber
+		&& one.nFileIndexHigh == other.nFileIndexHigh && one.nFileIndexLow == other.nFileIndexLow;
+	CloseHandle(h);
+	return bSame;
+}
+#endif
+
+// The document is written beside its file and takes the file's place only when
+// it is complete: a save cut short (power, a killed program) leaves the old one.
+// *phFile is the open handle of the file, closed for the change and opened again.
+// With the new file in place the save has succeeded, also if it cannot be opened
+// again: then *phFile is NULL, and the next save opens it.
+static BOOL WriteDocumentFile(LPCTSTR szFilename, HANDLE *phFile)
+{
+#ifndef EMUPLUS_PORT_WEB
+	TCHAR  szFull[MAX_PATH], szNew[MAX_PATH+8];
+	LPTSTR pszName;
+	HANDLE hNew;
+	DWORD  dwLength;
+	BOOL   bSucc;
+
+	dwLength = GetFullPathName(szFilename,ARRAYSIZEOF(szFull),szFull,&pszName);
+	// a relative name may by now mean another file: then write the open one
+	if (dwLength != 0 && dwLength < ARRAYSIZEOF(szFull) && IsSameFile(*phFile,szFull))
+	{
+		lstrcpy(szNew,szFull);
+		lstrcat(szNew,_T(".new"));
+		hNew = CreateFile(szNew, GENERIC_READ|GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+		if (hNew != INVALID_HANDLE_VALUE)
+		{
+			bSucc = WriteDocument(hNew) && FlushFileBuffers(hNew);
+			CloseHandle(hNew);
+			if (bSucc)
+			{
+				CloseHandle(*phFile);
+				bSucc = MoveFileEx(szNew,szFull,MOVEFILE_REPLACE_EXISTING);
+				*phFile = OpenDocumentAgain(szFull);
+				DeleteFile(szNew);		// still there if the file could not be replaced
+				if (bSucc) return TRUE;
+				// held by another program: write the file itself, as before
+				return *phFile != NULL && WriteDocument(*phFile);
+			}
+			DeleteFile(szNew);
+			return FALSE;
+		}
+	}
+	// a folder that takes no new file: write the file itself
+#endif
+	return WriteDocument(*phFile);
+}
+
+// With the handle lost the document is opened again by its name, which may be a
+// relative one: keep the full one, the folder may change until then.
+static VOID KeepFullName(VOID)
+{
+	TCHAR szFull[MAX_PATH];
+	DWORD dwLength;
+
+	if (hCurrentFile != NULL || !szCurrentFilename[0]) return;
+	dwLength = GetFullPathName(szCurrentFilename,ARRAYSIZEOF(szFull),szFull,NULL);
+	if (dwLength != 0 && dwLength < ARRAYSIZEOF(szFull)) lstrcpy(szCurrentFilename,szFull);
+}
+
 BOOL SaveDocument(VOID)
 {
-	if (hCurrentFile == NULL) return FALSE;
-	if (WriteDocument(hCurrentFile)) return TRUE;
+	// a save before may have left the file closed
+	if (hCurrentFile == NULL && szCurrentFilename[0])
+		hCurrentFile = OpenDocumentAgain(szCurrentFilename);
+	if (hCurrentFile == NULL && !szCurrentFilename[0]) return FALSE;
+	if (hCurrentFile != NULL && WriteDocumentFile(szCurrentFilename,&hCurrentFile))
+	{
+		KeepFullName();
+		return TRUE;
+	}
+	KeepFullName();
 	AbortMessage(_T("Could not write into file !"));
 	return FALSE;
 }
@@ -1453,15 +1615,16 @@ BOOL SaveDocumentAs(LPCTSTR szFilename)
 		AbortMessage(_T("This file must be currently used by another instance of Emu71+."));
 		return FALSE;
 	}
-	if (!WriteDocument(hFile))				// the document in use stays as it is
+	if (!WriteDocumentFile(szFilename,&hFile))				// the document in use stays as it is
 	{
-		CloseHandle(hFile);
+		if (hFile != NULL) CloseHandle(hFile);
 		AbortMessage(_T("Could not write into file !"));
 		return FALSE;
 	}
 	if (hCurrentFile) CloseHandle(hCurrentFile);
 	lstrcpy(szCurrentFilename, szFilename);	// save new file name
 	hCurrentFile = hFile;					// and the corresponding handle
+	KeepFullName();
 	#if defined _USRDLL						// DLL version
 		// notify main proc about current document file
 		if (pEmuDocumentNotify) pEmuDocumentNotify(szCurrentFilename);

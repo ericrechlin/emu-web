@@ -157,6 +157,8 @@ CHECKS = [
     ("emu71-drive-write-coop", "browser", [PY, "tools/test_emu71_drive_write.py", "--base", BASE, "--build", "coop"]),
     ("emu71-cut-disk", "browser", [PY, "tools/test_emu71_cut_disk.py", "--base", BASE]),
     ("emu71-cut-disk-coop", "browser", [PY, "tools/test_emu71_cut_disk.py", "--base", BASE, "--build", "coop"]),
+    ("emu71-foreign-journal", "browser", [PY, "tools/test_emu71_foreign_journal.py", "--base", BASE]),
+    ("emu71-foreign-journal-coop", "browser", [PY, "tools/test_emu71_foreign_journal.py", "--base", BASE, "--build", "coop"]),
     ("emu71-first-disk", "browser", [PY, "tools/test_emu71_first_disk.py", "--base", BASE]),
     ("emu71-missing-image", "browser", [PY, "tools/test_emu71_missing_image.py", "--base", BASE]),
     ("emu71-first-disk-coop", "browser", [PY, "tools/test_emu71_first_disk.py", "--base", BASE, "--build", "coop"]),
@@ -218,6 +220,7 @@ CHECKS = [
     ("lite-paste", "lite", [PY, "tools/test_emu71_paste.py", "--lite", "{lite-package}/71b.html"]),
     ("lite-drive-write", "lite", [PY, "tools/test_emu71_drive_write.py", "--lite", "{lite-package}/71b.html"]),
     ("lite-cut-disk", "lite", [PY, "tools/test_emu71_cut_disk.py", "--lite", "{lite-package}/71b.html"]),
+    ("lite-foreign-journal", "lite", [PY, "tools/test_emu71_foreign_journal.py", "--lite", "{lite-package}/71b.html"]),
     ("lite-first-disk", "lite", [PY, "tools/test_emu71_first_disk.py", "--lite", "{lite-package}/71b.html"]),
     ("lite-missing-image", "lite", [PY, "tools/test_emu71_missing_image.py", "--lite", "{lite-package}/71b.html"]),
     ("lite-drive-close", "lite", [PY, "tools/test_emu71_drive_close.py", "--lite", "{lite-package}/71b.html"]),
@@ -244,7 +247,7 @@ SECONDS = {"keyboard-symbols-graphing": 870, "keyboard-symbols-49": 275, "keyboa
            "28c-memory": 480, "28c-memory-firefox": 480, "lite-28c-memory": 360,
            "emu71-paste": 240, "emu71-paste-large-screen": 300, "emu71-paste-coop": 240, "lite-paste": 240,
            "emu71-drive-write": 180, "emu71-drive-write-coop": 180, "lite-drive-write": 180,
-           "emu71-cut-disk": 120, "emu71-cut-disk-coop": 120, "lite-cut-disk": 120, "emu71-first-disk": 240, "emu71-missing-image": 300, "emu71-missing-image-coop": 300, "lite-missing-image": 240, "emu71-first-disk-coop": 240, "lite-first-disk": 60,
+           "emu71-cut-disk": 120, "emu71-cut-disk-coop": 120, "lite-cut-disk": 120, "emu71-foreign-journal": 240, "emu71-foreign-journal-coop": 240, "lite-foreign-journal": 240, "emu71-first-disk": 240, "emu71-missing-image": 300, "emu71-missing-image-coop": 300, "lite-missing-image": 240, "emu71-first-disk-coop": 240, "lite-first-disk": 60,
            "emu71-drive-close": 240, "emu71-drive-close-coop": 240, "lite-drive-close": 240,
            "emu71-first-start": 480, "lite-first-start": 120}
 

@@ -7768,9 +7768,11 @@ function releaseTerminalKeys() {
 
 // ---- the HP-IL tab: drives and Doslink -----------------------------------------
 let hpilSizes = null;
+// a journal, the journal of another image put aside by the core, or a file being written
+const NOT_AN_IMAGE = /\.(journal|tmp)$|\.journal\.old\d*$/i;
 function hpilLibrary() {
   try {
-    return Mod.FS.readdir(HPIL_DIR).filter((n) => n !== "." && n !== ".." && !/\.(journal|tmp)$/i.test(n)).sort();
+    return Mod.FS.readdir(HPIL_DIR).filter((n) => n !== "." && n !== ".." && !NOT_AN_IMAGE.test(n)).sort();
   } catch (e) { return []; }
 }
 function driveStatus(drive) {
@@ -7947,7 +7949,7 @@ function freeImageName(stem) {
 }
 function validImageName(name) {
   const clean = name.trim().replace(/[^A-Za-z0-9_.-]/g, "-").replace(/^[-.]+/, "").slice(0, 48);
-  if (!clean || /\.(journal|tmp)$/i.test(clean)) throw new Error("Use letters, digits, '.', '_' or '-' for the image name.");
+  if (!clean || NOT_AN_IMAGE.test(clean)) throw new Error("Use letters, digits, '.', '_' or '-' for the image name.");
   return /\.[A-Za-z0-9]+$/.test(clean) ? clean : `${clean}.DAT`;
 }
 // Both drive pickers share one library. Recheck the live mounts after

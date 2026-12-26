@@ -137,6 +137,13 @@ def journal(page, args, where):
         if refusal:
             return
         command(page, "INITIALIZE NEWONE:HDRIVE1", 150000)
+        page.wait_for_timeout(4000)          # the page asks for messages every 1.5 s
+        said = page.evaluate("() => $('confirmdlg').open ? $('confirm-text').textContent : ''")
+        if said:
+            page.locator("#confirm-ok").click()
+        expected = ("" if data == old else "The .journal file beside disk image MINE.dat belongs to another disk or to an older or newer copy. "
+                    "It was not used and is kept as MINE.dat.journal.old.")
+        check(said == expected, f"{where}, {what}: after INITIALIZE the page says {said!r}")
         ended, shown = command(page, 'COPY TO "P1:HDRIVE1"')
         check(ended and "ERR" not in shown.upper(), f"{where}, {what}: a file is written ({shown.strip()!r})")
         page.evaluate("async () => { await keepPersistDrives(); await saveSession(); saveCoreSettings(); }")
