@@ -118,7 +118,6 @@ static VOID CreateHpilThread(PHPILMEM pMem)
 	bDisplayDevice = bDisplayGivenUp = FALSE;	// the calculator starts with its own display device
 	HpilVideoInit();						// the video device of the loop inside Emu71+ (HPILVID.C)
 	HpilDiskInit();							// internal HP-IL disc drives (HPILDISK.C)
-	PostMessage(hWnd,WM_DISK_NEWS,0,0);		// what there is to tell of them, when the window is ready
 	InitializeCriticalSection(&pMem->csLock);
 	InitializeCriticalSection(&pMem->csStatus);
 	InitializeCriticalSection(&pMem->csBuffer);

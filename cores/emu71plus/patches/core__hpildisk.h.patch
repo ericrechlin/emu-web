@@ -1,5 +1,5 @@
 diff --git a/core/hpildisk.h b/core/hpildisk.h
-index 5172528..fe770f3 100644
+index 8b5e550..de70ed9 100644
 --- a/core/hpildisk.h
 +++ b/core/hpildisk.h
 @@ -14,7 +14,7 @@
@@ -10,4 +10,4 @@ index 5172528..fe770f3 100644
 +#include "lif.h"
  
  #define HPIL_DISK_DRIVES	2					// HDRIVE1 and HDRIVE2
- #define HPIL_DISK_NEWS		1536				// room for a text of HpilDiskNews: two sentences with long names
+ 

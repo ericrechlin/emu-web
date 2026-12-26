@@ -1,8 +1,8 @@
 diff --git a/core/registers.c b/core/registers.c
-index 8ae9a23..7e0f3d2 100644
+index 768154e..8a93d62 100644
 --- a/core/registers.c
 +++ b/core/registers.c
-@@ -873,6 +873,19 @@ INT RegistersFormat(BYTE cType,WORD wCrc,REGPEEK pPeekFn,LPTSTR cp,INT nSize)
+@@ -853,6 +853,19 @@ INT RegistersFormat(BYTE cType,WORD wCrc,REGPEEK pPeekFn,LPTSTR cp,INT nSize)
  			if (!(pm->bPtr ? ObjectAt(dwAddr,cNum,ARRAYSIZEOF(cNum)) : RealAt(dwAddr,FALSE,cNum,ARRAYSIZEOF(cNum)))) sz = _T("-");
  			nPos = Line(cp,nSize,nPos,pm->pChain == NULL && !bAlg ? _T("LAST X:  ") : _T("LAST:  "),sz);
  		}
@@ -22,7 +22,7 @@ index 8ae9a23..7e0f3d2 100644
  		if (nPos >= 0 && bChain)
  		{
  			if (sPending.dwInput != 0)
-@@ -882,6 +895,7 @@ INT RegistersFormat(BYTE cType,WORD wCrc,REGPEEK pPeekFn,LPTSTR cp,INT nSize)
+@@ -862,6 +875,7 @@ INT RegistersFormat(BYTE cType,WORD wCrc,REGPEEK pPeekFn,LPTSTR cp,INT nSize)
  		}
  		if (nPos >= 0 && bAlg && pm->pCalc != NULL && ReadCalc(pm->pCalc,&sCalc) && sCalc.szPending[0])
  			nPos = Line(cp,nSize,nPos,_T("PEND:  "),sCalc.szPending);

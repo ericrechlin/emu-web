@@ -1,15 +1,14 @@
 diff --git a/core/document.c b/core/document.c
-index 0a679c2..801939c 100644
+index e9531b2..d201f2e 100644
 --- a/core/document.c
 +++ b/core/document.c
-@@ -8,9 +8,9 @@
+@@ -8,8 +8,8 @@
   */
  #include "pch.h"
  #include "Emu28.h"
 -#include "KML.H"
-+#include "kml.h"
- #include "io.h"
 -#include "DEBUGGER.H"
++#include "kml.h"
 +#include "debugger.h"
  
  // external memory

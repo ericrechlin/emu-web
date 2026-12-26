@@ -1,5 +1,5 @@
 diff --git a/core/mops.c b/core/mops.c
-index b42c75a..9a10987 100644
+index 002eb9c..7e0ab91 100644
 --- a/core/mops.c
 +++ b/core/mops.c
 @@ -9,7 +9,7 @@

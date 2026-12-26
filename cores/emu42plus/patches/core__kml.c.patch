@@ -1,5 +1,5 @@
 diff --git a/core/kml.c b/core/kml.c
-index 524ea77..e70e101 100644
+index a15d977..0fad991 100644
 --- a/core/kml.c
 +++ b/core/kml.c
 @@ -12,7 +12,7 @@

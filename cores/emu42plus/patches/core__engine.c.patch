@@ -1,5 +1,5 @@
 diff --git a/core/engine.c b/core/engine.c
-index fcb9739..f0a838b 100644
+index 0ba4b1e..2bd3da5 100644
 --- a/core/engine.c
 +++ b/core/engine.c
 @@ -68,7 +68,7 @@ static DWORD dwOldCyc;						// cpu cycles at last event
