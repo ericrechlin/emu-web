@@ -72,8 +72,8 @@ calculator does not auto-sleep; they are bundled exactly as dgis ships them.
 | emu48 | `rom.48g` | 524288 | `de3a5a07b0f00640f4ba3599ea4092e9473113aad75c04bd03d3e37c059b5b33` | vendored dgis/emu48android |
 | emu48 | `rom.48s` | 262144 | `1b82c950e6afcd485851b0488b1e337c6afb94242b93b8704ce9c325dd5bae9e` | vendored dgis/emu48android |
 | emu48 | `rom-1196.49g` | 4194304 | `b5371ca6d25424a8138705aea919b7590b11f00b5eeb32f4aac33664d7d1c476` | HP 49G, `beta1196.zip` member `rom.49g` |
-| emu48 | `rom-210.49g` | 2097152 | `58c3de6b7fc75a0ba65fca7437c4d49d8f26ca9e334a57e4d3bc4f8fb2dc8c11` | HP 50g, vendored dgis/emu48android |
-| emu48 | `rom-215.49g` | 2097152 | `b01c13e24a692f35e6087106d58ec205b4696d5b5e35d57f8f94015f8bb1f1ca` | HP 48gII and 49g+, HP firmware 2.15 |
+| emu48 | `rom-210.49g` | 2097152 | `58c3de6b7fc75a0ba65fca7437c4d49d8f26ca9e334a57e4d3bc4f8fb2dc8c11` | Alternate HP 50g firmware 2.10, vendored dgis/emu48android |
+| emu48 | `rom-215.49g` | 2097152 | `b01c13e24a692f35e6087106d58ec205b4696d5b5e35d57f8f94015f8bb1f1ca` | Default HP 48gII, 49g+ and 50g firmware 2.15 |
 | emu71 | `HP71B.ROM` | 65536 | `0863507b7cd8a326515ede1ce29bcd66b46857b261ec852d94559ed5ccb2576f` | `rom71.zip` member `ROM71.BIN`, from hpcalc.org (https://www.hpcalc.org/other/pc/rom71.zip) |
 | emu71 | `MATHROM.BIN` (module) — HP 82480A Math Pac | 32768 | `bf3138e832f110b73241b297cf61fbf177a8ba39220ce995d5857c81b70bf78e` | `rom71.zip` member `MATHROM.BIN`, from hpcalc.org (https://www.hpcalc.org/other/pc/rom71.zip) |
 | emu71 | `FORTHROM.BIN` (module) — HP 82441A FORTH/Assembler ROM | 16384 | `e3aa514c33dceccb8d0808cf3098f98b5ae22be3305775a37813fad6ff18d64b` | `rom71.zip` member `FORTHROM.BIN`, from hpcalc.org (https://www.hpcalc.org/other/pc/rom71.zip) |
