@@ -464,6 +464,25 @@ def typing(browser, _):
             card(page, size)
             if browser.kind.name == "chromium":
                 browser.ctx.new_cdp_session(page).send("Emulation.setCPUThrottlingRate", dict(rate=4))
+        text = "".join(chr(65 + n % 26) for n in range(2000))
+
+        def pastes(when):
+            """Five texts, each with a number of its own; what is not there is told with what is there instead."""
+            missing = []
+            for number in range(5):
+                page.evaluate("told.splice(0)")
+                page.evaluate("""t => { cc("emuSetPasteText", null, ["string"], [t]); cc("emuStackPaste", null, [], []); }""", f"{chr(65 + number)}-{text}")
+                page.wait_for_timeout(1500)
+                asleep(page)
+                got = stack_x(page)
+                if f"{chr(65 + number)}-{text}" not in (got or ""):
+                    missing.append(f"{when}, text {number}: {len(got or '')} characters {(got or 'nothing')[:30]!r}, told {page.evaluate('told')}")
+            return missing
+
+        page.evaluate("regularSave.running = true")
+        alone = pastes("without a save")
+        page.evaluate("regularSave.running = false")
+        enter(page, "5")
         page.evaluate(SAVING, 400)
         wrong = []
         for number in range(50 if not size else 20):
@@ -477,16 +496,11 @@ def typing(browser, _):
             asleep(page)
             if value(page) != digits:
                 wrong.append((digits, value(page)))
-        text = "".join(chr(65 + n % 26) for n in range(2000))
-        for _ in range(5):
-            page.evaluate("""t => { cc("emuSetPasteText", null, ["string"], [t]); cc("emuStackPaste", null, [], []); }""", f'"{text}"')
-            page.wait_for_timeout(1500)
-            asleep(page)
-            if text not in (stack_x(page) or ""):
-                wrong.append("a pasted text")
+        wrong += pastes("with saves")
         count = page.evaluate("clearInterval(globalThis.often), globalThis.done")
         print(f"      card {size} KB: {count} saves while typing", flush=True)
-        assert count > 20 and not wrong, f"card {size} KB, {len(wrong)} wrong, first {wrong[:2]}"
+        assert not alone, f"VOID: {alone}"
+        assert count > 20 and not wrong, f"card {size} KB, {len(wrong)} wrong, first {wrong[:5]}"
         page.close()
 
 
