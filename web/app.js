@@ -2739,7 +2739,8 @@ async function startModel(entry) {
     writePref(RESUME_GUARD, JSON.stringify({ modelId: entry.modelId, t: Date.now() }));
     drainPrinter();
     const broken = HAS_LIF ? brokenLoad(entry.modelId, path) : null;
-    const result = openDocument(path, saved);
+    const session = HAS_CARDS ? sessionCardNote(path, saved) : null;
+    const result = openDocument(path, saved, session);
     if (result === 1) {
       if (broken) void askDialog(...broken, "OK", null).then(() => clearPref(loadMark(entry.modelId)));
       armResumeGuard(entry.modelId);
@@ -2752,13 +2753,20 @@ async function startModel(entry) {
       // A resumed file may have brought its own version of a library
       // card. Store the new image under its chosen name before we tell
       // the user where to find it, even if no further key is pressed.
-      if (!LITE && HAS_CARDS && !unmerged.has(path) && isCardModel() &&
-          libraryCards().some(card => !cardSums.has(card.path))) {
-        await syncPersist();
+      if (!LITE && session?.changed) {
+        const stored = !unmerged.has(path) && await syncPersist();
         if (gen !== loadGen) return false;
+        if (!stored) {
+          session.copies.length = 0;
+          void askDialog("RAM Cards", "The browser could not save a separate image of a RAM card. " +
+            "The saved calculator still contains it. Download the card from RAM Cards or reload to try again.", "OK", null);
+        }
       }
       // END HOSTED ONLY
-      if (HAS_CARDS) tellCardNews();
+      if (session) {
+        for (const [name, copy] of session.copies) cardKept(name, copy, session.model);
+        tellCardNews();
+      }
       romStatus(running, `${running.title} resumed — ${LITE ? "New" : "Factory reset"} clears its memory`);
       if (running.kml !== entry.kml && running.modelId === entry.modelId && running.ram === entry.ram)
         return changeFace(entry);
@@ -3016,7 +3024,7 @@ function sessionCardNote(path, entry) {
   if (!entry?.modelId || path !== sessionPath(entry.modelId)) return null;
   const [time, cards] = (readPref(cardNoteKey(entry.modelId), "") || "").split(":");
   const sums = new Map(cards && Number(time) === Mod.FS.stat(path).mtime.getTime() ? cards.split(",").map((card) => card.split("=")) : []);
-  return { sums, model: entry.modelName || entry.title };
+  return { sums, model: entry.modelName || entry.title, changed: false, copies: [] };
 }
 const storedCheckpoint = (key) => readCheckpoint(readPref(key, ""), readPref(followsKey(key), ""));
 function dropCheckpoint(key) { clearPref(key); clearPref(followsKey(key)); }
@@ -4512,18 +4520,22 @@ function restoreLegacyCard(entry) {
 // it (null for a state file that the user opens)
 function saveCardFile(name, bytes, reuse = false, exclude = "", session = null) {
   Mod.FS.mkdirTree(CARD_DIR);
+  const write = (path) => {
+    Mod.FS.writeFile(path, bytes);
+    if (session) session.changed = true;
+    return path;
+  };
   for (let n = 0; ; n++) {
     const path = cardPath(n ? cardCopyName(name, n) : name);
     if (!Mod.FS.analyzePath(path).exists) {
-      Mod.FS.writeFile(path, bytes);
-      if (n && session) cardKept(name, cardBase(path), session.model);
+      write(path);
+      if (n && session) session.copies.push([name, cardBase(path)]);
       return path;
     }
     if (reuse && path !== exclude && Mod.FS.stat(path).size === bytes.length &&
         Mod.FS.readFile(path).every((byte, i) => byte === bytes[i])) return path;
     if (!n && path !== exclude && Mod.FS.stat(path).size === bytes.length && session?.sums.get(name) === cardSum(Mod.FS.readFile(path))) {
-      Mod.FS.writeFile(path, bytes);
-      return path;
+      return write(path);
     }
   }
 }
@@ -4756,7 +4768,7 @@ function offerScreenFiles() {
   }
 }
 
-function openDocument(path, entry) {
+function openDocument(path, entry, session = null) {
   if (EMU === "emu71") {
     const result = C.fileOpen(path, "");
     // The core opens the calculator but deliberately leaves it untitled
@@ -4792,7 +4804,7 @@ function openDocument(path, entry) {
   if (legacy) card = { port2: entry ? legacyCard(entry) : null, port1: null };
   // Compare the snapshot with library files only after the native bridge
   // has paused the outgoing calculator and flushed its live card contents.
-  const slot = card.port2, session = sessionCardNote(path, entry);
+  const slot = card.port2;
   if (slot?.image) emuBridge.restoreCardImage = () => saveCardFile(slot.name, slot.image, true, "", session);
   stateSkinHint = entry;
   let result;

@@ -20,7 +20,7 @@ from test_closing_save import FILES, read_card_notice
 from test_emu71_main_ram import prompt
 from test_open_state import asked, give, opened
 from test_two_tabs import answer, enter, SETTLED, value
-from test_two_tabs_card import CARDS, SECOND, Tabs
+from test_two_tabs_card import CARDS, SECOND, Tabs, hold
 
 NOTICE = "Two saved calculators were found. The other copy was set aside"
 RAW = 'readPref(checkpointKey(EMU, currentModel.modelId))'
@@ -45,7 +45,7 @@ REFUSE_ONCE = """if (!localStorage.getItem('refused-once')) {
     IDBObjectStore.prototype.add = function (record, key) {
         const request = add.apply(this, arguments);
         if (String(key).startsWith("emu-web:closed-state:"))
-            request.onsuccess = () => this.transaction.abort();
+            request.addEventListener("success", () => this.transaction.abort());
         return request;
     };
 }"""
@@ -55,6 +55,18 @@ DISPLAY = """() => {
     for (let i = 0; i < n.length; i += 2)
         s += String.fromCharCode(parseInt(n[i+1] + n[i], 16));
     return s.replace(/[^ -~].*/, "").trim().replace(/^>/, "");
+}"""
+
+REFUSE_CARD = """if (!localStorage.getItem('library-refused')) {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, key) {
+        const request = put.apply(this, arguments);
+        if (key === "/persist/cards/shared-1.bin") {
+            localStorage.setItem('library-refused', 'yes');
+            request.addEventListener("success", () => this.transaction.abort());
+        }
+        return request;
+    };
 }"""
 
 # Inspect the mounted card, the snapshot inside the stored calculator, and
@@ -190,7 +202,68 @@ def reopen(tabs, model, download, expected):
         fresh.ctx.close()
 
 
+def library_refused(tabs, args):
+    first, second, _, _ = public_pair(tabs, args.old, "48gx", "B")
+    tabs.ctx.add_init_script(REFUSE_CARD)
+    page = tabs.open("48gx")
+    page.evaluate(SETTLED)
+    assert page.evaluate("localStorage.getItem('library-refused')") == "yes"
+    assert page.evaluate(STORED)[1:] == [second, [first]]
+    files = page.evaluate(CARDS, [SECOND])
+    print("After refusing the library write", args.browser, files, flush=True)
+    assert files == {"shared.bin": []}, files
+    assert page.evaluate(PORT, [SECOND, second])[1:5] == [True, True, True, False]
+    message = page.locator("#confirm-text").inner_text()
+    assert "Both are kept." not in message, "announced an uncommitted image"
+    assert "could not save" in message and "RAM Cards" in message, message
+    page.locator("#confirm-ok").click()
+    page.evaluate("""() => {
+        regularSave.running = true;
+        saveSession = async () => false;
+        keepClosingCards = () => {};
+    }""")
+    page.close()
+    page = tabs.open("48gx")
+    assert page.locator("#confirmdlg").is_visible()
+    read_card_notice(page)
+    assert page.evaluate(STORED)[1:] == [second, [first]]
+    assert page.evaluate(PORT, [SECOND, second])[1:5] == [True] * 4
+    assert page.evaluate(CARDS, [SECOND]) == {"shared.bin": [], "shared-1.bin": [SECOND]}
+
+
+def same_card_name(tabs):
+    page = tabs.open("48gx")
+    hold(page)
+    tabs.insert(page, 2, True)
+    assert page.evaluate("saveSession()")
+    tabs.store(page, 2, "B", SECOND)
+    # Only the checkpoint reaches storage, including the library image's
+    # previous sum. This is an update, not a conflict.
+    assert page.evaluate("""async () => {
+        const sync = Mod.FS.syncfs;
+        Mod.FS.syncfs = (read, done) => done(new Error("refused"));
+        try { if (await saveSession(true)) return false; } finally { Mod.FS.syncfs = sync; }
+        saveSession = async () => false;
+        keepClosingCards = () => {};
+        return storedCheckpoint(checkpointKey(EMU, currentModel.modelId)).cards.includes("shared.bin=");
+    }""")
+    assert page.evaluate(CARDS, [SECOND]) == {"shared.bin": []}
+    page.close()
+    page = tabs.open("48gx")
+    hold(page)
+    page.evaluate(SETTLED)
+    assert page.evaluate("cardBase(cardsInfo().port2.file)") == "shared.bin"
+    assert not page.locator("#confirmdlg").is_visible()
+    observed = tabs.open("42s")
+    cards = observed.evaluate(CARDS, [SECOND])
+    assert cards == {"shared.bin": [SECOND]}, f"same name, missing change in the library: {cards}"
+
+
 def check(tabs, args, model, case, refuse):
+    if case == "following":
+        return same_card_name(tabs)
+    if case == "library":
+        return library_refused(tabs, args)
     first, second, raw, original = public_pair(tabs, args.old, model, case)
     if refuse:
         tabs.ctx.add_init_script(REFUSE_ONCE)
@@ -287,6 +360,7 @@ def main():
     parser.add_argument("--browser", default="chromium", choices=("chromium", "firefox"))
     parser.add_argument("--control", action="store_true")
     parser.add_argument("--card-only", action="store_true")
+    parser.add_argument("--library-only", action="store_true")
     args = parser.parse_args()
     rows = [(m, c, False) for m in ("42s", "48gx") for c in ("B", "A", "equal", "back")]
     rows.extend([("28c", "B", False), ("71b", "A", False)])
@@ -295,6 +369,10 @@ def main():
         rows.extend((m, "same", False) for m in ("42s", "48gx"))
     if args.card_only:
         rows = [("48gx", "B", False), ("48gx", "B", True)]
+    if args.library_only:
+        rows = []
+    if not args.control:
+        rows.extend([("48gx", "library", True), ("48gx", "following", False)])
     failures = 0
     with sync_playwright() as pw, getattr(pw, args.browser).launch() as browser:
         for model, case, refuse in rows:
