@@ -384,10 +384,6 @@ function loadFailed(message, retry) {
       if (!C.docAvail() && $("face-failed").hidden) faceFailed($("status").textContent);
     }
     globalThis.__emuwebReady = true;
-    // BEGIN HOSTED ONLY
-    if (!LITE && !$("closed-saves").hidden && !$("status").hasAttribute("data-error"))
-      status("A calculator from a closed tab was kept. Open Settings to download it.");
-    // END HOSTED ONLY
     if (LITE) LITE.ready();
     else window.addEventListener("hashchange", followModelHash);
   } catch (error) {
@@ -991,6 +987,10 @@ function keepClosingCards({ state, stamp }) {
   });
 }
 
+function storeClosedState(files, id, model, ext, state) {
+  files.add({ state }, `${CLOSED_STATE}${id}:${model}:${ext}`);
+}
+
 // The copy is independent of Resume and of the next automatic save.
 // Offer it on every visit until the user explicitly removes it.
 function showClosedStates(db, keys) {
@@ -999,10 +999,10 @@ function showClosedStates(db, keys) {
   $("closed-saves").hidden = !keys.length;
   for (const key of keys) {
     const [time, , model, ext] = key.slice(CLOSED_STATE.length).split(":");
-    const label = model + " — " + new Date(Number(time)).toLocaleString();
+    const date = new Date(Number(time)).toLocaleString(), label = model + " — " + date;
     const line = document.createElement("p"), get = document.createElement("button"), remove = document.createElement("button");
     get.type = remove.type = "button";
-    get.textContent = "Download";
+    get.textContent = "Download copy from " + date;
     remove.textContent = "Delete…";
     get.onclick = () => {
       const request = db.transaction("FILE_DATA").objectStore("FILE_DATA").get(key);
@@ -1016,12 +1016,57 @@ function showClosedStates(db, keys) {
       if (!await confirmDialog("Delete saved copy", `Delete ${label} from this browser?`, "Delete", "Cancel")) return;
       const tx = db.transaction("FILE_DATA", "readwrite");
       tx.objectStore("FILE_DATA").delete(key);
-      tx.oncomplete = () => { line.remove(); $("closed-saves").hidden = !list.childElementCount; };
+      tx.oncomplete = () => {
+        line.remove();
+        $("closed-saves").hidden = !list.childElementCount;
+        if ($("status").hasAttribute("data-copies")) status("Saved copy deleted.");
+      };
       tx.onabort = () => status("The browser could not delete that copy.", true);
     };
-    line.append(label, " ", get, " ", remove);
+    line.append(model, " ", get, " ", remove);
     list.append(line);
   }
+}
+
+// Version 1.0 recorded no parent for a quick save. Both saves may contain
+// independent work, even if the clock went back. Keep its choice of which
+// one to resume, and save the other in the very same transaction.
+const unmerged = new Map();
+function recoverLegacy(files, committed, done) {
+  let keys;
+  try { keys = SESSIONS && Object.keys(localStorage); } catch { return done(); }
+  const prefix = `${PREF}:${checkpointKey(EMU, "")}`;
+  const finish = () => {
+    if (!pending) done();
+  };
+  let pending = 0;
+  for (const full of keys || []) {
+    if (!full.startsWith(prefix)) continue;
+    const key = full.slice(PREF.length + 1), copy = storedCheckpoint(key);
+    if (!copy || copy.follows) continue;
+    const model = full.slice(prefix.length), path = sessionPath(model);
+    let bytes;
+    try { bytes = Uint8Array.from(atob(copy.data), c => c.charCodeAt(0)); }
+    catch { continue; }
+    ++pending;
+    const read = files.get(path);
+    read.onsuccess = () => {
+      const saved = read.result;
+      if (saved) {
+        if (!sameBytes(saved.contents, bytes)) {
+          const newer = copy.timestamp > +saved.timestamp;
+          const time = newer ? +saved.timestamp : copy.timestamp;
+          const id = crypto.getRandomValues(new Uint32Array(4)).join("-");
+          storeClosedState(files, `${time}:${id}`, model, STATE_EXT, newer ? saved.contents : bytes);
+          if (newer) files.put({ contents: bytes, timestamp: new Date(copy.timestamp), mode: saved.mode }, path);
+        }
+        committed.push([key, copy]);
+      }
+      --pending;
+      finish();
+    };
+  }
+  finish();
 }
 
 // Read, name and remove each pending copy in one transaction before IDBFS
@@ -1030,10 +1075,15 @@ function restoreClosingCards() {
   return new Promise((resolve, reject) => Mod.IDBFS.getDB(PERSIST, (err, db) => {
     if (err) return reject(err);
     const tx = db.transaction("FILE_DATA", "readwrite"), files = tx.objectStore("FILE_DATA");
-    const messages = [], range = prefix => IDBKeyRange.bound(prefix, prefix + "\uffff");
+    const messages = [], committed = [], range = prefix => IDBKeyRange.bound(prefix, prefix + "\uffff");
     let copies;
     tx.onabort = () => reject(tx.error);
     tx.oncomplete = () => {
+      for (const [key, copy] of committed) {
+        const current = storedCheckpoint(key);
+        if (current && !current.follows && current.timestamp === copy.timestamp && current.data === copy.data)
+          dropCheckpoint(key);
+      }
       showClosedStates(db, copies.result);
       for (const [name, copy] of messages) cardKept(name, copy, null, true);
       resolve();
@@ -1041,7 +1091,7 @@ function restoreClosingCards() {
     const cursor = files.openCursor(range(LEFT_CARD));
     cursor.onsuccess = () => {
       const at = cursor.result;
-      if (!at) { copies = files.getAllKeys(range(CLOSED_STATE)); return; }
+      if (!at) return recoverLegacy(files, committed, () => { copies = files.getAllKeys(range(CLOSED_STATE)); });
       const { session, family, model, mode, stamp, state, changes, dir } = at.value;
       const saved = files.get(session);
       saved.onsuccess = () => {
@@ -1069,7 +1119,7 @@ function restoreClosingCards() {
           files.put({ contents: state, mode, timestamp }, session);
         } else if (state && !stored) {
           const id = at.key.slice(LEFT_CARD.length);
-          files.add({ state }, `${CLOSED_STATE}${id}:${model}:${session.split(".").pop()}`);
+          storeClosedState(files, id, model, session.split(".").pop(), state);
         }
         const next = () => {
           const image = changes.shift();
@@ -2659,8 +2709,30 @@ async function changeFace(entry) {
 // calculator is kept: a new one says so, as leaving it loses its memory.
 const NO_STORAGE = "browser storage is unavailable, so its memory is lost when you leave: Save state keeps a copy";
 function romStatus(entry, text, started = false) {
+  // BEGIN HOSTED ONLY
+  if (!LITE && unmerged.has(sessionPath(entry.modelId))) {
+    offerDownload("The browser could not keep both saves. Automatic saving is paused. Download the other save and reload to try again",
+      unmerged.get(sessionPath(entry.modelId)), `${entry.modelId}-other.${STATE_EXT}`);
+    return;
+  }
+  // END HOSTED ONLY
   const unkept = started && !LITE && SESSIONS && !storageReady;
   status(unkept ? `${text} — ${NO_STORAGE}` : text, unkept);
+  // BEGIN HOSTED ONLY
+  if (!LITE && !unkept && $("closed-list")?.childElementCount) {
+    const n = $("closed-list").childElementCount;
+    if (n === 1) {
+      const link = document.createElement("a"), get = $("closed-list").querySelector("button");
+      link.id = "set-aside-link";
+      link.href = "#";
+      link.textContent = "download it";
+      link.onclick = event => { event.preventDefault(); get.click(); };
+      status("Two saved calculators were found. The other copy was set aside — ", true);
+      $("status").append(link, ". It is also in Settings.");
+    } else status(`${n} other saved calculators were set aside. Open Settings to download them.`);
+    $("status").setAttribute("data-copies", "");
+  }
+  // END HOSTED ONLY
   const src = romSource(entry.rom);
   $("status").dataset.romSource = src;
   if (src) $("status").title = `${entry.title} running with ${src === "user" ? "your" : "the bundled"} ROM ${entry.rom}`;
@@ -2747,10 +2819,12 @@ function writeCheckpoint(key, bytes, timestamp, follows) {
 }
 // Removes a model's copy, or only one that is not newer than timestamp.
 function clearCheckpoint(key, timestamp = Infinity) {
+  if (unmerged.has(sessionPath(key.slice(checkpointKey(EMU, "").length)))) return;
   if (!(parseInt(readPref(key, ""), 10) > timestamp)) dropCheckpoint(key);
 }
 function restoreCheckpoints(modelId = "") {
   if (!SESSIONS || !storageReady) return;
+  if (!modelId) unmerged.clear();
   const fs = Mod.FS, start = checkpointKey(EMU, ""), restored = [];
   let keys = [];
   try { keys = Object.keys(localStorage); } catch (e) { return; }
@@ -2767,6 +2841,11 @@ function restoreCheckpoints(modelId = "") {
       if (fs.analyzePath(path).exists) {
         const local = +fs.stat(path).mtime;
         if (local >= timestamp && storedTime(path) < timestamp) continue;
+        // A failed upgrade must leave both originals where they were.
+        if (!copy.follows) {
+          const bytes = Uint8Array.from(atob(copy.data), c => c.charCodeAt(0));
+          if (!sameBytes(bytes, fs.readFile(path))) { unmerged.set(path, bytes); continue; }
+        }
         if (!followsStored(copy, local)) { dropCheckpoint(key); continue; }
       }
       const bytes = Uint8Array.from(atob(copy.data), (c) => c.charCodeAt(0));
@@ -2866,6 +2945,9 @@ async function saveSession(leaving = false, closing = null) {
   if (guardedLoad?.running) return false;                           // the calculator of before the load stays stored
   if (!SESSIONS || !entry || !entry.modelId || !Mod || (!storageReady && !LITE) || !C.docAvail()) return false;
   const path = sessionPath(entry.modelId), copyKey = checkpointKey(EMU, entry.modelId);
+  // BEGIN HOSTED ONLY
+  if (!LITE && unmerged.has(path)) return false;
+  // END HOSTED ONLY
   if (foreignCheckpoint(entry.modelId)) savedElsewhere.add(path);   // another tab is saving this calculator
   if (savedElsewhere.has(path) && !closing) { if (HAS_CARDS) await preserveCards(); return false; }
   const tmp = `/tmp/session.${STATE_EXT}`;
@@ -3015,6 +3097,9 @@ async function saveBeforeSwitch() {
 }
 
 async function restartCalculator(entry) {
+  // BEGIN HOSTED ONLY
+  if (!LITE && unmerged.has(sessionPath(entry.modelId))) return false;
+  // END HOSTED ONLY
   const generation = ++loadGen;
   if (HAS_CARDS && (!await preserveCards() || generation !== loadGen)) return false;
   if (!await newCalculator(entry, generation, { manual: true }) || generation !== loadGen) return false;
@@ -4706,6 +4791,7 @@ function status(t, error = false) {
   if (LITE) { LITE.notice(t, error); return; }
   placeStatus();
   const el = $("status");
+  delete el.dataset.copies;
   el.toggleAttribute("data-error", error);
   el.textContent = t;
   el.title = t;
