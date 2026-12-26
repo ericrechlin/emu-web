@@ -4,13 +4,14 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include <emscripten.h>
 #include "core/hpildisk.c"
+#include "emscripten/coop.h"
 
 // First query the byte count, then copy the complete physical image under
 // the lock. A path or size change between the calls cancels the copy.
 EMSCRIPTEN_KEEPALIVE unsigned emuDriveCopy(int drive, const char *path, BYTE *out, unsigned capacity)
 {
     unsigned size = 0;
-    if (!bDiskInit || drive < 0 || drive >= HPIL_DISK_DRIVES || !path) return 0;
+    if (!bDiskInit || drive < 0 || drive >= HPIL_DISK_DRIVES || !path) EMUWEB_RET(0);
     EnterCriticalSection(&csDisk);
     DISKSLOT *slot = &aSlots[drive];
     if (slot->bAttached && slot->pImg && !strcmp(path, slot->szDisplayPath)) {
@@ -21,5 +22,5 @@ EMSCRIPTEN_KEEPALIVE unsigned emuDriveCopy(int drive, const char *path, BYTE *ou
         }
     }
     LeaveCriticalSection(&csDisk);
-    return size;
+    EMUWEB_RET(size);
 }

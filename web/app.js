@@ -217,7 +217,7 @@ const COOP_RET = new Set(["emuFileNew", "emuFileOpen", "emuFileSave", "emuFileSa
   "emuSetPort1", "emuSetPort2", "emuCardsFlush", "emuPort1Export", "emuCardsRename",
   "emuSdCardCreate", "emuSdCardSelect", "emuTerminalFit", "emuTerminalZoom", "emuTerminalCommand", "emuTerminalKeyDown",
   "emuTerminalKeyUp", "emuTerminalHintDown", "emuTerminalHintUp", "emuDriveStatus", "emuDriveAttach",
-  "emuDriveCreate", "emuLoadStart"]);
+  "emuDriveCreate", "emuDriveCopy", "emuLoadStart"]);
 function cc(name, ret, types, args) {
   if (!COOP) return Mod.ccall(name, ret, types, args);
   Mod._coopTakeSwapped();
