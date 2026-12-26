@@ -48,14 +48,13 @@ const button = (id, size, offset, lines = "") =>
   `Button ${id}\n\tType 2\n\tSize ${size} ${size}\n\tOffset ${offset} ${offset}\n${lines}End\n`;
 const buttons = (id, size, offset) => Array.from({ length: 256 }, (_, i) => button(id + i, size, offset, "\tOutIn 0 1\n")).join("");
 const PLAIN = button(1, 64, 0, "\tOutIn 0 1\n");
-const LOOP = button(1, 64, 0, "\tOnDown\n\t\tRelease 1\n\tEnd\n\tOnUp\n\t\tPress 1\n\tEnd\n");
+// A button that presses itself again needs later cores than those of version 1.1: it is not in this list.
 
 // name: [script after the head, picture, whether it must load (null: either, but the program goes on)]
 const CASES = {
   "a plain faceplate": [PLAIN, bmp(64, 64, 24), true],
   "256 buttons": [buttons(1, 10, 20), bmp(64, 64, 24), true],
   "256 buttons with long numbers": [buttons(4000000000, 100000, 1000000000), bmp(64, 64, 24), true],
-  "a button that presses itself again": [LOOP, bmp(64, 64, 24), true],
   "a GIF picture": [PLAIN, gif(), true],
   "a bitmap that names too many data": [PLAIN, bmp(64, 64, 24, { sizeImage: 0x800000 }), true],
   "a bitmap that names too few data": [PLAIN, bmp(64, 64, 24, { sizeImage: 16 }), true],
