@@ -51,12 +51,15 @@ def two_tabs(browser, args, empty):
     for number in range(args.rounds):
         a, b = browser.tabs.open("48gx"), browser.tabs.open("48gx")
         for tab in (a, b):
+            browser.tabs.answer(tab)
             tab.evaluate(HOLD)
         if args.card:
             browser.tabs.store(b, 2, "B", f"TEXTOFTABB{number}")
         enter(b, "333")
+        assert value(b) == "333", "VOID: tab B did not take its number"
         a.bring_to_front()
         enter(a, str(2001 + number))
+        assert value(a) == str(2001 + number), "VOID: tab A did not take its number"
         assert a.evaluate("saveSession()"), "VOID: tab A has not saved"
         a.evaluate(SETTLED)
         before = a.evaluate(FILES)
@@ -72,6 +75,7 @@ def two_tabs(browser, args, empty):
         a.evaluate("() => { saveSession = async () => false; }")
         a.close()
         page = browser.tabs.open("48gx")
+        browser.tabs.answer(page)
         shown += value(page) == str(2001 + number)
         page.close(run_before_unload=True)
     good = not harmed and shown == args.rounds

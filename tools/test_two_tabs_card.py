@@ -37,6 +37,9 @@ CARDS = """async texts => { await persistQueue;
             for (let i = 0; i < bytes.length; i++) bytes[i] = nibbles[2 * i + odd] | nibbles[2 * i + odd + 1] << 4;
             all += new TextDecoder("latin1").decode(bytes); }
         found[name] = texts.filter(text => all.includes(text)); }
+    // The calculator's built-in Port 1 also has an image in the library.
+    // Exclude it only if none of the test texts went to that card.
+    if (found["port1-128k.bin"]?.length === 0) delete found["port1-128k.bin"];
     return found; }"""
 
 
@@ -127,7 +130,9 @@ class Tabs:
 
     def judge(self, both=(FIRST, SECOND)):
         """What a person has in the end: the texts in the files, and what was said, once in all visits."""
-        pages = [page for page in self.ctx.pages if not page.is_closed()]
+        # A persistent browser also starts with an empty tab.
+        pages = [page for page in self.ctx.pages if not page.is_closed() and page.url != "about:blank"]
+        assert pages, "no calculator page"
         for page in pages:
             page.wait_for_timeout(1500)
             page.evaluate(SETTLED)
@@ -166,6 +171,10 @@ def two(port, other=None, later_first=False, together=False, removed=False, soon
             tabs.ready(a)
         if other:
             tabs.insert(b, port)
+        # Neither regular save may get ahead of the requested order. A
+        # warning in the second tab would swallow the keys of its STO.
+        hold(a)
+        hold(b)
         tabs.store(a, port, "A", FIRST)
         tabs.store(b, port, "B", SECOND)
         if together:
