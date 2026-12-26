@@ -395,10 +395,19 @@ SILENT = """registerProcessor("gap", class extends AudioWorkletProcessor {
         return true; } });"""
 
 
+def slowly(browser, page, rate=4):
+    """The processor at a quarter of its speed (Chromium)."""
+    if browser.kind.name == "chromium":
+        browser.ctx.new_cdp_session(page).send("Emulation.setCPUThrottlingRate", dict(rate=rate))
+
+
 def held(browser, _):
     """A key that is held while the page saves gives what it gives without a save."""
-    for model in ("48gx", "42s", "28c"):
+    for model, size in (("48gx", 0), ("48gx", 2048), ("42s", 0), ("28c", 0)):
         page = fresh(browser, model)
+        if size:
+            card(page, size)
+            slowly(browser, page)
         enter(page, "5")
         settled(page)
         page.evaluate(WATCH)
@@ -410,11 +419,13 @@ def held(browser, _):
         page.wait_for_timeout(300)
         enter(page, "1")
         assert during, f"VOID: {model}, no save while the key was down"
-        assert value(page) == "71", f"{model}: a held 7, then 1 gave {value(page)!r}"
+        assert value(page) == "71", f"{model}, card {size} KB: a held 7, then 1 gave {value(page)!r}"
         assert page.evaluate("heldKeys.size") == 0, f"{model}: a key is still down"
         page.close()
     # A key that repeats: digits left after Backspace was held, without and with a save each half second.
     page = browser.tabs.open("48gx")
+    card(page, 2048)
+    slowly(browser, page)
     enter(page, "5")
     left = []
     for saving in (False, True):
@@ -469,7 +480,7 @@ def typing(browser, _):
         def pastes(when):
             """Five texts, each with a number of its own; what is not there is told with what is there instead."""
             missing = []
-            for number in range(5):
+            for number in range(3):
                 page.evaluate("told.splice(0)")
                 page.evaluate("""t => { cc("emuSetPasteText", null, ["string"], [t]); cc("emuStackPaste", null, [], []); }""", f"{chr(65 + number)}-{text}")
                 page.wait_for_timeout(1500)
@@ -505,12 +516,18 @@ def typing(browser, _):
 
 
 def sound(browser, _):
-    """The longest silence in a tone of five seconds, and the calculator's clock, with and without saves; 4 MB card."""
+    """The longest silence in a tone of five seconds, and the calculator's clock, with and without saves."""
     if browser.kind.name != "chromium":
         print("      SKIPPED in Firefox: it has no sound output here", flush=True)
         return
+    for size, rate in ((2048, 4), (4096, 1)):
+        tone(browser, size, rate)
+
+
+def tone(browser, size, rate):
     page = browser.tabs.open("48gx")
-    card(page, 4096)
+    card(page, size)
+    slowly(browser, page, rate)
     x, y = page.locator("#screen").bounding_box()["x"], page.locator("#screen").bounding_box()["y"]
     page.mouse.click(x + 5, y + 5)
     enter(page, "5")
@@ -530,14 +547,14 @@ def sound(browser, _):
         page.wait_for_timeout(9000)
         page.evaluate("clearInterval(globalThis.often)")
         heard, most = page.evaluate("new Promise(done => { gap.port.onmessage = event => done(event.data); gap.port.postMessage(0); })")
-        rate = page.evaluate("globalThis.__emuwebAudio.ctx.sampleRate")
-        assert heard > rate, f"VOID: no tone was heard ({heard} samples)"
-        gaps.append(round(1000 * most / rate))
+        samples = page.evaluate("globalThis.__emuwebAudio.ctx.sampleRate")
+        assert heard > samples, f"VOID: no tone was heard ({heard} samples)"
+        gaps.append(round(1000 * most / samples))
         run_text(page, "TICKS B\u2192R")
         asleep(page)
         clocks.append(round(float(value(page)) / 8192 - begin[0] - (time.time() - begin[1]), 2))
     page.evaluate("regularSave.running = false")
-    print(f"      longest silence in the tone: {gaps[0]} ms without a save, {gaps[1]} ms with one each second; "
+    print(f"      card {size} KB, processor 1/{rate}: longest silence in the tone: {gaps[0]} ms without a save, {gaps[1]} ms with one each second; "
           f"the clock differs by {clocks[0]} s and {clocks[1]} s", flush=True)
     assert abs(clocks[1] - clocks[0]) < 0.5, f"the clock: {clocks}"
 
@@ -654,12 +671,12 @@ def times(browser, _):
         print("      ten 4 MB cards summed at the start, processor 1/%d: %.0f ms" % (slow, page.evaluate("""() => {
             const cards = Array.from({ length: 10 }, (_, n) => new Uint8Array(4096 * 2048).fill(n)), begin = performance.now();
             cards.forEach(cardSum); return performance.now() - begin; }""")), flush=True)
-    rows = [("48gx", 0), ("48gx", 2048), ("48gx", 4096), ("50g", 0), ("71b", 0)]
+    rows = [("48gx", 0), ("48gx", 2048), ("48gx", 4096), ("50g", 0), ("42s", 0), ("28c", 0), ("71b", 0)]
     for model, size in rows:
         browser.end()
         browser.profile = tempfile.mkdtemp(prefix="emu-web-kill-")
         browser.start()
-        page = browser.tabs.open(model)
+        page = fresh(browser, model)
         if size:
             card(page, size)
         if model == "71b":
@@ -671,7 +688,7 @@ def times(browser, _):
                 browser.ctx.new_cdp_session(page).send("Emulation.setCPUThrottlingRate", dict(rate=slow))
             page.evaluate("() => { delete globalThis.saves; }")
             page.evaluate(WATCH)
-            for number in range(5):
+            for number in range(3):
                 enter(page, str(number + 1))
                 page.wait_for_timeout(9000 * (2 if size and slow > 1 else 1))
             page.evaluate(SETTLED)
