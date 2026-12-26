@@ -258,6 +258,14 @@ class BrowserReview(unittest.TestCase):
             document.getElementById('face-frame').dispatchEvent(
                 new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }));
         }""")
+        # Switching to the 42S saved the 14B. A drop must ask before replacing it.
+        page.locator("#confirmdlg[open]").wait_for()
+        self.assertEqual(page.locator("#confirm-title").inner_text(), "Replace the saved HP-14B?")
+        self.assertIn("Pocket.E14", page.locator("#confirm-text").inner_text())
+        self.assertEqual(page.evaluate("currentModel.modelId"), "42S")
+        self.assertTrue(page.locator("#confirm-save").is_visible())
+        self.assertEqual(page.locator("#confirm-ok").inner_text(), "Open Without Saving")
+        page.locator("#confirm-ok").click()
         page.wait_for_function("/^opened Pocket.E14|rejected/.test(document.getElementById('status').textContent)")
         self.assertEqual(page.evaluate("[currentModel.modelId, document.getElementById('status').textContent]"),
                          ["14B", "opened Pocket.E14"])
