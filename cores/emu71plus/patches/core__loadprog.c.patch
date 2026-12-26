@@ -1,5 +1,5 @@
 diff --git a/core/loadprog.c b/core/loadprog.c
-index 1273846..e124fb2 100644
+index 981e6c8..0087d09 100644
 --- a/core/loadprog.c
 +++ b/core/loadprog.c
 @@ -14,13 +14,13 @@

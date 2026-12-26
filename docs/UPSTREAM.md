@@ -4,10 +4,10 @@ The threaded and cooperative WebAssembly targets use the following Windows emula
 
 | Emulator | Version | Source tree | Source commit |
 |---|---|---|---|
-| Emu28+ | 1.41.0.0 | emu28plus | `6fc939a7023dfbc35f2f5d1ef8a333d71ce35e69` (pinned in `cores/cores.ini`) |
-| Emu42+ | 1.34.0.0 | emu42plus | `4596581519cdb2fa031dd472c6fc7d9f7cc55ddc` (pinned in `cores/cores.ini`; has the Stack and Registers text, `core/registers.c`, which the Stack and registers panel shows, including the HP-42S's complex numbers and a fraction as it is typed on the HP 32SII, and the HP-42S keyboard map that types letters through the ALPHA menus) |
-| Emu48+ | 1.69.0.0 | emu48plus | `8b6d7bd8e8a934cfe355579f744a4af3b50d8afa` (pinned in `cores/cores.ini`) |
-| Emu71+ | 1.21.0.0 | emu71plus | `01ba4085d966a137f9ea1b558dc1bd932248933e` (pinned in `cores/cores.ini`) |
+| Emu28+ | 1.41.0.0 | emu28plus | `8a1b2c216eff69cf9b2e33b51b35943b1e8ddc3f` (pinned in `cores/cores.ini`) |
+| Emu42+ | 1.34.0.0 | emu42plus | `7a086f9c0057c7d6c3aaf3fd5746d6cc875e79ad` (pinned in `cores/cores.ini`; has the Stack and Registers text, `core/registers.c`, which the Stack and registers panel shows, including the HP-42S's complex numbers and a fraction as it is typed on the HP 32SII, and the HP-42S keyboard map that types letters through the ALPHA menus) |
+| Emu48+ | 1.69.0.0 | emu48plus | `807252106f69f42eba4d70a673104debff58b539` (pinned in `cores/cores.ini`) |
+| Emu71+ | 1.21.0.0 | emu71plus | `c645952f7e5a54fd0c3679901cc1aa5544c21287` (pinned in `cores/cores.ini`) |
 
 The faceplates, icons, fonts and keyboard maps under `web/calculators` are those of `emuplus-faceplates` `a32ca8ccb127bddf6bdbd01b273f72567d36ee46` (the `[faceplates]` pin in `cores/cores.ini`), which has the Adaptive and Photo sets of all four programs. `cores/*/faces.txt` lists which file each one is. The changes for the web are kept as patches in `cores/*/face-patches`; in addition the canvas outside the case is transparent in every `.face` file.
 
