@@ -508,7 +508,7 @@ def main():
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--lite", action="store_true")
     parser.add_argument("--pictures", type=Path, help="a folder for pictures of the HP-28C's message")
-    parser.add_argument("--state", type=Path, help="28c-stack: the page writes the state of 1.0 there, Lite reads it")
+    parser.add_argument("--state", type=Path, help="28c-stack (only when named with --models: the cores of version 1.1 cannot put these files right): the page writes the state of 1.0 there, Lite reads it")
     parser.add_argument("--same-names", action="store_true", help="control: the originals of two tabs have one name, and one is lost")
     args = parser.parse_args()
     results = []
@@ -531,8 +531,8 @@ def main():
             report(False, name, f"{str(error).splitlines()[0][:250]} ({traceback.extract_tb(error.__traceback__)[-1].lineno})")
 
     names = [page.name for page in sorted(args.old.glob("*.html")) if page.name != "index.html"
-             and (not args.models or page.stem in args.models)] + ["28c-stack"] * (not args.models or "28c-stack" in args.models) if args.lite else [
-        name for name in [*MODELS, "28c-stack"] if not args.models or name in args.models
+             and (not args.models or page.stem in args.models)] + ["28c-stack"] * ("28c-stack" in (args.models or [])) if args.lite else [
+        name for name in [*MODELS, "28c-stack"] if (name != "28c-stack" if not args.models else name in args.models)
         or any(model.startswith(name + "/") for model in args.models)]
     with ThreadPoolExecutor(args.jobs) as pool:
         list(pool.map(job, enumerate(names)))
