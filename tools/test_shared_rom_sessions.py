@@ -68,8 +68,25 @@ def model_check(page, model, kml, landscape, reloaded=True):
     if model in ROM49:
         revision = '1196' if model == '49G' else '215'
         assert actual['firmware'] == f'rom-{revision}.49g', (model, actual)
+        observed, expected = page.evaluate("""async name => [
+          sha256HexSync(Mod.FS.readFile(ASSET_DIR + '/rom.49g')),
+          (await bundledRomIndex())[name].sha256
+        ]""", actual['firmware'])
+        assert observed == expected, (model, actual, observed, expected)
         if reloaded:
-            assert actual['patch'] == f'hp49-{revision}.gpatch', (model, actual)
+            expected_patch = f'hp49-{revision}.gpatch'
+            if revision == '215' and actual['patch'] == 'hp49-210.gpatch':
+                # On reopening, the core tries the first patch that gives
+                # the saved fingerprint. Require identical changes, down
+                # to the last nibble, after the two different ROM digests.
+                assert page.evaluate(r"""names => {
+                    const records = names.map(name => Mod.FS.readFile(ASSET_DIR + '/' + name,
+                        {encoding: 'utf8'}).split(/\r?\n/).slice(1).join('\n'));
+                    return records[0].startsWith('@') && records[0] === records[1];
+                }""", [actual['patch'], expected_patch]), (model, actual)
+            else:
+                assert actual['patch'] == expected_patch, (model, actual)
+            print(f"{model}: {actual['firmware']} {observed}, {actual['patch']}", flush=True)
 
 
 def matrix(page, base, build, output):
