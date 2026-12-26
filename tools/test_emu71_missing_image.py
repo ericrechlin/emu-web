@@ -195,8 +195,9 @@ def unread(page, args, where):
     made = read(bad, "/persist/hpil/MINE.dat")
     bad.evaluate("async () => { await persistDrives(); await saveSession(); await syncPersist(); saveCoreSettings(); }")
     print(f"  {where}: in that page the image is {'not there' if made is None else 'the old one' if made == before else 'a new one'}", flush=True)
+    page = context.new_page()       # first: Firefox opens none when its last one is closed
     bad.close(run_before_unload=True)
-    page = context.new_page()
+    page.wait_for_timeout(1000)
     page.goto(address)
     ready(page, args)
     check(read(page, "/persist/hpil/MINE.dat") == before, f"{where}: the stored disk is byte for byte as it was")
