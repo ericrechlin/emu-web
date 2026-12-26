@@ -1550,7 +1550,11 @@ function sessionFileSystem(idbfs) {
       });
     },
     savedImage: path => copies.get(path) || path,
-    stateOpened: path => { if (Mod.FS.analyzePath(path).exists) ownStates.set(path, originalSum(Mod.FS.readFile(path))); },
+    openingState(path) {
+      const sum = originalSum(Mod.FS.readFile(path));
+      ownStates.delete(path);
+      return () => ownStates.set(path, sum);
+    },
     keptState: () => { const name = keptState; keptState = null; return name; },     // once, for the message
     // BEGIN HOSTED ONLY
     closingImages,
@@ -6283,7 +6287,9 @@ function wireUI() {
   $("b-resume").onclick = async () => {
     if (stackStartup) await stackStartup;
     if (!Mod.FS.analyzePath(STATE_PERSIST).exists) return;
-    if (await openStatePath(STATE_PERSIST, "saved state", undefined, true)) Mod.sessionFiles.stateOpened(STATE_PERSIST);
+    // Its own only while it opens: another ROM or model can refuse what this tab wrote.
+    const opened = Mod.sessionFiles.openingState(STATE_PERSIST);
+    if (await openStatePath(STATE_PERSIST, "saved state", undefined, true)) opened();
   };
 
   $("b-save").onclick = async () => {

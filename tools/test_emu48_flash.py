@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise flash-backed port 2 through firmware STO/RCL and web state saves."""
 import argparse
+import base64
 import struct
 from pathlib import Path
 
@@ -161,13 +162,21 @@ STORED = """async () => { const db = await new Promise(done => Mod.IDBFS.getDB(P
 
 def unopened(browser, base, build):
     """Save state as keeps the saved state that this tab neither wrote nor opened, whatever the tab knows of it."""
-    from test_emu48_flash_file import Own       # that file uses this one
+    from test_emu48_flash_file import ADD, Own       # that file uses this one
     with browser.new_context(viewport={"width": 1320, "height": 950}, accept_downloads=True) as context:
         address = f"{base}/?build={build}#50g"
+
+        def refused():
+            wait_condition(page, "$('confirmdlg').open || /needs the ROM/.test($('status').textContent)", timeout=20000)
+            if page.evaluate("$('confirmdlg').open"):
+                page.locator("#confirm-ok").click()
+            wait_condition(page, "/needs the ROM/.test($('status').textContent)", timeout=30000)
+
         other = Calculator(context, base, "48GX", build)       # opened before there is a saved state
         calc = Own(context, address)
         page = calc.page
-        calc.own_rom((Path(__file__).resolve().parents[1] / "web/bundled-roms/emu48/rom-210.49g").read_bytes())
+        rom = (Path(__file__).resolve().parents[1] / "web/bundled-roms/emu48/rom-210.49g").read_bytes()
+        calc.own_rom(rom)
         store(calc, 123)
         first = download(page)
         page.evaluate("persistQueue")
@@ -180,11 +189,8 @@ def unopened(browser, base, build):
         wait_condition(page, "!globalThis.before && globalThis.__emuwebReady && C.docAvail() && storageReady", timeout=90000)
         finish_memory_recovery(page, rpn=True)
         page.wait_for_timeout(1500)
-        page.evaluate("() => { Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; $('b-resume').click(); }")
-        wait_condition(page, "$('confirmdlg').open || /needs the ROM/.test($('status').textContent)", timeout=20000)
-        if page.evaluate("$('confirmdlg').open"):
-            page.locator("#confirm-ok").click()
-        wait_condition(page, "/needs the ROM/.test($('status').textContent)", timeout=30000)
+        page.evaluate("() => { globalThis.setItem = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; $('b-resume').click(); }")
+        refused()
 
         def kept(where, saved, earlier):
             where.evaluate("persistQueue")
@@ -196,10 +202,21 @@ def unopened(browser, base, build):
         second = download(page)
         files, said = kept(page, second, [first])
         assert [name for name in files if name in said], said
+        store(calc, 789)
         third = download(page)                  # over this tab's own: no copy
         kept(page, third, [first])
+        # Another ROM and model without a reload: Resume state refuses what this tab itself wrote.
+        page.evaluate("() => { Storage.prototype.setItem = setItem; status(''); }")
+        assert page.evaluate(ADD, base64.b64encode(rom).decode()) == "user"
+        switch(calc, "48GX")
+        page.evaluate("$('b-resume').click()")
+        refused()
+        own = download(page)
+        files, said = kept(page, own, [first, third])
+        assert [name for name in files if name in said and bytes(files[name]) == third], said
+        third, earlier = own, [first, third]
         fourth = download(other.page)           # its file system has no saved state
-        files, said = kept(other.page, fourth, [first, third])
+        files, said = kept(other.page, fourth, [*earlier, third])
         assert [name for name in files if name in said and bytes(files[name]) == third], said
         page.reload()
         wait_condition(page, "globalThis.__emuwebReady && C.docAvail() && storageReady", timeout=90000)
