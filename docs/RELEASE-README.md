@@ -200,6 +200,16 @@ clipboard. **Paste** reads the clipboard directly on https and localhost.
 Over plain http browsers don't let a page read the clipboard, so there the
 button says **Paste…** and asks for the text.
 
+On the HP-28C, HP-28S, HP-42S and HP 48 and 49 families, **Paste**
+uses the calculator’s own symbols where possible. Each character above
+U+00FF without a match becomes one `?`, even for an emoji. The HP-71B
+checks all the text first. It names any unsupported character and leaves
+the input line untouched.
+
+If a saved HP-71B file ends partway through the Large Screen, the calculator
+opens with a blank Large Screen. The page offers the original file for
+download. You can also find it in **Settings** on the HP-71B.
+
 If the page ever hangs or crashes while it resumes a model's saved
 calculator, the next load asks whether to start a new calculator instead;
 the old one is set aside, not deleted, and can be downloaded from the

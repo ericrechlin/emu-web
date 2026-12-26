@@ -2,9 +2,14 @@
 
 ## [1.1]
 
+- On the website, **Appearance** now offers **Grid lines between the LCD's dots** for dot-matrix displays. It starts off. Screen copies look the same with either setting.
+- The HP-28C, HP-28S, HP-42S and HP 48 and 49 families accept pasted calculator symbols such as π and ≤. An unsupported character becomes one `?`. For example, `12″` becomes `12?`. The HP-71B names an unsupported character before typing anything.
+- The HP-22S, HP-32S and HP 32SII show which variables and sums have yet to be allocated. Both 32 models also show free memory.
+- Lite shows numbers and fractions as you enter them and reads the HP-14B payment and future value from the correct registers.
 - Opening a state file asks before it replaces a calculator. Each model has one saved calculator, and an opened state took its place without a word, also when it was the state of another model than the one on the screen. Now **Open state**, a dropped state file and **Resume state** ask, and **Save as a File** downloads the calculator that would be replaced first.
 - A state file from Emu+ for Windows with a rotated faceplate loads a second faceplate. When the page was hidden or closed just then, the opened calculator was saved in the place of the one that ran before.
 - The page saves a calculator soon after it was used. Before, it was saved when its tab was hidden or closed, so a browser that crashed or a computer that lost its power took everything since then. While a program runs, it is saved from time to time.
+- Terminal keys, key hints and keyboard pastes now trigger automatic saves. During a switch to another family the page waits for the new calculator before accepting input.
 - If another tab has saved the same calculator, its save stays in place. The website tries to keep this tab’s calculator as a separate copy when you close or reload the tab.
 - If version 1.0 left two different saves for a calculator, one opens and the other is available for download in **Settings**. You can delete each extra copy separately.
 - If two tabs change the same RAM card, SD card or HP-IL disk, the website keeps a separate copy and tells you both names. Closing the second tab used to lose one of the changes.
@@ -21,6 +26,7 @@
 - HP-71B: when the page was closed while **Load program** was typing a program, half of it was saved, and a program of the same name that it replaced was lost. Now the calculator is saved before, and nothing is saved while the load or a paste of several lines runs. After a load that was broken off the page opens with the calculator as it was before, and says so.
 - HP-71B: a command that shows its result in steps, such as `CAT`, could stop at its first line until a key was pressed. It now goes on by itself.
 - The HP-71B Large Screen starts faster. If a saved calculator ends partway through the screen, the calculator opens with a blank Large Screen. You can download the original file in **Settings**.
+- The HP-71B keeps the SECURE and PRIVATE flags when exporting files to a LIF disk. A warning appears if the browser cannot save a disk.
 - A ROM file of the wrong size is refused, and the message names the right size. **Use included ROM** removes a ROM file of your own again; the saved calculators stay.
 - When the connection breaks while a calculator loads, the message says so. Before, the page could ask for a ROM file that the site has, or show the text of a programming error in Firefox.
 - When emu-web cannot start, for example because the page was opened as a file, the message that says why can be read in the light color scheme too. Its text was dark on a dark background.
@@ -31,6 +37,8 @@
 - HP 50g: a damaged SD card, whose directory runs in a circle or names clusters outside the card, no longer stops the page or changes other files.
 - HP 39g+, 48gII, 49g+ and 50g: a division by zero in one of the additional processor instructions gives 0 instead of stopping the page.
 - HP 48 and 49 family: a damaged state file without main memory is refused.
+- Changing Port 2 cards repeatedly no longer uses up memory. SD images with long names keep their names when you transfer a calculator.
+- A saved calculator can reopen with all 256 breakpoints.
 - The page's self test for developers no longer runs on a released page, where a link with `?selftest=1` replaced the saved calculator.
 
 ## [1.0]
