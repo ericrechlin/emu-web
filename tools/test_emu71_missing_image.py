@@ -7,6 +7,7 @@ GPL-2.0-or-later.
 
 new user  a Large Screen face, which turns both drives on, their images were never made (not in Lite)
 gone      drive 1's image is removed from the browser's storage, drive 2 has a disk with files, which must stay as it is
+start     an image that cannot be opened when the page starts: one message, and it stays as it is
 refused   an image that is there but is no disk, is cut off or may not be read: refused, and not a byte of it changes
 journal   the image is gone, but a journal of that earlier disk lies there: INITIALIZE makes a new disk without any of
           its files. A journal without a mark, as version 1.0 wrote it, is used up; one with a mark is kept as .journal.old
@@ -101,6 +102,25 @@ def refused(page, args, where):
         page.evaluate("async path => { await persistDrives(); Mod.FS.chmod(path, 0o666); }", path)
         check(said != "attached" and not now["medium"], f"{where}, {what}: the image is refused")
         check(read(page, path) == bad, f"{where}, {what}: it is byte for byte as it was, also after INITIALIZE ({shown.strip()!r})")
+
+
+def start(page, args, where):
+    """An image that cannot be opened when the page starts: said once, and kept."""
+    plug_hpil(page, args)
+    disk(page, 0, "MINE.dat", ["KEEP"])
+    path, bad = "/persist/hpil/MINE.dat", b"no disk " * 512
+    page.evaluate("""async ([path, bytes]) => { await saveSession(); saveCoreSettings(); await persistDrives();
+        Mod.FS.writeFile(path, Uint8Array.from(bytes)); await persistDrives(); }""", [path, list(bad)])
+    page.reload()
+    ready(page, args)
+    page.wait_for_timeout(5000)          # the page asks for messages every 1.5 s
+    said = page.evaluate("() => $('confirmdlg').open ? $('confirm-text').textContent : ''")
+    check(said == "Disk image MINE.dat could not be opened. The file is kept as it is.", f"{where}: the page says {said!r}")
+    if said:
+        page.locator("#confirm-ok").click()
+        page.wait_for_timeout(4000)
+        check(not page.evaluate("() => $('confirmdlg').open"), f"{where}: only once")
+    check(read(page, path) == bad, f"{where}: the file is as it was")
 
 
 def journal(page, args, where):
@@ -200,7 +220,7 @@ def main():
     args = parser.parse_args()
     address = args.lite.resolve().as_uri() if args.lite else f"{args.base.rstrip('/')}/?build={args.build}#71b"
     with sync_playwright() as playwright:
-        for case in ([] if args.lite else [new_user]) + [gone, refused, journal, unread]:
+        for case in ([] if args.lite else [new_user]) + [gone, refused, start, journal, unread]:
             where = f"{args.browser}, {'Lite' if args.lite else args.build}, {case.__name__.replace('_', ' ')}"
             watch(drives.LIMIT)
             with tempfile.TemporaryDirectory() as profile:

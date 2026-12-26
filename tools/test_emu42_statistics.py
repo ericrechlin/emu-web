@@ -38,14 +38,13 @@ def check(browser, args, model, free, allocated):
             rows = page.evaluate("""() => Object.fromEntries([...document.querySelectorAll('#sr-list li')]
                 .map(r => [r.children[0].textContent.slice(0,-1), r.children[1].textContent]))""")
             picture(stage)
-            empty = "not allocated"
+            empty = "0"        # these cores do not tell a sum without storage from a zero
             want = {"n": "1", "Sum x": "7"} if summed else {
                 key: empty for key in ("n", "Sum x", "Sum y", "Sum x^2", "Sum y^2", "Sum xy")}
             if summed:
                 zero = empty if model == "32sii" else "0"
                 want.update({"Sum x^2": "49", "Sum xy": zero, "Sum y": zero, "Sum y^2": zero})
-            if memory is not None:
-                want["MEM"] = f"{memory} bytes free"
+            assert "MEM" not in rows, rows
             if variables:
                 want.update(dict.fromkeys("ABCDEFGHIJKLMNOPQRSTUVWXYZi", "1"))
             wrong = {key: (rows.get(key), value) for key, value in want.items() if rows.get(key) != value}

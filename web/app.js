@@ -4133,10 +4133,19 @@ function calculatorChanged() {
   if (!LITE) queueSave();
 }
 
+const STATE_SIGNATURES = { emu28: /^Emu28 /, emu42: /^Emu42 /, emu48: /^(Emu(38|39|48|49)|Win48) /, emu71: /^Emu71 / };
+// A 48 or 49 state without port 0, the main memory: damaged, and the core would
+// run it without any memory.
+function lacksMemory(path) {
+  if (EMU !== "emu48") return false;
+  const bytes = Mod.FS.readFile(path), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (bytes.length < 32 || bytes[14] < 0xfe || !STATE_SIGNATURES[EMU].test(String.fromCharCode(...bytes.subarray(0, 15)))) return false;
+  const at = 16 + (bytes[14] === 0xfe ? 4 + view.getUint32(16, true) : 0);
+  return at + 16 <= bytes.length && view.getUint32(at, true) >= 12 && view.getUint32(at + 12, true) === 0;
+}
 // The model of a state file, read from its head as the cores do: signature,
 // name of the skin, chipset with the calculator type (and the memory of port
 // 0, which tells a 48G from a 48GX). Null if the core will refuse the file.
-const STATE_SIGNATURES = { emu28: /^Emu28 /, emu42: /^Emu42 /, emu48: /^(Emu(38|39|48|49)|Win48) /, emu71: /^Emu71 / };
 function stateModel(path, skin) {
   const bytes = Mod.FS.readFile(path), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (bytes.length < 32 || bytes[14] < 0xfe || !STATE_SIGNATURES[EMU].test(String.fromCharCode(...bytes.subarray(0, 15)))) return null;
@@ -4199,6 +4208,10 @@ async function mayReplace(entry, displayName, gen) {
 
 // ask: the user opens a file, or resumes one, over what is saved.
 async function openStatePath(path, displayName, gen = ++loadGen, ask = false) {
+  if (lacksMemory(path)) {
+    status(`state open failed: ${displayName} is damaged, it has no main memory`, true);
+    return false;
+  }
   // A state names its KML only inside the file: stage that KML and its ROM
   // (user ROMs keep precedence). A state of a skin that is not shipped
   // names its model only once the core has read it; the core then asks for
@@ -8609,8 +8622,7 @@ function driveStatus(drive) {
   return JSON.parse(Mod.UTF8ToString(Mod._emuDriveJson()));
 }
 const driveError = () => Mod.UTF8ToString(Mod._emuDriveError());
-// A disk that was left in the middle of a write, or one that could not be
-// opened at the start: the core keeps the sentence until it is asked
+// A disk image that could not be opened at the start: told once
 function tellDriveNews() {
   if (!HAS_LIF || !Mod?._emuDriveNews || !C.docAvail()) return;
   for (const drive of [0, 1]) {
@@ -9183,6 +9195,12 @@ async function paste71(text) {
       if (!await rest71(1500)) return refuse(PASTE_BUSY);
       return refuse(`The text has ${line.length} characters, the line of the HP-71B takes ${room} more. Nothing was pasted.`);
     }
+    // Without a blinking cursor the core presses ON, which breaks off what runs:
+    // a program, or a COPY to a disk. So the page waits for the line first.
+    const gen = loadGen, until = performance.now() + 1500;
+    do {
+      if (!await rest71(until - performance.now()) || gen !== loadGen) return refuse(PASTE_BUSY);
+    } while (!Mod._emuPasteReady());
     cc("emuSetPasteText", null, ["string"], [line]);
     calculatorChanged();
     cc("emuStackPaste", null, [], []);

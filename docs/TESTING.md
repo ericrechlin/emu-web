@@ -150,4 +150,4 @@ held. To simulate hiding the tab and then crash its renderer, run
 
 ## Keys right after a page action
 
-Copy, Paste, Load, Save and loading an object stop the emulator and start it again. Such an action ends only when the calculator runs again (`shim/emscripten/run-state.c`), so a key right after it is taken like any other, and a test needs no wait before it.
+Saving holds the calculator between two instructions, or in its sleep, and lets it go on (`shim/emscripten/snapshot.c`); only when it cannot be held within two seconds, or stands at a stop of the debugger, does a save stop the emulator. Copy, Paste, Load and loading an object stop the emulator and start it again. Such an action ends only when the calculator runs again (`shim/emscripten/run-state.c`), so a key right after it is taken like any other, and a test needs no wait before it.

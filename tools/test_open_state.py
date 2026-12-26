@@ -144,6 +144,19 @@ def case_refused(tabs):
     expect(value(page), "222", "after a cut file")
 
 
+def case_no_memory(tabs):
+    """A 48 state whose main memory has the size 0 is damaged: refused, and the calculator stays."""
+    state = donor(tabs, "321", "48gx")
+    at = 24 + int.from_bytes(bytes(state[16:20]), "little")
+    assert int.from_bytes(bytes(state[at + 8:at + 12]), "little") == 128, "not the size of port 0"
+    page = tabs.open("48gx")
+    start(page, "222", "48gx")
+    give(page, state[:at + 8] + [0] * 4 + state[at + 12:], "given.e48")
+    page.wait_for_function("() => /fail/.test($('status').textContent)")
+    assert not page.evaluate("$('confirmdlg').open"), "a question for a file that cannot be opened"
+    expect(value(page), "222", "after the damaged file")
+
+
 def case_closed(tabs):
     """The tab is closed while the question stands."""
     state = donor(tabs, "321")
@@ -316,7 +329,7 @@ def case_two_tabs_other(tabs):
     expect(value(page), "222", "the file")
 
 
-BOTH = {"same": case_same, "untouched": case_untouched, "one-key": case_one_key, "drop": case_drop, "refused": case_refused,
+BOTH = {"same": case_same, "untouched": case_untouched, "one-key": case_one_key, "drop": case_drop, "refused": case_refused, "no-memory": case_no_memory,
         "closed": case_closed, "small": case_small, "storage-full": case_storage_full, "two-tabs": case_two_tabs}
 HOSTED = {"resume": case_resume, "other-model": case_other_model, "other-model-new": case_other_model_new,
           "two-tabs-other": case_two_tabs_other}

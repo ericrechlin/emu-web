@@ -196,17 +196,15 @@ If the browser cannot keep both, automatic saving pauses. Download the
 other save from the status line and reload to try again.
 
 On the HP 38G, 39G, 40G, 48, 49 and 50 series, version 1.0 could reset
-the calculator if it saved while the calculator was reading its clock.
-This could happen even when typing a digit with the clock hidden.
-Use **Open state** in version 1.1 to open the original file. A file
-saved during that clock read opens with its stack or history intact.
-A later file saved after the reset cannot bring back entries already lost.
+the calculator and clear its stack or history if it saved while the
+calculator was reading its clock. Version 1.1 saves without stopping the
+calculator. A file that version 1.0 saved at that very moment can still
+clear the stack when it is opened.
 
-On the HP-71B, saving during a `WAIT` could leave a program waiting
-indefinitely. In version 1.1 the program continues when the wait ends.
-If you have a version 1.0 file saved during the wait, open it in
-version 1.1 to let the program finish.
-The clock catches up at the next command prompt.
+On the HP-71B, saving during a `WAIT` no longer leaves the program waiting
+forever. If you close the page or save a file during a `WAIT`, the program
+can stand still when you open it again. Press ON to stop it, then start it
+again.
 
 **Copy stack** (Emu71: **Copy display**) puts the text straight on the
 clipboard. **Paste** reads the clipboard directly on https and localhost.
@@ -218,6 +216,9 @@ uses the calculator’s own symbols where possible. Each character above
 U+00FF without a match becomes one `?`, even for an emoji. The HP-71B
 checks all the text first. It names any unsupported character and leaves
 the input line untouched.
+
+On the HP-71B, **Paste** waits for the blinking cursor. While a program or
+a command runs, the page says that the calculator is busy.
 
 If a saved HP-71B file ends partway through the Large Screen, the calculator
 opens with a blank Large Screen. The page offers the original file for

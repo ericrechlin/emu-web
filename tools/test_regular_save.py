@@ -11,7 +11,8 @@ killed-program*  the same, killed after one to three minutes without a key: at m
 same      a program that counts gives the same result in the same time while the page saves
 off       a calculator that is switched off is not saved
 clock     a clock in the display alone is no reason to save
-clock-read  save while the HP-48GX is comparing the clock and its checksum, then open that file
+clock-read  save again and again while the HP-48GX reads its clock: no file stands between the time and its checksum
+debugger  the same with the debugger on, and a save at a stop
 storage   ask once for persistent storage after a successful save, except in Firefox
 idle      an unused calculator is not saved
 after-paste   a save as soon as Paste finishes must leave the stack intact
@@ -348,46 +349,79 @@ def clock(browser, _):
     assert not saves, f"{len(saves)} saves in 30 s with a clock in the display"
 
 
-def clock_read(browser, _):
-    """The GX ROM reads the time at 01230 and checks its checksum at 0124C."""
+STOPPED = "() => JSON.parse(Mod.UTF8ToString(Mod._emuDbgDescribe())).stopped"
+# Save again and again, and note the program counter and the return stack of each file
+# (header, KML name, chipset size, then PC at 32 and the return stack at 48 of CHIPSET).
+MANY = """async (count) => { const places = [];
+    for (let i = 0; i < count; i++) {
+        if (C.fileSaveAs("/tmp/clock.e48") !== 1) throw new Error("not saved");
+        const bytes = Mod.FS.readFile("/tmp/clock.e48"), view = new DataView(bytes.buffer, bytes.byteOffset);
+        const at = 24 + view.getUint32(16, true);
+        places.push([32, 48, 52, 56, 60, 64, 68, 72, 76].map((offset) => view.getUint32(at + offset, true)));
+        await new Promise((resolve) => setTimeout(resolve, 3 + i % 7));
+    }
+    return places; }"""
+
+
+def levels(page):
+    asleep(page)
+    # Read all four real objects without further pauses or keys.
+    return page.evaluate("""() => {
+        const read = (a, n) => Mod.UTF8ToString(Mod._emuMemRead(a, n)).split("").reverse().join("");
+        const ptr = a => parseInt(read(a, 5), 16);
+        const top = ptr(0x806F8), depth = (ptr(0x806FD) - top) / 5 - 1;
+        return [depth, ...Array.from({length: Math.min(depth, 4)}, (_, i) => read(ptr(top + i * 5), 21))];
+    }""")
+
+
+FOUR = [4, "057900000000000202933", *[f"0{digit}{'0' * 14}02933" for digit in "321"]]
+
+
+def waiting(browser, seconds):
+    """The WAIT of a program reads the clock all the time."""
     browser.tabs.base += "?sessions=off"
     page = browser.tabs.open("48gx")
     for digit in "123":
         enter(page, digit)
-    run_text(page, "« 123 3 WAIT 456 + » EVAL")
+    run_text(page, f"« 123 {seconds} WAIT 456 + » EVAL")
     page.wait_for_timeout(450)
-    stopped = "() => JSON.parse(Mod.UTF8ToString(Mod._emuDbgDescribe())).stopped"
-    page.evaluate("cc('emuDbgBreak', null, [], [])")
-    page.wait_for_function(stopped, timeout=5000)
-    page.evaluate("""() => {
-        cc("emuDbgBpAdd", "number", ["number", "number"], [1, 0x123D]);
-        cc("emuDbgRun", null, [], []);
-    }""")
-    page.wait_for_function(stopped, timeout=5000)
-    page.evaluate("cc('emuDbgBpClear', null, [], [])")
+    return page
+
+
+def clock_read(browser, _):
+    """The GX ROM reads the time at 01230 and checks its checksum at 0124C: no file may stand between the two."""
+    page = waiting(browser, 12)
+    places = page.evaluate(MANY, 500)
+    assert not page.evaluate("Mod._emuIsAsleep()"), "the WAIT was over too soon"
+    reading = sum(any(0x12F0 <= place < 0x1320 for place in places) for places in places)
+    between = [f"{place:05X}" for places in places for place in places if 0x1234 <= place <= 0x124C]
+    print(f"      {len(places)} saves, {reading} of them in the clock routine, {len(between)} between time and checksum", flush=True)
+    assert reading and not between, between
+    # one more file, of a calculator that waits
     state = download(page)
-    # File header, KML name and chipset size, then PC at offset 32 of CHIPSET.
-    offset = 24 + int.from_bytes(state[16:20], "little") + 32
-    pc = int.from_bytes(state[offset:offset + 4], "little")
-    assert pc == 0x123D, f"saved at {pc:05X}, outside the intended instruction"
-    page.evaluate("cc('emuDbgOff', null, [], [])")
-
-    def levels():
-        asleep(page)
-        # Read all four real objects without further pauses or keys.
-        return page.evaluate("""() => {
-            const read = (a, n) => Mod.UTF8ToString(Mod._emuMemRead(a, n)).split("").reverse().join("");
-            const ptr = a => parseInt(read(a, 5), 16);
-            const top = ptr(0x806F8), depth = (ptr(0x806FD) - top) / 5 - 1;
-            return [depth, ...Array.from({length: Math.min(depth, 4)}, (_, i) => read(ptr(top + i * 5), 21))];
-        }""")
-
-    after_save = levels()
+    after_save = levels(page)
     upload_state(page, "clock.e48", state)
     page.wait_for_function("$('status').textContent.includes('opened clock.e48')")
-    after_open = levels()
-    expected = [4, "057900000000000202933", *[f"0{digit}{'0' * 14}02933" for digit in "321"]]
-    assert after_save == after_open == expected, f"after Save {after_save}, after Open {after_open}"
+    after_open = levels(page)
+    assert after_save == after_open == FOUR, f"after Save {after_save}, after Open {after_open}"
+
+
+def debugger(browser, _):
+    """The debugger is on: a save does not disturb the program, and none waits for a calculator that stands at a stop."""
+    page = waiting(browser, 8)
+    page.evaluate("cc('emuDbgBreak', null, [], [])")
+    page.wait_for_function(STOPPED, timeout=5000)
+    page.evaluate("cc('emuDbgRun', null, [], [])")
+    page.evaluate(MANY, 150)
+    page.evaluate("cc('emuDbgBreak', null, [], [])")
+    page.wait_for_function(STOPPED, timeout=5000)
+    took = page.evaluate("() => { const begin = performance.now(); if (C.fileSaveAs('/tmp/stop.e48') !== 1) return -1; return performance.now() - begin; }")
+    print(f"      at a stop the save took {took:.0f} ms", flush=True)
+    assert 0 <= took < 1000, took
+    page.evaluate("cc('emuDbgRun', null, [], [])")
+    got = levels(page)
+    page.evaluate("cc('emuDbgOff', null, [], [])")
+    assert got == FOUR == levels(page), got
 
 
 def storage(browser, _):
@@ -896,7 +930,7 @@ CASES = {"killed-42s": killed("42s"), "killed-48gx": killed("48gx"), "killed-50g
          "killed-1s": killed("48gx", wait=1), "killed-2mb": killed("48gx", 2048, 10), "killed-4mb": killed("48gx", 4096, 10),
          "card-restarts": card_restarts,
          "half": half, "program": program, "killed-program": killed_program(), "killed-program-2mb": killed_program(2048, 150, 60), "killed-program-4mb": killed_program(4096, 150, 60), "same": same, "off": off, "clock": clock, "idle": idle, "refused": refused, "other": other, "held": held, "typing": typing,
-         "clock-read": clock_read, "storage": storage, "after-paste": after_paste, "sound": sound, "unopened": unopened, "question": question, "taking": taking, "time": times}
+         "clock-read": clock_read, "debugger": debugger, "storage": storage, "after-paste": after_paste, "sound": sound, "unopened": unopened, "question": question, "taking": taking, "time": times}
 
 
 def main():

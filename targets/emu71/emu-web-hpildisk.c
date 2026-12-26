@@ -127,6 +127,31 @@ static char driveError[256];
 // folder). The error text is empty when it worked
 EMSCRIPTEN_KEEPALIVE const char *emuDriveError(void) { return driveError; }
 
+// A disk image that is there but was not attached at the start, once. The core
+// leaves such a drive empty without a word.
+EMSCRIPTEN_KEEPALIVE const char *emuDriveNews(int drive)
+{
+	static const char *const keys[HPIL_DISK_DRIVES] = { "Drive1", "Drive2" };
+	static TCHAR told[HPIL_DISK_DRIVES][MAX_PATH];
+	static char news[2 * MAX_PATH];
+	TCHAR path[MAX_PATH], full[MAX_PATH];
+	struct stat info;
+	BOOL attached = FALSE;
+	const char *name;
+
+	news[0] = 0;
+	if (drive < 0 || drive >= HPIL_DISK_DRIVES) return news;
+	HpilDiskGetStatus((UINT) drive, &attached, NULL, NULL, NULL, 0, NULL);
+	ReadSettingsString("HPILDrives", keys[drive], "", path, ARRAYSIZEOF(path));
+	if (attached || !path[0] || strcmp(path, told[drive]) == 0) return news;
+	HpilDiskFullPath(path, full);
+	if (stat(full, &info) != 0) return news;
+	strcpy(told[drive], path);
+	name = strrchr(path, '/');
+	snprintf(news, sizeof(news), "Disk image %s could not be opened. The file is kept as it is.", name ? name + 1 : path);
+	return news;
+}
+
 EMSCRIPTEN_KEEPALIVE int emuDriveAttach(int drive, const char *path, int readOnly, int defaultSectors)
 {
 	UINT state;

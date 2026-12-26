@@ -93,6 +93,7 @@ VOID HoldBackupBreakpointList(VOID) {}
 VOID ReturnBackupBreakpointList(VOID) {}
 
 int emuProgramCounter(void) { return Chipset.pc; }
+BOOL DebuggerStopped(void) { return FALSE; }
 
 #else
 // ---- breakpoint table (debugger.c, verbatim semantics) --------------------
@@ -132,6 +133,9 @@ VOID NotifyDebugger(INT nType) {
 	nDbgStopped = 1;
 	return;
 }
+
+// The CPU is parked inside Debugger()
+BOOL DebuggerStopped(void) { return nDbgStopped; }
 
 // disable debugger (release a parked CPU and return to plain emulation)
 VOID DisableDebugger(VOID) {

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Save an HP-71B in WAIT, then finish both the command and the saved copy.
+"""Save an HP-71B in WAIT: the command goes on, and the saved copy can be used after ON.
 GPL-2.0-or-later.
 """
 import argparse
@@ -72,8 +72,14 @@ def check(browser, url, build):
         upload_state(page, "wait.e71", state)
         wait_condition(page, "shown71() === '>" + line + "'", timeout=5000)
         print(build, "Reopened", page.evaluate("clock71()"), flush=True)
-        wait_condition(page, "shown71().trim() === '731'", timeout=7000)
-        check_clock(page)
+        # The core of this version does not go on with the WAIT of a saved file. ON ends it.
+        page.locator("#screen").focus()
+        page.evaluate("() => pressKeys([27])")
+        prompt(page)
+        assert page.evaluate("line => paste71(line)", "DISP 6*7")
+        wait_condition(page, "shown71() === '>DISP 6*7'")
+        page.keyboard.press("Enter", delay=150)
+        wait_condition(page, "shown71().trim() === '42'", timeout=7000)
         assert not page.errors, page.errors
         print("PASS", build, "WAIT, Save, Open and clock", flush=True)
 

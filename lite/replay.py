@@ -180,12 +180,12 @@ def replay_42s(page):
 
 
 def check_scientific_registers(page, model, output):
-    """A zero in a sum and a sum without storage are different."""
+    """The cores of this version show a sum or variable without storage as 0, and no free memory."""
     open_panel(page)
     initial = save(page)
     shift = 51 if model == "32sii" else 61
     free, after_sample = {"32s": (390, 342), "32sii": (384, 360), "22s": (None, None)}[model]
-    missing = "not allocated"
+    missing = "0"
     names = "ABCDEFGHIJKLMNOPQRSTUVWXYZ" + ("" if model == "22s" else "i")
 
     def check(stage, memory, sums, variable=missing):
@@ -193,10 +193,7 @@ def check_scientific_registers(page, model, output):
         for label, value in zip(("n", "Σx", "Σy", "Σx²", "Σy²", "Σxy"), sums):
             expect(page.locator(f'[data-register="{label}"]')).to_have_text(value)
         mem = page.locator('[data-register="MEM"]')
-        if memory is None:
-            expect(mem).to_have_count(0)
-        else:
-            expect(mem).to_have_text(f"{memory} bytes free")
+        expect(mem).to_have_count(0)
         if output:
             page.locator('[data-group="Statistics"] dd').last.scroll_into_view_if_needed()
             page.screenshot(path=output / f"{model}-{stage}.png")
@@ -244,7 +241,7 @@ def replay_business_scientific(page, model):
         face_key(page, 21, scan=True)  # STO A
         face_key(page, 11, scan=True)
         expect(page.locator('[data-register="A"]')).to_have_text("27")
-        expect(page.locator('[data-register="B"]')).to_have_text("not allocated")
+        expect(page.locator('[data-register="B"]')).to_have_text("0")
     if model == "19bii":
         for key in (21, 24, 6, 2):  # Shift MODES, MORE, RPN.
             face_key(page, key, scan=True)

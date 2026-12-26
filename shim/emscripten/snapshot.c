@@ -19,6 +19,7 @@
 #include "win32-layer.h"
 #include "snapshot.h"
 
+#define CLOCK_WAIT 200						// ms, a clock read takes far less
 #define SNAPSHOT_WAIT 2000					// ms, then the save stops the CPU as before
 
 extern VOID  __real_EvalOpcode(LPBYTE I);
@@ -101,6 +102,27 @@ static void timersBack(void)
 #endif
 }
 
+// The ROMs of the HP 38G to 50g read the clock and then its checksum. Opening a
+// file sets the clock: one saved between the two would find another checksum
+// and reset. So do not save there. The ranges are those of the ROMs in the
+// package, with the HP 49's own writing of the checksum; an interrupt leaves
+// the place on the return stack.
+static BOOL readsClock(void)
+{
+#if EMUXX == 48
+	UINT i;
+
+	for (i = 0; i <= ARRAYSIZEOF(Chipset.rstk); ++i)
+	{
+		const DWORD at = i ? Chipset.rstk[i - 1] : Chipset.pc;
+		if ((at >= 0x01050 && at < 0x01084) || (at >= 0x01230 && at < 0x01280)) return TRUE;
+	}
+#endif
+	return FALSE;
+}
+
+extern BOOL DebuggerStopped(void);			// emu-debug.c
+
 static BOOL active, staleSleep;
 
 static void letGo(void)
@@ -113,19 +135,21 @@ BOOL SnapshotBegin(void)
 {
 	const DWORD start = timeGetTime();
 
-	if (active || nState != SM_RUN || nNextState != SM_RUN || nDbgState != DBG_OFF) return FALSE;
+	if (active || nState != SM_RUN || nNextState != SM_RUN ||
+		(nDbgState != DBG_OFF && nDbgState != DBG_RUN)) return FALSE;
 	do
 	{
 		SET(wanted,1);
 		while (!GET(held) && !GET(waiting))
 		{
-			if (timeGetTime() - start > SNAPSHOT_WAIT) { SET(wanted,0); return FALSE; }
+			if (DebuggerStopped() || timeGetTime() - start > SNAPSHOT_WAIT) { SET(wanted,0); return FALSE; }
 			Sleep(0);
 		}
 		emuwebTimersHold();
 		timersToState();
 		// a wake or an interrupt on its way is not in the file format: let it happen
-		if (!Chipset.SoftInt && !Chipset.bShutdnWake)
+		if (!Chipset.SoftInt && !Chipset.bShutdnWake &&
+			!(GET(held) && readsClock() && timeGetTime() - start < CLOCK_WAIT))
 		{
 			// The core can run on with the sleep flag still set. An open file
 			// would take the calculator for one at rest.
