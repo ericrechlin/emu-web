@@ -748,3 +748,37 @@ test('SD import preserves a full-length image name and still fits the suffix on 
   const second = run("freeSdName(name.slice(0,-4))");
   assert.match(second, /^x{58}-2\.img$/);
 });
+
+test('a missed END LINE on the 95th character of the last line is reported', async () => {
+  const {run} = fixture();
+  const result = await run(`
+    configureEngine('emu71');
+    C.displayOn = C.docAvail = () => true;
+    Mod._emuDbgRegs = () => 0;
+    Mod.HEAPU8 = new Uint8Array(1024);
+    let text, display = '>', cursor = 1;
+    Mod.ccall = (name, _, types, args) => {
+      if (name === 'emuMemRead') {
+        const [address, count] = args;
+        let data = address === 0x2F47E ? String.fromCharCode(cursor)
+          : address === 0x2F479 ? String.fromCharCode(0)
+          : display.padEnd(96).slice((address - 0x2F480) / 2);
+        return [...data.slice(0, count / 2)].map(c => c.charCodeAt(0).toString(16)
+          .padStart(2,'0').split('').reverse().join('')).join('');
+      }
+      if (name === 'emuSetPasteText') text = args[0];
+      if (name === 'emuStackPaste') { display = '>' + text; cursor = Math.min(95, display.length); }
+    };
+    tapEndLine71 = async () => {
+      if (text.length < 95) { display = '>'; cursor = 1; }
+      return 'rests';
+    };
+    rest71 = beginLoad = async () => true;
+    endLoad = loadReportClosed = async () => {};
+    canvas.focus = $('loaddlg').showModal = () => {};
+    paste71('10 REM FIRST\\n20 REM ' + 'Y'.repeat(88))
+  `);
+  assert.equal(result, false);
+  assert.match(run("$('load-report').textContent"), /stopped at line 2/);
+  assert.equal(run('shown71()'), '>20 REM ' + 'Y'.repeat(88));
+});

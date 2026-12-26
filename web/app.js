@@ -8383,7 +8383,7 @@ const read71 = (address, count) => {              // bytes, the low nibble first
   return Array.from({ length: count }, (_, i) => parseInt(nibbles[2 * i + 1] + nibbles[2 * i], 16));
 };
 const cursor71 = () => read71(0x2F47E, 1)[0];
-const shown71 = () => read71(0x2F480, DSPCHARS71 - 1)
+const shown71 = () => read71(0x2F480, DSPCHARS71)
   .map((code) => code >= 33 && code <= 126 ? String.fromCharCode(code) : " ").join("").replace(/ +$/, "");
 const atPrompt71 = () => cursor71() === 1 && read71(0x2F480, 1)[0] === 62;
 const cursorOff71 = () => (read71(0x2F479, 1)[0] & 4) !== 0;
@@ -8405,7 +8405,7 @@ async function rest71(limit) {
 const lines71 = (text) => text.replace(/^\uFEFF/, "").replace(/[\t\u00A0]/g, " ").split(/\r\n|\r|\n/).map((line, i) => ({ number: i + 1, line })).filter(({ line }) => /[^ ]/.test(line));
 // The line stands in the display as it was pasted, with the cursor behind it.
 const stands71 = (line) => cursor71() === Math.min(line.length + 1, DSPCHARS71 - 1) &&
-  read71(0x2F482, Math.min(line.length, DSPCHARS71 - 2)).every((code, i) => code === (line.charCodeAt(i) & 0xFF));
+  read71(0x2F482, Math.min(line.length, DSPCHARS71 - 1)).every((code, i) => code === (line.charCodeAt(i) & 0xFF));
 // END LINE for a pasted line, as Load program presses it: again when the line still stands
 // there untouched. "rests", "busy" if it did not come to rest, or "missed" if no press woke it.
 async function endLine71(line) {
