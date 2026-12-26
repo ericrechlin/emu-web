@@ -195,6 +195,11 @@ leaves the copy in the browser until you choose **Delete…** and confirm.
 If the browser cannot keep both, automatic saving pauses. Download the
 other save from the status line and reload to try again.
 
+If an HP 48 stack disappeared just after a save in version 1.0, try
+opening the original file in version 1.1. The file can still contain the
+stack if the reset happened as the calculator resumed. A later save
+made with an empty stack cannot restore the earlier levels.
+
 **Copy stack** (Emu71: **Copy display**) puts the text straight on the
 clipboard. **Paste** reads the clipboard directly on https and localhost.
 Over plain http browsers don't let a page read the clipboard, so there the
@@ -390,8 +395,10 @@ You can then print stack level 1 with `PR1`.
 - **HP-14B and HP-22S keyboard:** Enter on the PC keyboard is the calculator's
   INPUT key and the space bar is its `=` key.
 - No serial ports in any family.
-- **HP-71B, Load Program while the calculator is off:** the first try only
-  switches the HP-71B on and reports that it is busy. Load again.
+- If the browser crashes during an HP-71B **Load program** or a multi-line
+  **Paste**, the calculator can reopen at the save made just before the
+  operation without showing the interruption notice. Check the program
+  before trying again.
 - **HP-71B, rare:** a plug-in module can be listed in Ports… but inactive
   after a state is opened (BASIC reports "Excess Chars" for its keywords).
   Removing it (Apply) and adding it again (Apply) should restore it. If the
