@@ -87,6 +87,8 @@ def save(page):
 def load(page, name, state):
     upload_state(page, name, state)
     expect(page.locator("#status")).to_have_text(f"opened {name}", timeout=10000)
+    # The reset instructions belonged to the previous calculator.
+    expect(page.locator("#memory-recovery-toast")).to_have_text("")
     ready(page)
 
 
@@ -959,6 +961,8 @@ def finish_rpl_recovery(page, model, output):
 
 def check_first_start(page, model, output):
     ready(page)
+    if model == "22s":
+        expect(page.locator("#memory-recovery-toast")).to_have_text("Memory cleared. Press C to continue.")
     if output:
         page.screenshot(path=output / f"{model}-first-start.png")
     if model in RPL_RECOVERY_MODELS:

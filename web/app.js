@@ -3718,6 +3718,7 @@ async function openStatePath(path, displayName, gen = ++loadGen, ask = false) {
   }
   wantedSkin = null;
   if (r === 1) {
+    if (LITE) showStartupToast();
     // The state file determines the model; sync UI identity to the core.
     const opened = runningSkin();
     if (entry !== undefined && ask && entry?.modelId !== opened.modelId)
