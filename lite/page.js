@@ -740,58 +740,49 @@
     return [["Stack", stack], ["Registers", registers()]];
   }
 
-  const statsLabels = ["n", "Σx", "Σx²", "Σy", "Σy²", "Σxy"];
   const packedReal = address => real(read(address, 16));
 
   function fixedRegisters(base, count, stride = 16, decode = packedReal) {
     return Array.from({ length: count }, (_, i) => [`R${i}`, decode(base + i * stride)]);
   }
 
-  // The three scientific ROMs allocate only the variables that have been
-  // stored. The statistics block, if allocated, follows the variables.
-  function scientificRegisters({ maskAt, startAt, limit, stats, indirect = true }) {
-    const mask = word(maskAt, 7);
-    let address = 0x20000 + word(startAt, 3);
-    const end = 0x20000 + word(startAt + 3, 3);
-    const names = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
-    if (indirect) names.push("i");
-    const stored = names.map((_, index) => !!(mask & (1 << (27 - index))));
-    const statsSize = end - address - stored.filter(Boolean).length * 16;
-    if (address < limit || end > 0x20400 || (statsSize !== 0 && statsSize !== 96)) return [];
-    const rows = names.map((name, i) => {
-      if (!stored[i]) return [name, "0"];
-      const value = packedReal(address);
-      address += 16;
-      return [name, value];
+  const registerReport = () => cc("emuRegistersText", "string", [], []);
+
+  // The core follows the allocation bits, one per sum on the 32SII but
+  // one for the whole block on the 22S and 32S. Only the 32S and 32SII report MEM.
+  function scientificRegisters(report) {
+    const [, , variables, sums] = report.trim().split(/\r?\n\r?\n/);
+    if (!sums) return [];
+    const rows = block => block.split(/\r?\n/).map(line => {
+      const [label, raw] = line.split(":  ");
+      const value = raw.replace(/\.?E/, "e");
+      // Use Lite's decimal notation where a double preserves all the digits.
+      const n = Number(value);
+      return [label.replace("Sum ", "Σ").replace("^2", "²"),
+        Number.isFinite(n) && Math.abs(n) >= 1e-307 ? String(n) : value];
     });
-    return [["Registers", rows], ["Statistics", stats.map((name, i) =>
-      [name, statsSize ? packedReal(address + i * 16) : "0"])]];
+    return [["Registers", rows(variables)], ["Statistics", rows(sums)]];
   }
 
   // The first X in the core's report is the current value. A variable
   // also called X can follow it in the registers section.
-  function currentX() {
-    const text = cc("emuRegistersText", "string", [], []);
+  function currentX(text) {
     const value = /^X:  (.+)$/m.exec(text)?.[1];
     return value && value !== "-" ? value.replace(/\.?E/, "e") : null;
   }
 
   function stack32() {
+    const report = registerReport();
     const sii = payload.model === "32SII";
     const offset = sii ? 2 : 0;
     const stack = ["T", "Z", "Y", "X", "Last X"].map((name, i) =>
       [name, packedReal(offset + (i === 4 ? 0x20094 : 0x200a4 + i * 16))]);
     // During fraction entry the denominator is still in CPU register R3.
     if (sii) {
-      const entry = currentX();
+      const entry = currentX(report);
       if (entry?.includes("/")) stack[3][1] = entry;
     }
-    const layout = sii
-      ? { maskAt: 0x200f9, startAt: 0x200ef, limit: 0x20100,
-          stats: ["n", "Σx", "Σy", "Σx²", "Σy²", "Σxy"] }
-      : { maskAt: 0x200e4, startAt: 0x200ee, limit: 0x200f4,
-          stats: statsLabels };
-    return [["Stack", stack], ...scientificRegisters(layout)];
+    return [["Stack", stack], ...scientificRegisters(report)];
   }
 
   function calculatorValues() {
@@ -803,13 +794,12 @@
       : numericValues[payload.model];
     if (address !== undefined) {
       const rpn = payload.model === "17BII" && word(0x5001f, 1) === 0;
-      const operand = ["10B", "14B", "20S", "21S", "22S"].includes(payload.model) ? currentX() : null;
+      const report = ["10B", "14B", "20S", "21S", "22S"].includes(payload.model) ? registerReport() : "";
       const groups = rpn
         ? [["Stack", ["T", "Z", "Y", "X"].map((name, i) => [name, packedReal(address + (3 - i) * 16)])]]
-        : [["", [["Value", operand ?? packedReal(address)]]]];
+        : [["", [["Value", currentX(report) ?? packedReal(address)]]]];
       if (payload.model === "22S") {
-        groups.push(...scientificRegisters({ maskAt: 0x20089, startAt: 0x20064, limit: 0x200e5,
-          indirect: false, stats: statsLabels }));
+        groups.push(...scientificRegisters(report));
       } else if (["20S", "21S"].includes(payload.model)) {
         groups.push(["Registers", fixedRegisters(0x08175, 10, -16)]);
       } else if (payload.model === "10B" || payload.model === "14B") {
