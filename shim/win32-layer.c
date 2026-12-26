@@ -420,6 +420,7 @@ CreateFileMapping(HANDLE hFile, LPSECURITY_ATTRIBUTES lpFileMappingAttributes, D
 	FILE_LOGD("CreateFileMapping(hFile: %p, flProtect: 0x08x, dwMaximumSizeLow: %d)", hFile,
 	          flProtect, dwMaximumSizeLow);
 	HANDLE handle = malloc(sizeof(struct _HANDLE));
+	if (!handle) return NULL;
 	memset(handle, 0, sizeof(struct _HANDLE));
 	if (hFile->handleType == HANDLE_TYPE_FILE) {
 		if (hFile->fileOpenFileFromContentResolver)
@@ -445,8 +446,12 @@ LPVOID MapViewOfFile(HANDLE hFileMappingObject, DWORD dwDesiredAccess, DWORD dwF
                      DWORD dwFileOffsetLow, SIZE_T dwNumberOfBytesToMap) {
 	FILE_LOGD("MapViewOfFile(hFileMappingObject: %p, dwDesiredAccess: 0x%08x, dwFileOffsetLow: %d)",
 	          hFileMappingObject, dwDesiredAccess, dwFileOffsetLow);
-	hFileMappingObject->fileMappingOffset = /*(dwFileOffsetHigh << 32) |*/ dwFileOffsetLow;
-	LPVOID result = NULL;
+	if (!hFileMappingObject || hFileMappingObject->fileMappingAddress ||
+	    dwFileOffsetHigh || dwFileOffsetLow >= hFileMappingObject->fileMappingSize) return NULL;
+	int slot = 0;
+	while (slot < MAX_FILE_MAPPING_HANDLE && fileMappingHandles[slot]) ++slot;
+	if (slot == MAX_FILE_MAPPING_HANDLE) return NULL;
+	hFileMappingObject->fileMappingOffset = dwFileOffsetLow;
 	if (hFileMappingObject->handleType == HANDLE_TYPE_FILE_MAPPING) {
 		int prot = PROT_NONE;
 		if (dwDesiredAccess & FILE_MAP_READ)
@@ -457,16 +462,23 @@ LPVOID MapViewOfFile(HANDLE hFileMappingObject, DWORD dwDesiredAccess, DWORD dwF
 		                                              prot, MAP_PRIVATE,
 		                                              hFileMappingObject->fileDescriptor,
 		                                              hFileMappingObject->fileMappingOffset);
+		if (hFileMappingObject->fileMappingAddress == MAP_FAILED)
+			hFileMappingObject->fileMappingAddress = NULL;
 	} else if (hFileMappingObject->handleType == HANDLE_TYPE_FILE_MAPPING_CONTENT) {
 		size_t numberOfBytesToRead =
 				hFileMappingObject->fileMappingSize - hFileMappingObject->fileMappingOffset;
 		hFileMappingObject->fileMappingAddress = malloc(numberOfBytesToRead);
+		if (!hFileMappingObject->fileMappingAddress) return NULL;
 		off_t currentPosition = lseek(hFileMappingObject->fileDescriptor, 0, SEEK_CUR);
 		lseek(hFileMappingObject->fileDescriptor, hFileMappingObject->fileMappingOffset, SEEK_SET);
 		DWORD readByteCount = (DWORD) read(hFileMappingObject->fileDescriptor,
 		                                   hFileMappingObject->fileMappingAddress,
 		                                   numberOfBytesToRead);
 		lseek(hFileMappingObject->fileDescriptor, currentPosition, SEEK_SET);
+		if (readByteCount != numberOfBytesToRead) {
+			free(hFileMappingObject->fileMappingAddress);
+			hFileMappingObject->fileMappingAddress = NULL;
+		}
 	} else if (hFileMappingObject->handleType == HANDLE_TYPE_FILE_MAPPING_ASSET) {
 		if (dwDesiredAccess & FILE_MAP_WRITE)
 			return NULL;
@@ -474,32 +486,30 @@ LPVOID MapViewOfFile(HANDLE hFileMappingObject, DWORD dwDesiredAccess, DWORD dwF
 				AAsset_getBuffer(hFileMappingObject->fileAsset) +
 				hFileMappingObject->fileMappingOffset);
 	}
-	if (hFileMappingObject->fileMappingAddress) {
-		for (int i = 0; i < MAX_FILE_MAPPING_HANDLE; ++i) {
-			if (!fileMappingHandles[i]) {
-				fileMappingHandles[i] = hFileMappingObject;
-				break;
-			}
-		}
-	}
-	result = hFileMappingObject->fileMappingAddress;
-	return result;
+	if (hFileMappingObject->fileMappingAddress) fileMappingHandles[slot] = hFileMappingObject;
+	return hFileMappingObject->fileMappingAddress;
 }
 
 // https://msdn.microsoft.com/en-us/library/aa366882(v=vs.85).aspx
 BOOL UnmapViewOfFile(LPCVOID lpBaseAddress) {
 	FILE_LOGD("UnmapViewOfFile(lpBaseAddress: %p)", lpBaseAddress);
-	int result = -1;
 	for (int i = 0; i < MAX_FILE_MAPPING_HANDLE; ++i) {
 		HANDLE fileMappingHandle = fileMappingHandles[i];
 		if (fileMappingHandle && lpBaseAddress == fileMappingHandle->fileMappingAddress) {
-			// Only save the file manually (for Port2 actually)
+			// Port 2 writes are explicit. Release only the storage we own,
+			// never the asset manager's borrowed buffer.
+			if (fileMappingHandle->handleType == HANDLE_TYPE_FILE_MAPPING) {
+				if (munmap(fileMappingHandle->fileMappingAddress, fileMappingHandle->fileMappingSize))
+					return FALSE;
+			} else if (fileMappingHandle->handleType == HANDLE_TYPE_FILE_MAPPING_CONTENT) {
+				free(fileMappingHandle->fileMappingAddress);
+			}
+			fileMappingHandle->fileMappingAddress = NULL;
 			fileMappingHandles[i] = NULL;
-			break;
+			return TRUE;
 		}
 	}
-
-	return result == 0;
+	return FALSE;
 }
 
 // This is not a Win32 function
