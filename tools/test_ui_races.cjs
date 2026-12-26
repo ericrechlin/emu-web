@@ -708,3 +708,20 @@ test('a drop belongs to the calculator that received it even before the signatur
   await drop(event);
   assert.match(api.status(), /read denied/);
 });
+
+test('Retry leaves other service workers on the same origin alone', async () => {
+  const {run} = fixture();
+  await run(`
+    const removed = [], origin = 'https://example.org';
+    const registration = (path, script) => ({scope:origin+path, active:{scriptURL:origin+path+script},
+      unregister:async () => removed.push(path+script)});
+    const regs = [registration('/notes/','offline.js'), registration('/emu/','coi-sw.js')];
+    const navigator = {serviceWorker:{getRegistrations:async () => regs}};
+    Object.assign(location,{href:origin+'/emu/?build=threads', pathname:'/emu/', search:'?build=threads',
+      hash:'', replace() {}});
+    retryIsolation()
+  `);
+  assert.equal(run('removed.join()'), '/emu/coi-sw.js');
+  await run("regs[1] = registration('/emu/', 'other.js'); retryIsolation()");
+  assert.equal(run('removed.join()'), '/emu/coi-sw.js');
+});

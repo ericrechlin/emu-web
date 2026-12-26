@@ -520,7 +520,12 @@ async function retryIsolation() {
   try {
     if ("serviceWorker" in navigator) {
       const regs = await navigator.serviceWorker.getRegistrations();
-      await Promise.all(regs.map((r) => r.unregister()));
+      const scope = new URL("./", location.href).href;
+      const script = new URL("coi-sw.js", scope).href;
+      for (const reg of regs) {
+        const worker = reg.installing || reg.waiting || reg.active;
+        if (reg.scope === scope && worker?.scriptURL === script) await reg.unregister();
+      }
     }
   } catch (e) { /* unavailable: a plain reload is still the right retry */ }
   const params = new URLSearchParams(location.search);
