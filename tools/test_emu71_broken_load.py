@@ -350,6 +350,33 @@ def wrong(browser):
     print("    " + said, flush=True)
 
 
+def strange(browser):
+    page = open_page(browser)
+    command(page, "EDIT PASTED")
+    command(page, "")
+    for sign, code in (("\u201c", "201C"), ("\u00e4", "00E4"), ("\u2260", "2260")):
+        words = f'has a character that the HP-71B does not take: "{sign}" (U+{code}). Nothing was pasted.'
+        said = pasted(page, f"10 A=1\r\n\r\n20 DISP {sign}\r\n30 B=2\r\n")
+        assert said == "Line 3 of the text " + words, said
+        said = pasted(page, "DISP " + sign)
+        assert said == "The text " + words, said
+        assert display(page) == ">", f"something was typed: {display(page)!r}"
+    pasted(page, "\ufeff10\tDISP\u00a08\r\n20 END\r\n")
+    got = run(page, "RUN PASTED")
+    assert got == "8", f"a text with a mark at its begin, a tab and a non-breaking space: RUN shows {got!r}"
+
+
+def busy(browser):
+    page = open_page(browser)
+    command(page, "")
+    said = pasted(page, "A=1\r\nFOR I=1 TO 1000000 @ NEXT I\r\nA=2\r\n")
+    assert said == "Pasting stopped at line 2 of the text: the HP-71B is still busy with it. The lines after it were not typed.", said
+    page.keyboard.press("Escape", delay=150)
+    page.wait_for_timeout(1500)
+    got = run(page, "DISP A")
+    assert got == "1", f"the line after it was typed: A is {got!r}"
+
+
 def last_runs(browser):
     page = open_page(browser)
     command(page, "EDIT PASTED")
@@ -404,7 +431,7 @@ def paste_broken(how):
 CASES = {"killed": killed, "closed": closed, "regular": regular, "escape": escape, "hidden": hidden, "stopped": stopped, "refused": refused, "full": full, "lex": lex,
          "paste-three": several(THREE, "42"), "paste-lf": several(THREE.replace("\r\n", "\n"), "42"), "paste-cr": several(THREE.replace("\r\n", "\r"), "42"),
          "paste-empty-lines": several("\n \n" + THREE.replace("\r\n", "\n\n"), "42"), "paste-hundred": several(HUNDRED, "98"), "paste-box": several(THREE, "42", box=True),
-         "paste-one": one("DISP 6*7"), "paste-one-end": one("DISP 6*7\r\n"), "paste-long": too_long, "paste-wrong": wrong, "paste-last-runs": last_runs, "paste-begun": begun, "paste-cancel": paste_cancel,
+         "paste-one": one("DISP 6*7"), "paste-one-end": one("DISP 6*7\r\n"), "paste-long": too_long, "paste-wrong": wrong, "paste-strange": strange, "paste-busy": busy, "paste-last-runs": last_runs, "paste-begun": begun, "paste-cancel": paste_cancel,
          "paste-killed": paste_broken("killed"), "paste-closed": paste_broken("closed")}
 
 

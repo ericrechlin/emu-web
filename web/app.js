@@ -8360,8 +8360,8 @@ async function rest71(limit) {
   }
   return false;
 }
-// The number of each line that is not empty, and its text.
-const lines71 = (text) => text.split(/\r\n|\r|\n/).map((line, i) => ({ number: i + 1, line })).filter(({ line }) => /[^ \t]/.test(line));
+// The number of each line that is not empty, and its text. A tab or a non-breaking space is a blank.
+const lines71 = (text) => text.replace(/^\uFEFF/, "").replace(/[\t\u00A0]/g, " ").split(/\r\n|\r|\n/).map((line, i) => ({ number: i + 1, line })).filter(({ line }) => /[^ ]/.test(line));
 // The line stands in the display as it was pasted, with the cursor behind it.
 const stands71 = (line) => cursor71() === Math.min(line.length + 1, DSPCHARS71 - 1) &&
   read71(0x2F482, Math.min(line.length, DSPCHARS71 - 2)).every((code, i) => code === (line.charCodeAt(i) & 0xFF));
@@ -8392,6 +8392,11 @@ async function paste71(text) {
   if (loadBusy) return refuse("a program is being loaded");
   if (!lines.length) return refuse("the clipboard holds no text for the calculator");
   const several = lines.length > 1, before = alerts;
+  for (const { number, line } of lines) {
+    const [strange] = line.match(/[^ -~]/u) || [];
+    if (strange) return refuse(`${several ? `Line ${number} of the text` : "The text"} has a character that the HP-71B does not take: ` +
+      `"${strange}" (U+${strange.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}). Nothing was pasted.`);
+  }
   const long = lines.find(({ line }) => line.length > LINE71);
   if (several && long)
     return refuse(`Line ${long.number} of the text has ${long.line.length} characters, a line of the HP-71B takes ${LINE71}. Nothing was pasted.`);
@@ -8445,7 +8450,9 @@ async function paste71(text) {
       const shown = shown71();
       // the last line may leave its output in the display, or still run
       if (last && written && !shown.startsWith("ERR:") && !shown.startsWith(`>${line.trimEnd()}`)) break;
-      fault = `Pasting stopped at line ${number} of the text: the HP-71B shows "${shown}".${last ? "" : " The lines after it were not typed."}`;
+      fault = written && !rested && !last
+        ? `Pasting stopped at line ${number} of the text: the HP-71B is still busy with it. The lines after it were not typed.`
+        : `Pasting stopped at line ${number} of the text: the HP-71B shows "${shown}".${last ? "" : " The lines after it were not typed."}`;
       break;
     }
     loadRuns = false;
