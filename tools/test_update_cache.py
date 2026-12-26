@@ -30,7 +30,8 @@ Scenarios, each in its own fresh browser profile:
                    release .htaccess honored), no service worker
   stale-entry      a host that keeps every file for a year, the entry page
                    included. A new visit keeps the complete older version
-                   until a reload brings the new one.
+                   until a reload brings the new one. The legacy address
+                   with ?emu= and the canonical one have separate cache entries.
 
 Needs make all (build/emu48) and web/bundled-roms (tools/fetch-bundled-roms.py).
 Exit 0 only if every check passed.
@@ -216,11 +217,13 @@ def run(pw, name, base, evidence, results, old_sha, new_sha):
 
     try:
         page = ctx.pages[0] if ctx.pages else ctx.new_page()
+        canonical = f"http://127.0.0.1:{site.port}/#50g"
         url = f"http://127.0.0.1:{site.port}/?emu={FAMILY}#50g"
         page.goto(url, wait_until="domcontentloaded")
         count = show_face(page, want_green=False)
         check("release N shows its faceplate", count < 500, f"{count} green pixels")
         check("release N cached its faceplate", cached_face(page) == [old_sha], cached_face(page))
+        check("the model URL is canonical", page.url == canonical, page.url)
         if evidence:
             page.locator("#screen").screenshot(path=str(evidence / f"{name}-N.png"))
         check("release N is controlled as expected",
@@ -249,17 +252,32 @@ def run(pw, name, base, evidence, results, old_sha, new_sha):
             page.locator("#screen").screenshot(path=str(evidence / f"{name}-N1.png"))
 
         site.log = []                                             # a second, unchanged reload
-        if name == "stale-entry":
-            page.goto("about:blank")
-            page.goto(url, wait_until="domcontentloaded")
-        else:
-            page.reload(wait_until="domcontentloaded")
+        page.reload(wait_until="domcontentloaded")
         count = show_face(page, want_green=True)
         page.wait_for_timeout(1500)
-        check("the second reload shows the new faceplate", count > 20000, f"{count} green pixels")
+        check("the second reload shows the new faceplate",
+              count > 20000 and page.evaluate("BUILD") == "release-n1" and cached_face(page) == [new_sha],
+              f"{count} green pixels")
         allowed = lambda p: p.split("?")[0] in ("/", "/index.html") or p.endswith("-coi-sw.js")
         check("the second reload downloads nothing",
               all(code == 304 for _, code in site.log) and all(allowed(p) for p, _ in site.log), site.log)
+        if name == "stale-entry":
+            # replaceModelUrl removes ?emu= from the address bar. Reloading /
+            # cannot invalidate the immutable response for /?emu=emu48.
+            for address, expected, digest, green in ((url, "release-n", old_sha, False),
+                                                     (canonical, "release-n1", new_sha, True)):
+                site.log = []
+                page.goto("about:blank")
+                page.goto(address, wait_until="domcontentloaded")
+                count = show_face(page, want_green=green)
+                stamp = page.evaluate("BUILD")
+                asset = page.evaluate("key => assetIndex[key].sha256", FACE)
+                cached = cached_face(page)
+                check(f"revisiting {address} shows the complete {expected}",
+                      stamp == expected and asset == digest and cached == [digest]
+                      and (count > 20000 if green else count < 500),
+                      (stamp, asset, cached, count))
+                check(f"revisiting {address} downloads nothing", not site.log, site.log)
     except Exception as e:                                        # a hang is a failure
         check("completes", False, str(e)[:300])
     finally:
