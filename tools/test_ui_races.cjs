@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
 const path = require('node:path');
-function fixture() {
+function fixture(globals = {}) {
   let source = fs.readFileSync(path.join(__dirname, '../web/app.js'), 'utf8');
   // Excise only the boot IIFE (it would start page work); everything else —
   // helpers like esc() that live between boot and runtimeReady — stays, so
@@ -39,7 +39,7 @@ function fixture() {
       return nodes.get(id);
     }};
   const served = new Map(), fetched = [];
-  const context = vm.createContext({document,
+  const context = vm.createContext({...globals, document,
     // Defined in index.html, beside the loading ring.
     faceFailed() {}, faceRecovered() {},
     // Pin the family: these tests stage emu42 assets, and the first-visit
@@ -462,13 +462,12 @@ test('Firefox numbers ;, = and - like the other browsers', () => {
 });
 
 function saved42() {
-  const tab = fixture();
+  // The page reads preferences on startup. Supply the storage object before
+  // that first read, just as the browser does, including in a warm VM.
+  const tab = fixture({atob, btoa, localStorage: Object.create({
+    getItem(k) { return this[k] ?? null; }, setItem(k,v) { this[k]=v; }, removeItem(k) { delete this[k]; }
+  })});
   tab.run(`
-    const atob = text => { if (text !== 'Ag==') throw Error('invalid state'); return '\\x02'; };
-    const btoa = text => { if (text !== '\\x02') throw Error('invalid state'); return 'Ag=='; };
-    const localStorage = Object.create({
-      getItem(k) { return this[k] ?? null; }, setItem(k,v) { this[k]=v; }, removeItem(k) { delete this[k]; }
-    });
     currentModel = {modelId: '42S', kml: '42.kml'};
     storageReady = true;
     C.docAvail = () => true;
