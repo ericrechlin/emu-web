@@ -17,7 +17,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from browser_helpers import finish_memory_recovery, stack_x
+from browser_helpers import finish_memory_recovery, stack_x, wait_condition
 from lite_pages import lite_pages
 
 LIMIT = 300     # seconds for one case; a page that hangs has no limit of its own
@@ -41,7 +41,7 @@ class Tabs:
         return page
 
     def wait(self, page):
-        page.wait_for_function("() => globalThis.__emuwebReady && C.docAvail()", timeout=120000)
+        wait_condition(page, "() => globalThis.__emuwebReady && C.docAvail()", timeout=120000)
         page.wait_for_timeout(1000)
 
 
@@ -109,7 +109,7 @@ def answer(page, ok):
     title = page.locator("#confirm-title").text_content()
     page.locator("#confirm-ok" if ok else "#confirm-cancel").click()
     # Another question can follow at once.
-    page.wait_for_function("title => !$('confirmdlg').open || $('confirm-title').textContent !== title", arg=title)
+    wait_condition(page, "title => !$('confirmdlg').open || $('confirm-title').textContent !== title", arg=title)
 
 
 def expect(got, wanted, what):
@@ -213,7 +213,7 @@ def case_same_moment(tabs):
         page.evaluate("persistQueue")
         page.evaluate("globalThis.saves = 0; setTimeout(() => saveSession().then(ok => { saves = ok ? 1 : -1; }), 700)")
     for page in (a, b):
-        page.wait_for_function("() => saves !== 0")
+        wait_condition(page, "() => saves !== 0")
     saves = [page.evaluate("saves") for page in (a, b)]
     expect(sorted(saves), [-1, 1], "two saves at the same moment")
     a.close()
@@ -247,7 +247,7 @@ def case_own_saves(tabs):
     start(a, "111")
     a.evaluate("""() => { globalThis.saves = [];
         for (const wait of [0, 60, 120]) setTimeout(() => saveSession(wait === 60).then(ok => saves.push(ok)), wait); }""")
-    a.wait_for_function("() => saves.length === 3")
+    wait_condition(a, "() => saves.length === 3")
     expect(a.evaluate("saves"), [True] * 3, "three saves in a row")
     enter(a, "222")
     hide(a, settle=False)
