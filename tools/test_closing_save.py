@@ -9,7 +9,8 @@ closing one can bring the number. A page without the calculator then reads the t
 visit shows the number, from the session or from the quick copy.
 
 --tabs: tab B has a number (and with --card a text in the card of port 2) that it has not saved. Then tab A saves, and B
-closes at once. What A stored must stay as it is, session and card.
+closes at once. What A stored must stay as it is, session and card. The next visit must also find the text of every
+closed tab B in a separate library image.
 """
 import argparse
 import sys
@@ -19,6 +20,7 @@ from playwright.sync_api import sync_playwright
 
 from test_regular_save import Browser, card
 from test_two_tabs import SETTLED, enter, value
+from test_two_tabs_card import CARDS
 
 STORED = """async () => { const name = (await indexedDB.databases()).map(db => db.name).find(name => name.endsWith("/persist"));
     const db = await new Promise(done => { const open = indexedDB.open(name); open.onsuccess = () => done(open.result); });
@@ -55,6 +57,7 @@ def read_card_notice(page):
 def two_tabs(browser, args, empty):
     """How often anything of tab A's save was changed by tab B, which closed without knowing it."""
     harmed, shown, seen = 0, 0, set()
+    texts, missing = [], 0
     page = browser.tabs.open("48gx")
     if args.card:
         card(page, args.card)
@@ -68,7 +71,8 @@ def two_tabs(browser, args, empty):
             read_card_notice(tab)
             tab.evaluate(HOLD)
         if args.card:
-            browser.tabs.store(b, 2, "B", f"TEXTOFTABB{number}")
+            texts.append(f"TEXTOFTABB{number:05d}")
+            browser.tabs.store(b, 2, "B", texts[-1])
         enter(b, "333")
         assert value(b) == "333", "VOID: tab B did not take its number"
         a.bring_to_front()
@@ -91,10 +95,17 @@ def two_tabs(browser, args, empty):
         page = browser.tabs.open("48gx")
         read_card_notice(page)
         shown += value(page) == str(2001 + number)
+        if texts:
+            stored = page.evaluate(CARDS, texts)
+            copies = [found for found in stored.values() if found]
+            if sorted(copies) != [[text] for text in texts]:
+                missing += 1
+                print(f"Round {number + 1}, expected one file per closed tab B, found {stored}", flush=True)
         page.close(run_before_unload=True)
-    good = not harmed and shown == args.rounds
+    good = not harmed and not missing and shown == args.rounds
     print(f"{'PASS' if good else 'FAIL'} {args.label} {args.browser}, two tabs, card {args.card} KB: tab A's save was changed in {harmed} "
-          f"of {args.rounds} rounds {sorted(seen)}; the next visit showed tab A's number in {shown}", flush=True)
+          f"of {args.rounds} rounds {sorted(seen)}; the next visit showed tab A's number in {shown}"
+          + (f", all of B's texts in {args.rounds - missing}" if texts else ""), flush=True)
     return not good
 
 

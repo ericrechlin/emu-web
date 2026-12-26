@@ -202,6 +202,31 @@ def two(port, other=None, later_first=False, together=False, removed=False, soon
     return case
 
 
+def closing(port):
+    """B closes before its queued save can compare the library with A's."""
+    def case(tabs):
+        prepare(tabs, "48gx", port)
+        a, b = tabs.open("48gx"), tabs.open("48gx")
+        hold(a)
+        hold(b)
+        tabs.store(a, port, "A", FIRST)
+        tabs.store(b, port, "B", SECOND)
+        hide(a)
+        assert a.evaluate(CARDS, [FIRST, SECOND]) == {CARD: [FIRST]}
+        # Simulate the previous sync still awaiting its callback on exit.
+        b.evaluate("() => { persistQueue = new Promise(() => {}); }")
+        with b.expect_event("close"):
+            b.close(run_before_unload=True)
+        a.close()
+        for _ in range(2):
+            page = tabs.open("48gx")
+            tabs.judge()
+            saved = page.evaluate(CARDS, [FIRST, SECOND])
+            assert saved.get(CARD) == [FIRST] and [SECOND] in saved.values(), saved
+            page.close()
+    return case
+
+
 def killed(port):
     """The second tab ends when the browser has stored both cards, before the page can give its calculator the new name."""
     def case(tabs):
@@ -307,7 +332,7 @@ for port in (1, 2):
               f"port{port}-other-calculator": two(port, "48sx"), f"port{port}-other-calculator-later-first": two(port, "48sx", later_first=True),
               f"port{port}-other-calculator-removed": two(port, "48sx", removed=True), f"port{port}-together": two(port, together=True), f"port{port}-soon": two(port, soon=True),
               f"port{port}-other-calculator-together": two(port, "48sx", together=True), f"port{port}-alone": alone(port), f"port{port}-killed": killed(port),
-              f"port{port}-doubt": doubt(port)}
+              f"port{port}-doubt": doubt(port), f"port{port}-closing": closing(port)}
 
 
 def main():

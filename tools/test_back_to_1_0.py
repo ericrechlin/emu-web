@@ -24,7 +24,8 @@ from test_two_tabs import hide
 
 WEB = "emu42/42S emu42/17BII emu28/28C emu48/48GX emu48/50g emu71/71B".split()
 LITE = "42s 28c 48gx 50g 71b".split()
-REFUSE = """() => { IDBObjectStore.prototype.put = () => { throw new DOMException("refused", "QuotaExceededError"); }; }"""
+REFUSE = """() => { IDBObjectStore.prototype.add = IDBObjectStore.prototype.put =
+    () => { throw new DOMException("refused", "QuotaExceededError"); }; }"""
 
 # Before the page's own programs: the copies that it finds, without the calculators in them.
 COPIES = """globalThis.copiesFound = Object.keys(localStorage).filter(key => /:checkpoint(:|$)/.test(key))

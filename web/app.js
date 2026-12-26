@@ -384,6 +384,10 @@ function loadFailed(message, retry) {
       if (!C.docAvail() && $("face-failed").hidden) faceFailed($("status").textContent);
     }
     globalThis.__emuwebReady = true;
+    // BEGIN HOSTED ONLY
+    if (!LITE && !$("closed-saves").hidden && !$("status").hasAttribute("data-error"))
+      status("A calculator from a closed tab was kept. Open Settings to download it.");
+    // END HOSTED ONLY
     if (LITE) LITE.ready();
     else window.addEventListener("hashchange", followModelHash);
   } catch (error) {
@@ -955,6 +959,152 @@ function cardSum(bytes) {
 }
 const cardCopyName = (name, n) => `${name.replace(/\.bin$/i, "").slice(0, 48)}-${n}.bin`;
 
+// BEGIN HOSTED ONLY
+// A closing tab can disappear before its queued save checks the other tab's
+// session and finds a free card name. Submit the snapshot without a read.
+// No timestamp field: these records stay outside the index IDBFS mounts.
+const LEFT_CARD = "emu-web:closing-card:";
+const CLOSED_STATE = "emu-web:closed-state:";
+const sameBytes = (a, b) => !!a && !!b && a.length === b.length && a.every((x, i) => x === b[i]);
+function keepClosingCards({ state, stamp }) {
+  const model = currentModel.modelId, session = sessionPath(model), changes = [];
+  if (isCardModel()) {
+    if (!state) cc("emuCardsFlush", "number", [], []);
+    const { port1, port2 } = cardsInfo();
+    for (const { file } of [port1, port2]) {
+      if (!file || !isCard(file)) continue;
+      const contents = Mod.FS.readFile(file), known = cardSums.get(file);
+      if (cardSum(contents) === known) continue;
+      changes.push({ file, contents, known, mode: Mod.FS.stat(file).mode });
+    }
+  }
+  if (!changes.length && !state) return;
+  const dir = changes.length && Mod.FS.stat(CARD_DIR).mode;
+  const key = LEFT_CARD + Date.now() + ":" + crypto.getRandomValues(new Uint32Array(4)).join("-");
+  const mode = stamp && Mod.FS.analyzePath(session).object?.mode;
+  const data = { session, family: EMU, model, mode, stamp, state, changes, dir };
+  Mod.IDBFS.getDB(PERSIST, (err, db) => {
+    if (err) { console.warn("could not keep the closing calculator", err); return; }
+    const tx = db.transaction("FILE_DATA", "readwrite");
+    tx.objectStore("FILE_DATA").add(data, key);
+    tx.commit?.();
+  });
+}
+
+// The copy is independent of Resume and of the next automatic save.
+// Offer it on every visit until the user explicitly removes it.
+function showClosedStates(db, keys) {
+  const list = $("closed-list");
+  list.replaceChildren();
+  $("closed-saves").hidden = !keys.length;
+  for (const key of keys) {
+    const [time, , model, ext] = key.slice(CLOSED_STATE.length).split(":");
+    const label = model + " — " + new Date(Number(time)).toLocaleString();
+    const line = document.createElement("p"), get = document.createElement("button"), remove = document.createElement("button");
+    get.type = remove.type = "button";
+    get.textContent = "Download";
+    remove.textContent = "Delete…";
+    get.onclick = () => {
+      const request = db.transaction("FILE_DATA").objectStore("FILE_DATA").get(key);
+      request.onsuccess = () => {
+        if (request.result) downloadState(request.result.state, `${model}-${time}.${ext}`);
+        else status("That copy is no longer in this browser.", true);
+      };
+      request.onerror = () => status("The browser could not read that copy.", true);
+    };
+    remove.onclick = async () => {
+      if (!await confirmDialog("Delete saved copy", `Delete ${label} from this browser?`, "Delete", "Cancel")) return;
+      const tx = db.transaction("FILE_DATA", "readwrite");
+      tx.objectStore("FILE_DATA").delete(key);
+      tx.oncomplete = () => { line.remove(); $("closed-saves").hidden = !list.childElementCount; };
+      tx.onabort = () => status("The browser could not delete that copy.", true);
+    };
+    line.append(label, " ", get, " ", remove);
+    list.append(line);
+  }
+}
+
+// Read, name and remove each pending copy in one transaction before IDBFS
+// reads the library. A failed transaction leaves the next visit the same work.
+function restoreClosingCards() {
+  return new Promise((resolve, reject) => Mod.IDBFS.getDB(PERSIST, (err, db) => {
+    if (err) return reject(err);
+    const tx = db.transaction("FILE_DATA", "readwrite"), files = tx.objectStore("FILE_DATA");
+    const messages = [], range = prefix => IDBKeyRange.bound(prefix, prefix + "\uffff");
+    let copies;
+    tx.onabort = () => reject(tx.error);
+    tx.oncomplete = () => {
+      showClosedStates(db, copies.result);
+      for (const [name, copy] of messages) cardKept(name, copy, null, true);
+      resolve();
+    };
+    const cursor = files.openCursor(range(LEFT_CARD));
+    cursor.onsuccess = () => {
+      const at = cursor.result;
+      if (!at) { copies = files.getAllKeys(range(CLOSED_STATE)); return; }
+      const { session, family, model, mode, stamp, state, changes, dir } = at.value;
+      const saved = files.get(session);
+      saved.onsuccess = () => {
+        const stored = sameBytes(state, saved.result?.contents);
+        const quick = !stored && mode && storedCheckpoint(checkpointKey(family, model));
+        // Only the quick copy made by this very save can stand in for it.
+        // A failed Save As can leave an earlier copy at the last known time.
+        let follows = false;
+        const baseline = +(saved.result?.timestamp ?? 0);
+        if (quick && quick.timestamp === stamp && stamp > baseline && quick.follows?.[0] === baseline) {
+          try { follows = sameBytes(state, Uint8Array.from(atob(quick.data), c => c.charCodeAt(0))); }
+          catch { /* keep the complete file below */ }
+        }
+        if (follows) {
+          // A quick copy can still lose to another tab. Leave it pending
+          // until its own family opens, then commit both files together.
+          if (family !== EMU || !SESSIONS) { at.continue(); return; }
+          const timestamp = new Date(stamp);
+          if (!saved.result) {
+            const parent = session.slice(0, session.lastIndexOf("/")), folder = files.getKey(parent);
+            folder.onsuccess = () => {
+              if (folder.result === undefined) files.add({ mode: Mod.FS.stat(PERSIST).mode, timestamp }, parent);
+            };
+          }
+          files.put({ contents: state, mode, timestamp }, session);
+        } else if (state && !stored) {
+          const id = at.key.slice(LEFT_CARD.length);
+          files.add({ state }, `${CLOSED_STATE}${id}:${model}:${session.split(".").pop()}`);
+        }
+        const next = () => {
+          const image = changes.shift();
+          if (!image) { at.delete(); at.continue(); return; }
+          const { file, contents, known, mode } = image, name = cardBase(file);
+          const find = (n) => {
+            const path = n ? cardPath(cardCopyName(name, n)) : file;
+            const read = files.get(path);
+            read.onsuccess = () => {
+              const bytes = read.result?.contents;
+              if (sameBytes(bytes, contents)) return next();
+              const update = !n && follows && (bytes ? cardSum(bytes) : undefined) === known;
+              if (!update && (read.result || (!n && known))) return find(n + 1);
+              const folder = files.getKey(CARD_DIR);
+              folder.onsuccess = () => {
+                if (folder.result === undefined) files.add({ mode: dir, timestamp: new Date() }, CARD_DIR);
+                const entry = { contents, mode, timestamp: new Date() };
+                if (update) files.put(entry, path);
+                else {
+                  files.add(entry, path);
+                  messages.push([name, cardBase(path)]);
+                }
+                next();
+              };
+            };
+          };
+          find(0);
+        };
+        next();
+      };
+    };
+  }));
+}
+// END HOSTED ONLY
+
 // IDBFS normally compares an entire mount with the latest contents of the
 // database. Compare against this tab's last successful snapshot instead and
 // write just its changes, in one IndexedDB transaction. A session is compared
@@ -1133,6 +1283,12 @@ async function rehydratePersisted() {
     Mod.sessionFiles = sessionFileSystem(Mod.IDBFS);
     Mod.FS.mount(Mod.sessionFiles, {}, PERSIST);
   } catch (e) { console.warn("IDB mount failed", e); return false; }
+  // BEGIN HOSTED ONLY
+  if (!LITE) {
+    try { await restoreClosingCards(); }
+    catch (err) { console.warn("could not restore the closing calculator", err); }
+  }
+  // END HOSTED ONLY
   // Wait for the initial read before deciding whether to resume a saved model.
   await new Promise((resolve) => {
     Mod.FS.syncfs(true, (err) => {
@@ -2705,17 +2861,29 @@ function brokenLoad(modelId, path) {
 }
 
 let checkpointKept = false;   // Lite: the last save reached only the page's checkpoint, which keeps the calculator
-async function saveSession(leaving = false) {
+async function saveSession(leaving = false, closing = null) {
   const entry = currentModel;
   if (guardedLoad?.running) return false;                           // the calculator of before the load stays stored
   if (!SESSIONS || !entry || !entry.modelId || !Mod || (!storageReady && !LITE) || !C.docAvail()) return false;
   const path = sessionPath(entry.modelId), copyKey = checkpointKey(EMU, entry.modelId);
   if (foreignCheckpoint(entry.modelId)) savedElsewhere.add(path);   // another tab is saving this calculator
-  if (savedElsewhere.has(path)) { if (HAS_CARDS) await preserveCards(); return false; }
+  if (savedElsewhere.has(path) && !closing) { if (HAS_CARDS) await preserveCards(); return false; }
   const tmp = `/tmp/session.${STATE_EXT}`;
   if (C.fileSaveAs(tmp) !== 1) return false;
   const bytes = savedStateBytes(tmp);
   Mod.FS.unlink(tmp);
+  // BEGIN HOSTED ONLY
+  if (closing) {
+    closing.state = bytes;
+    if (savedElsewhere.has(path)) {
+      // The closing snapshot already holds both RAM cards. Starting a
+      // separate card transaction here can block it on a read whose
+      // callback the departing page will never get to run.
+      if (HAS_CARDS && !isCardModel()) await preserveCards();
+      return false;
+    }
+  }
+  // END HOSTED ONLY
   writePref(`${EMU}:session:${entry.modelId}`, entry.kml);
   if (resumeGuardTripped(entry.modelId)) clearPref(RESUME_GUARD);
   const previous = Mod.FS.analyzePath(path);
@@ -2723,7 +2891,10 @@ async function saveSession(leaving = false) {
   const follows = [storedTime(path), ...[...ownTimes.get(path) || []].slice(-6)].join(",") + (HAS_CARDS ? `:${cardNote()}` : "");
   addOwnTimes(path, timestamp);
   const checkpoint = originalUnstored() ? undefined : LITE?.checkpoint(bytes, timestamp, follows);
-  if (!LITE && leaving && !originalUnstored()) writeCheckpoint(copyKey, bytes, timestamp, follows);
+  if (!LITE && leaving && !originalUnstored()) {
+    writeCheckpoint(copyKey, bytes, timestamp, follows);
+    if (closing) closing.stamp = timestamp;
+  }
   const persisted = await persistBytes(path.slice(PERSIST.length + 1), bytes, timestamp) && !savedElsewhere.has(path);
   if (persisted && keptOriginal) keptOriginal.stored = true;
   checkpointKept = !persisted && checkpoint !== undefined;
@@ -4047,8 +4218,10 @@ function saveCardFile(name, bytes, reuse = false, exclude = "", session = null) 
 // now, or when a page is seen again.
 const CARD_NEWS = "emu48:card-news";
 let cardNewsShown = "";
-function cardKept(name, copy, model = currentModel?.modelName || currentModel?.title) {
-  const text = `The RAM card “${name}” in this browser's library and the one in the ${model ? `${model}'s` : "calculator's"} port are different. ` +
+function cardKept(name, copy, model = currentModel?.modelName || currentModel?.title, closed = false) {
+  const text = closed && name === copy ? `The RAM card “${name}” from a tab that closed is in the library.` :
+    closed ? `The RAM card “${name}” changed in a tab that closed. Both are kept. That tab's card is “${copy}”.` :
+    `The RAM card “${name}” in this browser's library and the one in the ${model ? `${model}'s` : "calculator's"} port are different. ` +
     `Both are kept. The calculator now uses “${copy}”.`;
   const news = readPref(CARD_NEWS, "");
   if (!news.includes(text)) writePref(CARD_NEWS, [news, text].filter(Boolean).join("\n\n"));
@@ -5536,11 +5709,23 @@ function wireUI() {
   // A save that fails while the page is hidden is reported when it is seen again.
   let hiddenSaveFailed = false;
   let savedBeforeUnload = false, left = false;   // this visit to the page is ending
-  const saveOnHide = () => {
+  const saveOnHide = (closing = false) => {
     if (emulatorSwitchPending || guardedLoad?.running) return;
     if (LITE) releaseHeldKeys();
     const due = SESSIONS && !!currentModel?.modelId && (storageReady || !!LITE) && C.docAvail();
-    saveSession(true).catch(() => false).then((saved) => { hiddenSaveFailed = due && !saved && !checkpointKept && !keptElsewhere(); });
+    const snapshot = !LITE && closing && due ? {} : null;
+    saveSession(true, snapshot).catch(() => false).then((saved) => { hiddenSaveFailed = due && !saved && !checkpointKept && !keptElsewhere(); });
+    // BEGIN HOSTED ONLY
+    // Both saveSession and preserveCards flush the ports before their first
+    // await. Give the ordinary queued save first claim on the available space.
+    const send = () => {
+      try { keepClosingCards(snapshot); } catch (err) { console.warn("could not keep the closing calculator", err); }
+    };
+    if (snapshot) {
+      if (keptElsewhere()) send();   // this is the only save B can make
+      else queueMicrotask(send);
+    }
+    // END HOSTED ONLY
   };
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") { if (!left) saveOnHide(); }
@@ -5555,10 +5740,12 @@ function wireUI() {
   // waits for beforeunload before it takes the tab away. A page that saved
   // there must not save again at pagehide and at the hide that follows: in
   // Chromium's threaded build that last save never ends, and the reload hangs.
-  if (!LITE) window.addEventListener("beforeunload", () => { savedBeforeUnload = true; saveOnHide(); });
+  if (!LITE) window.addEventListener("beforeunload", () => { savedBeforeUnload = true; saveOnHide(true); });
   window.addEventListener("pagehide", () => {
-    left = savedBeforeUnload;
-    if (!left) saveOnHide();
+    // Even without beforeunload, the hide that follows pagehide must
+    // not replace this snapshot with a second, differently timed save.
+    left = true;
+    if (!savedBeforeUnload) saveOnHide(true);
   });
   window.addEventListener("pageshow", () => { savedBeforeUnload = left = false; });
 
