@@ -584,6 +584,15 @@ ONE_BYTE = """async ([name, step]) => { const db = await new Promise(async done 
         files.transaction.oncomplete = done; files.transaction.onabort = files.transaction.onerror = bad; }); db.close(); }"""
 
 
+# The quick copy that a closing page leaves, as FILES gives a stored state, and the times of both.
+QUICK = """async name => { const key = Object.keys(localStorage).find(key => key.endsWith(":checkpoint:48GX")); if (!key) return null;
+    const parts = localStorage.getItem(key).split(":"), bytes = Uint8Array.from(atob(parts.at(-1)), one => one.charCodeAt(0));
+    const db = await new Promise(async done => { const all = await indexedDB.databases();
+        const open = indexedDB.open(all.map(db => db.name).find(name => name.endsWith("/persist"))); open.onsuccess = () => done(open.result); });
+    const stored = await new Promise(done => { const ask = db.transaction("FILE_DATA").objectStore("FILE_DATA").get(`/persist/sessions/${name}`); ask.onsuccess = () => done(+ask.result.timestamp); }); db.close();
+    return { newer: Number(parts[0]) > stored, state: [bytes.length, [...bytes.slice(0, 3000)], bytes.reduce((sum, byte) => Math.imul(sum ^ byte, 16777619) >>> 0, 7)] }; }"""
+
+
 def unopened(browser, _):
     """A saved calculator that cannot be opened stays as it is, whatever is typed afterwards."""
     page = browser.tabs.open("48gx")
@@ -597,7 +606,10 @@ def unopened(browser, _):
     # The browser has kept the ROM file of the first visit.
     page.evaluate("""async () => { for (const name of await caches.keys()) await caches.delete(name);
         await new Promise(done => { const ask = indexedDB.deleteDatabase("emu-web-assets"); ask.onsuccess = ask.onerror = ask.onblocked = () => done(); }); }""")
-    whole = page.evaluate(FILES.replace("await persistQueue; ", ""))[name]
+    whole, copy = page.evaluate(FILES.replace("await persistQueue; ", ""))[name], page.evaluate(QUICK, name)
+    if copy and copy["newer"]:
+        whole = copy["state"]
+    print(f"      expected: {'the quick copy' if copy and copy['newer'] else 'the stored state'}, {whole[0]} bytes, sum {whole[2]}", flush=True)
     page.close()
     # The ROM file does not come.
     page = browser.ctx.new_page()
@@ -605,10 +617,9 @@ def unopened(browser, _):
     page.goto(browser.base + "#48gx", wait_until="domcontentloaded")
     page.wait_for_timeout(15000)
     assert not page.evaluate("typeof Mod !== 'undefined' && Boolean(Mod && C.docAvail())"), "VOID: the calculator runs without its ROM"
-    # The quick copy of the closing page can be newer than the stored state and takes its place at the start.
+    # A quick copy that is newer than the stored state takes its place at the start, byte for byte.
     at_start = page.evaluate(FILES).get(name)
-    assert at_start and at_start[0] == whole[0], f"without the ROM: the start left {at_start and at_start[0]} of {whole[0]} bytes"
-    whole = at_start
+    assert at_start == whole, f"without the ROM: the start left {at_start and (at_start[0], at_start[2])}, not {(whole[0], whole[2])}"
     for key in "222":
         page.keyboard.press(key, delay=90)
     page.wait_for_timeout(10000)
