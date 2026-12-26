@@ -62,7 +62,7 @@ Emu48 for Android tree, `PioneerROMs.zip` (the HP Pioneer-series system
 ROM images, no public URL), the HP-71B module images of Sylvain Côté's HP-71 Compendium
 and J-F Garnier's `jpcromf.zip`, `symbolix.zip` and `pirate71.zip`. The
 archives without a public URL (`tools/bundled-roms.json` names them) and
-`rom-215.49g` go in `--archive-dir`. The HP 49G boots revision 1.19-6, the HP 48gII and 49g+ boot 2.15, and the HP 50g boots 2.10. The ROM images are copyright by HP, and HP has allowed their distribution for decades.
+`rom-215.49g` go in `--archive-dir`. The HP 49G boots revision 1.19-6, the HP 48gII, 49g+ and 50g boot 2.15. The ROM images are copyright by HP, and HP has allowed their distribution for decades.
 See [docs/BUNDLED-ROMS.md](docs/BUNDLED-ROMS.md). Release ZIPs
 carry `ROMS-NOTICE.txt`.
 
