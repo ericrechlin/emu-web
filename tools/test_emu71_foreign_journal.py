@@ -63,14 +63,14 @@ def run(page, args, previous=None):
         Mod.FS.writeFile(path + '.journal', bytes(left));
         await attachDrive(0, path, true);
         renderDrives();
-    }""", [IMAGE, base64.b64encode(image).decode(), base64.b64encode(journal).decode()])
+    }""", [IMAGE, base64.b64encode(a).decode(), base64.b64encode(journal).decode()])
     assert status(page)["readOnly"] and status(page)["files"] == 41, "read-only replay did not mount"
     with page.expect_download() as saved:
         page.evaluate("$('drive-download-0').onclick()")
     backup = disks.contents(saved.value.path().read_bytes())
     check(bool(backup.get("LATE")) and all(backup.get(k) == v for k, v in disks.contents(a).items()),
           f"{name}: Download includes LATE and the original files on the read-only disk")
-    check(stored(page) == image and stored(page, IMAGE + ".journal") == journal,
+    check(stored(page) == a and stored(page, IMAGE + ".journal") == journal,
           f"{name}: Download leaves the source image and journal unchanged")
 
     end = len(a) // 256
