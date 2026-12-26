@@ -121,6 +121,13 @@ def replay_resume(browser, directory, model, action, record):
         checkpoint = start_counter(page, model)
         if not record:
             wait_session_write(page, checkpoint)
+            if model == "42s" and action == "reload":
+                # Keep the program running in the foreground, without a key or a hide.
+                first = session_write(page)
+                count = wait_count(page, model, 5)
+                wait_session_write(page, first)
+                assert read_count(page, model) > count, "The running calculator stopped"
+                print("PASS 42s second foreground save without input", flush=True)
         before = wait_count(page, model, wait_count(page, model, 5) + 5)
         if action == "reload":
             page.reload()

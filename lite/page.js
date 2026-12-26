@@ -403,6 +403,19 @@
     }
   }
 
+  // As on the full page, four awake samples distinguish a running program
+  // from the brief wakeups of a calculator displaying its clock.
+  let awake = 0, nextProgramSave = 0;
+  function watchProgram() {
+    if (document.hidden || checkpointDeadline || performance.now() < nextProgramSave ||
+        guardedLoad?.running || keptElsewhere() || !C.docAvail() || Mod._emuIsAsleep()) {
+      awake = 0;
+    } else if (++awake === 4) {
+      awake = 0;
+      queueCheckpoint();
+    }
+  }
+
   function queueCheckpoint() {
     if (!ready) return;
     clearTimeout(saveTimer);
@@ -423,8 +436,12 @@
         return;
       }
       checkpointDeadline = 0;
-      saveSession().catch(error => console.warn("Could not save the session", error))
+      nextProgramSave = Infinity;
+      const start = performance.now(), saving = saveSession();
+      const pause = Math.min(30000, Math.max(3000, 50 * (performance.now() - start)));
+      saving.catch(error => console.warn("Could not save the session", error))
         .then(saved => {
+          nextProgramSave = performance.now() + pause;
           if (generation !== loadGen || guardedLoad?.running) return;
           if (keptElsewhere()) return checkOtherTabs(false);
           if (!saved && !checkpointKept)
@@ -842,6 +859,7 @@
     stackLink.disabled = false;
     openPane(Boolean(payload.panel) && preference("stack", "0") === "1");
     fit();
+    setInterval(watchProgram, 500);
     if (hasRegisterView) setInterval(refreshStack, 180);
     if (payload.family === "emu71") setInterval(() => {
       if (!pane.hidden) updateDoslink();
