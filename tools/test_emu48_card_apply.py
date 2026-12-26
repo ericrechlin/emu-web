@@ -53,6 +53,27 @@ def main():
         page.wait_for_function("window.cardApplyResult !== null", timeout=10000)
         assert page.evaluate("cardApplyResult") == "done", page.evaluate("cardApplyResult")
         print(f"PASS HP48{args.model}X (threads): 16 consecutive protected-card changes and state saves")
+        if args.model == "G":
+            # Alternate two 4 MiB cards. Each uncompressed mapping occupies
+            # 8 MiB. After warm-up switching must reuse that space.
+            sizes = page.evaluate("""() => {
+                const paths = ['left.bin', 'right.bin'].map((name, index) => {
+                    const bytes = new Uint8Array(4096 * 2048);
+                    bytes[0] = index;
+                    return saveCardFile(name, bytes);
+                });
+                const sizes = [];
+                for (let i = 0; i < 14; ++i) {
+                    const path = paths[i % 2];
+                    const ok = cc('emuSetPort2', 'number', ['string', 'number'], [path, 0]);
+                    if (!ok || cardsInfo().port2.file !== path) throw Error('Card change ' + i);
+                    sizes.push(Mod.HEAPU8.buffer.byteLength);
+                }
+                return sizes;
+            }""")
+            print("Port 2 heap sizes:", sizes, flush=True)
+            assert sizes[-1] == sizes[3], "Wasm heap kept growing when changing cards"
+            print("PASS HP48GX reuses memory when switching 4 MiB cards")
 
 
 if __name__ == "__main__":
