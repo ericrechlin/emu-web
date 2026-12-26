@@ -176,6 +176,53 @@ def replay_42s(page):
     return name, data
 
 
+def check_scientific_registers(page, model, output):
+    """A zero in a sum and a sum without storage are different."""
+    open_panel(page)
+    initial = save(page)
+    shift = 51 if model == "32sii" else 61
+    free, after_sample = {"32s": (390, 342), "32sii": (384, 360), "22s": (None, None)}[model]
+    missing = "not allocated"
+    names = "ABCDEFGHIJKLMNOPQRSTUVWXYZ" + ("" if model == "22s" else "i")
+
+    def check(stage, memory, sums, variable=missing):
+        expect(page.locator('[data-group="Registers"] dd')).to_have_text([variable] * len(names))
+        for label, value in zip(("n", "Σx", "Σy", "Σx²", "Σy²", "Σxy"), sums):
+            expect(page.locator(f'[data-register="{label}"]')).to_have_text(value)
+        mem = page.locator('[data-register="MEM"]')
+        if memory is None:
+            expect(mem).to_have_count(0)
+        else:
+            expect(mem).to_have_text(f"{memory} bytes free")
+        if output:
+            page.locator('[data-group="Statistics"] dd').last.scroll_into_view_if_needed()
+            page.screenshot(path=output / f"{model}-{stage}.png")
+
+    check("empty", free, [missing] * 6)
+    for key in (42, 16):  # 7 Σ+
+        face_key(page, key, scan=True)
+    zero = missing if model == "32sii" else "0"
+    check("sample", after_sample, ["1", "7", zero, "49", zero, zero])
+    for key in (shift, 35, 16):  # CLEAR Σ
+        face_key(page, key, scan=True)
+    check("cleared", free, [missing] * 6)
+    if model in ("32s", "32sii"):
+        # Fill all 27 variables with 1, then program 96 reciprocals.
+        # A nonzero x and y need 48 bytes for all six sums.
+        remaining = 30 if model == "32s" else 24
+        program = [9 if model == "32s" else 232, 32]
+        codes = [key for letter in [*range(65, 91), 190] for key in (49, 71, letter)]
+        codes += program + [69] * 96 + program
+        page.evaluate("async keys => { for (const key of keys) await pressKeys([key]); }", codes)
+        ready(page)
+        check("program", remaining, [missing] * 6, "1")
+        for key in (63, 31, 64, 16):  # 2 ENTER 3 Σ+
+            face_key(page, key, scan=True)
+        expect(page.locator('[data-group="Stack"] [data-register="X"]')).to_have_text("3")
+        check("full", remaining, [missing] * 6, "1")
+    load(page, *initial)
+
+
 def replay_business_scientific(page, model):
     ready(page)
     open_panel(page)
@@ -194,7 +241,7 @@ def replay_business_scientific(page, model):
         face_key(page, 21, scan=True)  # STO A
         face_key(page, 11, scan=True)
         expect(page.locator('[data-register="A"]')).to_have_text("27")
-        expect(page.locator('[data-register="B"]')).to_have_text("0")
+        expect(page.locator('[data-register="B"]')).to_have_text("not allocated")
     if model == "19bii":
         for key in (21, 24, 6, 2):  # Shift MODES, MORE, RPN.
             face_key(page, key, scan=True)
@@ -951,6 +998,8 @@ def replay(browser, path, output):
     with context:
         check_first_start(page, path.stem, output)
         check_fit(page)
+        if path.stem in ("22s", "32s", "32sii"):
+            check_scientific_registers(page, path.stem, output)
         if path.stem == "42s":
             name, state = replay_42s(page)
         elif path.stem in ("32sii", "21s", "19bii"):
