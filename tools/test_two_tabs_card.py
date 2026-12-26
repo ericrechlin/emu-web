@@ -271,7 +271,37 @@ def alone(port):
     return case
 
 
-CASES = {}
+def shortened_names(tabs):
+    """Two changed cards can have the same first 48 characters. Store both in one save."""
+    stem = "A" * 48
+    names = [stem + end for end in ("X.bin", "Y.bin")]
+    updates = """async ([names, texts, time]) => {
+        Mod.FS.mkdirTree(CARD_DIR);
+        for (const [i, name] of names.entries()) {
+            const data = new Uint8Array(32 * 2048);
+            for (const [at, byte] of new TextEncoder().encode(texts[i]).entries()) {
+                data[2 * at] = byte & 15;
+                data[2 * at + 1] = byte >> 4;
+            }
+            Mod.FS.writeFile(cardPath(name), data);
+            Mod.FS.utime(cardPath(name), time, time);
+        }
+        return syncPersist();
+    }"""
+    a = tabs.open("48gx")
+    hold(a)
+    assert a.evaluate(updates, [names, ["BEFOREX", "BEFOREY"], 100])
+    b = tabs.open("48gx")
+    hold(b)
+    assert a.evaluate(updates, [names, ["FIRSTX", "FIRSTY"], 200])
+    assert b.evaluate(updates, [names, ["SECONDX", "SECONDY"], 200])
+    saved = a.evaluate(CARDS, ["FIRSTX", "FIRSTY", "SECONDX", "SECONDY"])
+    saved = {name: texts for name, texts in saved.items() if name.startswith(stem)}
+    assert saved == {names[0]: ["FIRSTX"], names[1]: ["FIRSTY"],
+                     stem + "-1.bin": ["SECONDX"], stem + "-2.bin": ["SECONDY"]}, f"shortened names lost a card: {saved}"
+
+
+CASES = {"shortened-names": shortened_names}
 for port in (1, 2):
     CASES |= {f"port{port}-same": two(port), f"port{port}-same-later-first": two(port, later_first=True),
               f"port{port}-other-calculator": two(port, "48sx"), f"port{port}-other-calculator-later-first": two(port, "48sx", later_first=True),

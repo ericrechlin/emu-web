@@ -971,6 +971,7 @@ function sessionFileSystem(idbfs) {
     const removed = Object.keys(baseline).filter((path) => !local[path]);
     if (!changed.length && !removed.length) return done(null);
     const files = store(db, "readwrite"), taken = [], cards = new Map(), moved = [];
+    const reserved = new Set();
     let failed = false, doubt = false;
     const fail = (err) => {
       if (failed || doubt) return;      // in doubt, the careful way follows and answers
@@ -1035,11 +1036,15 @@ function sessionFileSystem(idbfs) {
         if (!there) ownCards.add(path);
         if (!there || there === sum || there === known && !othersCard()) return put(path);
         const next = (n) => {
-          const copy = `${CARD_DIR}/${cardCopyName(path.split("/").pop(), n)}`;
-          if (Mod.FS.analyzePath(copy).exists) return next(n + 1);
+          let copy;
+          do { copy = cardPath(cardCopyName(cardBase(path), n++)); }
+          while (reserved.has(copy) || Mod.FS.analyzePath(copy).exists);
+          // Other cards in this transaction can have the same shortened
+          // name. Their lookups can run before this one issues its write.
+          reserved.add(copy);
           idbfs.loadRemoteEntry(files, copy, (err, other) => {
             if (err) return fail(err);
-            if (other && cardSum(other.contents) !== sum) return next(n + 1);
+            if (other && cardSum(other.contents) !== sum) return next(n);
             moved.push([path, copy, stored, entry.timestamp]);
             ownCards.add(copy);
             put(copy);
