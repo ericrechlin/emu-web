@@ -3252,10 +3252,13 @@ function placeSnappedLcd(scale) {
   gridLayout = gridBounds();
   if (gridLayout) {
     lcd = gridLayout;
-    visible = true;
-    const bounds = canvas.getBoundingClientRect();
-    scale = bounds.width / canvas.width;
-    scaleY = bounds.height / canvas.height;
+    // Keep the snapped scale. CSS rounding can put a 1× LCD just below one pixel per dot.
+    if (!visible) {
+      const bounds = canvas.getBoundingClientRect();
+      scale = bounds.width / canvas.width;
+      scaleY = bounds.height / canvas.height;
+      visible = true;
+    }
   }
   // END HOSTED ONLY
   if (!visible) return;

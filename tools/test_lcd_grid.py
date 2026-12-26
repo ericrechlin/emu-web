@@ -36,6 +36,20 @@ COMPARE = """() => {
 }"""
 
 
+def check_one_to_one(page):
+    """At one device pixel per dot there is no room for a line. Keep the sharp overlay."""
+    assert page.evaluate("""() => {
+        setZoom('1', false);
+        drawSnappedLcd();
+        const before = lcdCanvas.toDataURL();
+        $('lcd-grid').click();
+        const same = !lcdCanvas.hidden && lcdCanvas.width === 131 && lcdCanvas.height === 64 &&
+            lcdCanvas.toDataURL() === before;
+        $('lcd-grid').click();
+        return same;
+    }"""), '1x changed the HP 48GX LCD with grid lines enabled'
+
+
 def check(browser, args, model, width, height, ratio):
     with browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=ratio) as context:
         page = open_page(context, f"{args.base.rstrip('/')}/?sessions=off#{model}")
@@ -53,6 +67,8 @@ def check(browser, args, model, width, height, ratio):
             return
         assert label.is_visible() and not page.locator("#lcd-grid").is_checked()
         page.locator("#appearancedlg").get_by_text("Close", exact=True).click()
+        if model == "48gx":
+            check_one_to_one(page)
         page.evaluate("setZoom('fit', false)")
         page.wait_for_timeout(400)
         geometry = page.evaluate(COMPARE)
