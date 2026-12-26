@@ -401,11 +401,25 @@ int emuFileOpen(const char *stateFilename, const char *kmlFolder) {
 	return result;
 }
 
+// Until its first pause a new or reset HP-28C reads and writes both memory
+// modules in the first half of pbyRamExt: the core's map gives a module its
+// place by how many are configured before it. Then the second module would find
+// its own, empty half. Give it a copy first, once.
+static void separateModules(void) {
+	const DWORD size = Chipset.Ext1Size;
+	if (Chipset.type != 'P' || !Chipset.Ext1Cfig || !Chipset.Ext2Cfig || !size ||
+		size != Chipset.Ext2Size || RMap[Chipset.Ext1Base] != pbyRamExt) return;
+	const UINT old = SwitchToState(SM_INVALID);
+	if (RMap[Chipset.Ext1Base] == pbyRamExt) CopyMemory(pbyRamExt + size, pbyRamExt, size);
+	SwitchToState(old);						// maps the modules again
+}
+
 EMSCRIPTEN_KEEPALIVE
 int emuFileSave(void) {
 	// szBufferFilename must be set before calling this (open or saveAs).
 	BOOL result = FALSE;
 	if (bDocumentAvail) {
+		separateModules();
 		const BOOL live = SnapshotBegin();
 		if (!live) SwitchToState(SM_INVALID);
 		result = SaveDocument();
@@ -418,6 +432,7 @@ EMSCRIPTEN_KEEPALIVE
 int emuFileSaveAs(const char *newStateFilename) {
 	BOOL result = FALSE;
 	if (bDocumentAvail) {
+		separateModules();
 		const BOOL live = SnapshotBegin();
 		if (!live) SwitchToState(SM_INVALID);
 		_tcscpy(szBufferFilename, newStateFilename);
