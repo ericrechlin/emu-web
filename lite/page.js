@@ -371,23 +371,33 @@
       // after IndexedDB has committed a newer session, this tab's or another's.
       if (fs.analyzePath(path).exists) {
         const stored = +fs.stat(path).mtime;
-        if (!followsStored(copy, stored)) {
-          if (copy.follows?.[0] !== 0) return clearCheckpoint(saved);
-          // A visit without IndexedDB could not name the session it followed.
-          // Resume the database session and keep the independent copy, even if
-          // the browser still refuses writes or the page closes during backup.
-          // The clock can have moved back. Only identical bytes prove
-          // that this copy has already reached the database.
-          const data = bytes(copy.data), previous = fs.readFile(path);
-          if (data.length === previous.length && data.every((byte, i) => byte === previous[i]))
+        if (!copy.follows || !followsStored(copy, stored)) {
+          if (copy.follows?.[0]) return clearCheckpoint(saved);
+          // A visit without IndexedDB could not name the previous session.
+          // Lite 1.0 never recorded it. Keep its choice of the later save,
+          // but a clock change means either one could be independent.
+          const local = bytes(copy.data), previous = fs.readFile(path);
+          if (local.length === previous.length && local.every((byte, i) => byte === previous[i]))
             return clearCheckpoint(saved);
-          const prefix = path.slice(0, path.lastIndexOf(".")) + ".set-aside-local-" + copy.timestamp;
+          const useLocal = !copy.follows && copy.timestamp > stored;
+          const data = useLocal ? previous : local;
+          const time = useLocal ? stored : copy.timestamp;
+          const prefix = path.slice(0, path.lastIndexOf(".")) + ".set-aside-local-" + time;
           let file = prefix + "." + STATE_EXT;
           for (let i = 2; fs.analyzePath(file).exists; ++i) file = prefix + "-" + i + "." + STATE_EXT;
           const name = file.split("/").pop();
           otherSave = { name, data, pending: true };
-          persistBytes("sessions/" + name, data, copy.timestamp).then(ok => {
-            if (!ok) return;
+          addOwnTimes(path, copy.timestamp);
+          // Commit both files together. An abort leaves the old database
+          // session and the original checkpoint in their respective stores.
+          fs.writeFile(file, data);
+          fs.utime(file, time, time);
+          if (useLocal) {
+            fs.writeFile(path, local);
+            fs.utime(path, copy.timestamp, copy.timestamp);
+          }
+          syncPersist().then(ok => {
+            if (!ok || (useLocal && savedElsewhere.has(path))) return;
             otherSave.pending = false;
             clearCheckpoint(saved);
           }).catch(error => console.warn("Could not back up the checkpoint", error));
