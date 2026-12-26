@@ -673,9 +673,17 @@ def check_focus(page):
     expect(screen).to_have_css("outline-style", "none")
     for button, window in (("settings-link", "settings"), ("about-link", "about")):
         page.locator(f"#{button}").click()
-        expect(page.locator(f"#{window}")).to_be_visible()
+        dialog = page.locator(f"#{window}")
+        expect(dialog).to_be_visible()
+        # The browser can return focus to the screen before the queued close
+        # event. Let the toolbar's focus handler finish before the next test.
+        dialog.evaluate("""d => {
+          d.closeSeen = false;
+          d.addEventListener("close", () => { d.closeSeen = true; }, {once: true});
+        }""")
         page.keyboard.press("Escape")
-        expect(page.locator(f"#{window}")).to_be_hidden()
+        expect(dialog).to_be_hidden()
+        expect(dialog).to_have_js_property("closeSeen", True)
         expect(screen).to_be_focused()
     # Opened from the keyboard, a window gives the focus back to its button.
     page.locator("#about-link").focus()
