@@ -464,6 +464,8 @@ test('Firefox numbers ;, = and - like the other browsers', () => {
 function saved42() {
   const tab = fixture();
   tab.run(`
+    const atob = text => { if (text !== 'Ag==') throw Error('invalid state'); return '\\x02'; };
+    const btoa = text => { if (text !== '\\x02') throw Error('invalid state'); return 'Ag=='; };
     const localStorage = Object.create({
       getItem(k) { return this[k] ?? null; }, setItem(k,v) { this[k]=v; }, removeItem(k) { delete this[k]; }
     });
@@ -471,12 +473,12 @@ function saved42() {
     storageReady = true;
     C.docAvail = () => true;
     const key = checkpointKey(EMU, '42S'), path = sessionPath('42S');
-    let modified = 100;
+    const stamps = new Map([[path, 100]]);
     Mod.FS.writeFile(path, Uint8Array.of(1));
-    Mod.FS.stat = () => ({mtime: new Date(modified)});
-    Mod.FS.utime = (file, a, m) => { modified=m; };
-    Mod.FS.analyzePath = file => ({exists: file===path, object: {mtime: modified}});
-    addOwnTimes(path, modified);
+    Mod.FS.stat = file => ({mtime: new Date(stamps.get(file))});
+    Mod.FS.utime = (file, a, m) => stamps.set(file, m);
+    Mod.FS.analyzePath = file => ({exists: stamps.has(file), object: {mtime: stamps.get(file)}});
+    addOwnTimes(path, 100);
   `);
   return tab;
 }
@@ -484,13 +486,12 @@ function saved42() {
 test('a second restore after a failed write keeps the only durable copy', async () => {
   const {run} = saved42();
   await run(`
-    const atob = () => String.fromCharCode(2), btoa = () => 'Ag==';
     Mod.FS.syncfs = (_, done) => done(Error('quota'));
     Mod.sessionFiles = {timeOf: () => 100, fromElsewhere: async () => null};
     writeCheckpoint(key, Uint8Array.of(2), 200, '100');
-    restoreCheckpoints();
-    persistQueue
   `);
+  assert.equal(run('storedCheckpoint(key).timestamp'), 200);
+  await run('restoreCheckpoints(); persistQueue');
   assert.equal(run('Mod.FS.readFile(path)[0]'), 2);
   assert.equal(run('storedCheckpoint(key).timestamp'), 200);
   await run(`
@@ -501,7 +502,7 @@ test('a second restore after a failed write keeps the only durable copy', async 
   `);
   assert.equal(run('storedCheckpoint(key)?.timestamp'), 200);
   await run(`
-    modified = 100;
+    stamps.set(path, 100);
     Mod.FS.writeFile(path, Uint8Array.of(1));
     Mod.FS.syncfs = (_, done) => done(null);
     restoreCheckpoints();
@@ -634,7 +635,7 @@ test('terminal keys, clickable hints and short keyboard pastes queue a save', as
   const paste = queued();
   assert.match(tab.api.status(), /pasted 1/);
   assert.deepEqual({dos,hint,paste}, {dos:true,hint:true,paste:true});
-  assert.equal(replace, false);
+  assert.equal(replace, null);
   assert.ok(run('prompted'));
 });
 
