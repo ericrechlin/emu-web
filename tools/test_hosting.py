@@ -447,7 +447,8 @@ def main():
                     up.mkdir(exist_ok=True)
                     (up / name).write_bytes(alt)
                     alt_sha = hashlib.sha256(alt).hexdigest()
-                    bundled = json.loads((pkg / "bundled-roms" / "emu42" / "index.json").read_text())["roms"][name]
+                    index, = (pkg / "bundled-roms" / "emu42").glob("*index.json")
+                    bundled = json.loads(index.read_text())["roms"][name]
                     port = env.static()
                     base = f"http://127.0.0.1:{port}"
                     url = f"{base}/sub/emu-web/?emu=emu42"

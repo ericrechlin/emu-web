@@ -19,11 +19,9 @@ The steps:
 1. Release N is loaded.
 2. The server switches to N+1 and the page is reloaded once. The new faceplate
    must show (green on the calculator), it must have been requested by its
-   content (?sha=), and the page's file cache must hold only the new copy.
+   content (a hash in the name), and the page's file cache must hold only the new copy.
 3. A second reload of the unchanged N+1 must download nothing. The only
-   requests are the entry page, coi-sw.js and the lists of files with their
-   hashes (catalog.json, assets.json, index.json), each answered 304. No
-   versioned or hashed URL reaches the host.
+   requests are the entry page and service worker, each answered 304.
 
 Scenarios, each in its own fresh browser profile:
   portal           the portal's headers; no isolation headers, so coi-sw.js
@@ -31,9 +29,8 @@ Scenarios, each in its own fresh browser profile:
   portal-isolated  the portal's headers plus the isolation headers (the
                    release .htaccess honored), no service worker
   stale-entry      a host that keeps every file for a year, the entry page
-                   included, and N+1 opened as a new visit rather than a
-                   reload: the lists of files still revalidate, so the new
-                   faceplate shows even under the older entry page
+                   included. A new visit keeps the complete older version
+                   until a reload brings the new one.
 
 Needs make all (build/emu48) and web/bundled-roms (tools/fetch-bundled-roms.py).
 Exit 0 only if every check passed.
@@ -66,16 +63,16 @@ PAGE_FILES = ["index.html", "style.css", "app.js", "printer82240.js", "real82240
 
 def stage(root, build_id, new_face):
     """A release folder with the page files copied and stamped. Release N
-    copies what the HP 50g uses and dates its files 20 days back. N+1
-    links the tree, which is dated now."""
+    copies what the HP 50g uses and dates its files 20 days back."""
     root.mkdir(parents=True)
     copy = not new_face
-    place = (lambda src, dst: shutil.copytree(src, dst) if src.is_dir() else shutil.copy2(src, dst)) \
-        if copy else (lambda src, dst: dst.symlink_to(src))
+    def place(src, dst):
+        if src.is_dir():
+            shutil.copytree(src, dst)
+        else:
+            shutil.copy2(src, dst)
     for name in PAGE_FILES:
         shutil.copy2(WEB / name, root / name)
-    subprocess.run([sys.executable, "-I", str(ROOT / "tools/stamp-release.py"), str(root), build_id],
-                   check=True, stdout=subprocess.DEVNULL)
     (root / "build").mkdir()
     for target in ("emu48", "printer"):
         (root / "build" / target).mkdir()
@@ -88,7 +85,7 @@ def stage(root, build_id, new_face):
     calculators.mkdir()
     for family in (WEB / "calculators").iterdir():
         if family.name != FAMILY:
-            (calculators / family.name).symlink_to(family)
+            place(family, calculators / family.name)
     own = calculators / FAMILY
     own.mkdir()
     for item in (WEB / "calculators" / FAMILY).iterdir():
@@ -102,6 +99,8 @@ def stage(root, build_id, new_face):
     assets = json.loads((WEB / "calculators" / FAMILY / "assets.json").read_text())
     assets[FACE].update(bytes=len(face), sha256=hashlib.sha256(face).hexdigest())
     (own / "assets.json").write_text(json.dumps(assets, indent=1))
+    subprocess.run([sys.executable, "-I", str(ROOT / "tools/stamp-release.py"), str(root), build_id],
+                   check=True, stdout=subprocess.DEVNULL)
     if copy:                             # release N has been up for 20 days
         old = time.time() - 20 * 86400
         for path in root.rglob("*"):
@@ -203,12 +202,10 @@ def cached_face(page):
     }""")
 
 
-def run(pw, name, base, evidence, results):
+def run(pw, name, base, evidence, results, old_sha, new_sha):
     isolation = name != "portal"
     site = Site(isolation, year_for_all=name == "stale-entry")
     site.root = base / "N"
-    old_sha = json.loads((base / "N/calculators" / FAMILY / "assets.json").read_text())[FACE]["sha256"]
-    new_sha = json.loads((base / "N1/calculators" / FAMILY / "assets.json").read_text())[FACE]["sha256"]
     profile = tempfile.mkdtemp(prefix="cache-profile-", dir=base)
     ctx = pw.chromium.launch_persistent_context(profile, headless=True, viewport={"width": 1000, "height": 1000})
     checks = []
@@ -233,18 +230,19 @@ def run(pw, name, base, evidence, results):
         if name == "stale-entry":
             page.goto("about:blank")                              # a new visit, entry page from the cache
             page.goto(url, wait_until="domcontentloaded")
-        else:
-            page.reload(wait_until="domcontentloaded")            # reload once
+            count = show_face(page, want_green=False)
+            stamp = page.evaluate("BUILD")
+            check("the cached page uses its original faceplate",
+                  stamp == "release-n" and count < 500 and cached_face(page) == [old_sha], stamp)
+            check("the cached page did not fetch the new faceplate", not any(new_sha[:16] in p for p, _ in site.log))
+        page.reload(wait_until="domcontentloaded")
         count = show_face(page, want_green=True)
         check("one reload shows the new faceplate", count > 20000, f"{count} green pixels")
         stamp = page.evaluate("document.querySelector('meta[name=\"emu-web-build\"]').content")
-        if name == "stale-entry":
-            check("the entry page came from the browser cache", stamp == "release-n", stamp)
-        else:
-            check("the entry page is release N+1", stamp == "release-n1", stamp)
+        check("the entry page is release N+1", stamp == "release-n1", stamp)
         face_requests = [p for p, _ in site.log if FACE in p]
         check("the new faceplate was requested by its content",
-              any(f"sha={new_sha[:16]}" in p for p in face_requests), face_requests)
+              any(f"/{new_sha[:16]}-{FACE}" in p for p in face_requests), face_requests)
         page.wait_for_timeout(1000)
         check("the old faceplate left the page's file cache", cached_face(page) == [new_sha], cached_face(page))
         if evidence:
@@ -259,13 +257,9 @@ def run(pw, name, base, evidence, results):
         count = show_face(page, want_green=True)
         page.wait_for_timeout(1500)
         check("the second reload shows the new faceplate", count > 20000, f"{count} green pixels")
-        lists = ("/catalog.json", "/assets.json", "/index.json")
-        allowed = lambda p: p.split("?")[0] in ("/", "/index.html", "/coi-sw.js") or p.split("?")[0].endswith(lists)
+        allowed = lambda p: p.split("?")[0] in ("/", "/index.html") or p.endswith("-coi-sw.js")
         check("the second reload downloads nothing",
               all(code == 304 for _, code in site.log) and all(allowed(p) for p, _ in site.log), site.log)
-        check("no versioned or hashed file URL reaches the host",
-              not any("sha=" in p or (("v=" in p) and not p.split("?")[0].endswith(lists)) for p, _ in site.log),
-              [p for p, _ in site.log if "v=" in p or "sha=" in p])
     except Exception as e:                                        # a hang is a failure
         check("completes", False, str(e)[:300])
     finally:
@@ -291,12 +285,17 @@ def main():
         old = stage(base / "N", "release-n", new_face=False)
         new = stage(base / "N1", "release-n1", new_face=True)
         assert old != new
+        # Keep the old URLs available to a tab that still has the old page.
+        for path in (base / "N").rglob("*"):
+            target = base / "N1" / path.relative_to(base / "N")
+            if path.is_file() and not target.exists():
+                shutil.copy2(path, target)
         names = ["portal", "portal-isolated", "stale-entry"]
         if args.only:
             names = [n for n in names if n in args.only.split(",")]
         with sync_playwright() as pw:
             for name in names:
-                run(pw, name, base, args.evidence, results)
+                run(pw, name, base, args.evidence, results, old, new)
     finally:
         if not args.keep:
             shutil.rmtree(base, ignore_errors=True)

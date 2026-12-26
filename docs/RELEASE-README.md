@@ -82,18 +82,17 @@ service workers. Safari, nginx, IIS and Netlify were not tested.
 
 ## Upgrading a hosted copy
 
-Prepare the complete new site directory before switching it into place.
-Configure the host to revalidate the entry page (including directory URLs)
-and `coi-sw.js`. The release files include sample cache rules. If a CDN
-caches the app assets, include query strings in its cache key. The entry
-page stamps its resource URLs with the release revision, and the page asks
-for each faceplate, keyboard map and ROM by its SHA-256 (`?sha=`), so a
-browser never shows an older release's copy and downloads nothing again
-while a file is unchanged. The lists of files with their hashes
-(`catalog.json`, `assets.json`, `bundled-roms/*/index.json`) are always
-revalidated. Replace the site's files together. Upgrading at the
-same origin keeps the browser's stored calculators, ROMs and settings where
-the new release still reads them.
+Copy the new files into the same directory, keeping the old files for
+open tabs, and replace `index.html` last. Configure the host to revalidate
+the entry page on each visit, including directory URLs. The names of
+scripts, engines, catalogs, faceplates and ROMs include the first 16 digits
+of their SHA-256 so each page loads its own files. The full hashes are in
+`SHA256SUMS`.
+
+Reload the page to use the new version. If the old files have already
+been removed and a calculator fails to start, reload the page in that tab.
+Keeping the same origin preserves the browser's saved calculators, ROMs
+and settings.
 
 ## Starting a calculator
 

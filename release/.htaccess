@@ -13,11 +13,10 @@ AddType text/javascript .js
 AddType text/plain .kml .kmi
 
 # Entry documents revalidate on the next visit so new deployments are picked up.
-# Other assets include ?v=<build-id> (tools/stamp-release.py), and the page
-# asks for faceplates, keyboard maps and ROMs by their SHA-256 (?sha=). Their
-# URLs change with each release, so hosts may cache them indefinitely.
+# Resource filenames include a hash of the file (tools/stamp-release.py).
+# The original worker name is retained here for upgrades from 1.0.
 <IfModule mod_headers.c>
-  <FilesMatch "^(index\.html|coi-sw\.js)$">
+  <FilesMatch "^(index\.html|([0-9a-f]{16}-)?coi-sw\.js)$">
     Header always set Cache-Control "no-cache"
   </FilesMatch>
 </IfModule>

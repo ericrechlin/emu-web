@@ -64,7 +64,7 @@ VERSION = """async () => { const sum = async data => [...new Uint8Array(await cr
   const found = { script: [...document.scripts].map(s => s.src.split('/').pop()).filter(Boolean).join(' '), worker: Boolean(navigator.serviceWorker?.controller) };
   for (let i = 0; i < localStorage.length; i++) { const key = localStorage.key(i), value = localStorage.getItem(key);
     if (/71/.test(key)) found[key] = value.length < 200 ? value : `${value.slice(0, 13)} ${value.length} ${globalThis.crypto?.subtle ? await sum(new TextEncoder().encode(value)) : ''}`; }
-  if (location.protocol === 'http:') found.wasm = await sum(await (await fetch('build/emu71/emu71.wasm')).arrayBuffer());
+  if (location.protocol === 'http:') found.wasm = await sum(await (await fetch(vurl('build/emu71/emu71.wasm'))).arrayBuffer());
   return JSON.stringify(found); }"""
 
 
@@ -145,7 +145,7 @@ class Look:
             say("version:", version)
             if not self.args.lite:      # the same address served the other version before
                 folder = self.args.new if self.args.stage == "open" else self.args.old
-                expected = re.search(r"app\.js\?v=\w+", (folder / "index.html").read_text())[0]
+                expected = re.search(r'(?<=src=")(?:[a-f0-9]{16}-app\.js|app\.js\?v=\w+)', (folder / "index.html").read_text())[0]
                 assert expected in version, f"THE WRONG VERSION RUNS, not {expected}"
             try:
                 ready(self.page, self.args, first=self.listen)

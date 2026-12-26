@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Archive the static site and corresponding source, each file with the time of its last change."""
 from pathlib import Path
+import re
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -12,20 +13,21 @@ NOTICES = "tools/artifact_notices.py"
 
 def site_time(times, rel):
     """The time of a file of the site, by its path there."""
+    rel = rel.with_name(re.sub(r"^[0-9a-f]{16}-", "", rel.name))
     if rel.parts[0] == "build":
         return times.newest(times.engine(rel.parts[1]))
     if rel.parts[0] == "bundled-roms":
         return times.date(Path("web") / rel)
     if rel.parts[0] == "LICENSES":
         return license_time(times, rel.name)
-    if rel.name in {"index.html", "BUILD-INFO.txt"}:
-        return times.head   # both name the commit, so each commit changes them
+    if rel.name in {"index.html", "BUILD-INFO.txt", "SHA256SUMS"}:
+        return times.head   # all three depend on the commit
     if rel.name == "BUNDLED-ROMS.txt":
-        return times.newest([ROMS, "tools/package-release.sh"])
+        return times.newest([ROMS, "tools/package-release.sh", "tools/stamp-release.py"])
     if rel.name == "ROM-MANIFEST.txt":
         patches = [p for p in times.paths if p.parts[:2] == ("web", "calculators") and
                    (p.suffix.lower() in {".gpatch", ".pat"} or p.name.lower().startswith("patch."))]
-        return times.newest([ROMS, "tools/package-release.sh", *patches])
+        return times.newest([ROMS, "tools/package-release.sh", "tools/stamp-release.py", *patches])
     return times.date(next(p for p in [Path("web") / rel, Path("release") / rel,
                            Path("docs/RELEASE-README.md") if rel.name == "README.md" else rel]
                            if str(p) in times.dates and p.is_file()))

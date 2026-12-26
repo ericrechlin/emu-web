@@ -54,7 +54,6 @@ STAGE="$OUT/$NAME"
 mkdir -p "$STAGE/build"
 cp web/index.html web/style.css web/app.js web/printer82240.js web/real82240b.png \
 	web/real82240b-switch-off.png web/real82240b-light-off.png web/sha256.js web/coi-sw.js "$STAGE/"
-python3 -I tools/stamp-release.py "$STAGE" "$COMMIT" "$VERSION"
 cp -r web/calculators "$STAGE/calculators"
 for t in $TARGETS; do
 	mkdir -p "$STAGE/build/$t"
@@ -127,6 +126,7 @@ if roms:
     for r in roms:
         print(f"# bundled-roms/{r['family']}/{r['rom']}  {r['bytes']}  {r['sha256']}  {r['source']}")
 PY
+python3 -I tools/stamp-release.py "$STAGE" "$COMMIT" "$VERSION"
 python3 -I tools/archive-release.py "$STAGE"
 python3 -I tools/test_release_times.py "$OUT/$NAME.zip" "$OUT/$NAME-source.zip"
 python3 -I tools/check_artifact_notices.py --hosted "$OUT/$NAME.zip" --source "$OUT/$NAME-source.zip"

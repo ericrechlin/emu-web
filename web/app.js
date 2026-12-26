@@ -18,17 +18,23 @@ function writePref(key, value) {
 }
 
 const FAMILIES = LITE ? [LITE.family] : ["emu42", "emu48", "emu28", "emu71"];
-// The package stamps the HTML and its resource URLs from the same revision.
-// Request engine files and calculator assets with that revision so browser
-// caches cannot reuse a response from an older package on startup.
+// A release names its files by content. A tab opened before an update can
+// still start a new family using the engines and catalogs of its own page.
 const BUILD = document.querySelector('meta[name="emu-web-build"]')?.content || "";
-const vurl = (u) => BUILD && !u.startsWith("data:") ? u + (u.includes("?") ? "&" : "?") + "v=" + encodeURIComponent(BUILD) : u;
+const releaseFiles = JSON.parse(document.querySelector('meta[name="emu-web-files"]')?.content || "null");
+function vurl(path, sha) {
+  if (!releaseFiles || path.startsWith("data:")) return path;
+  const prefix = sha?.slice(0, 16) || releaseFiles[path];
+  if (!prefix) throw new Error(`Missing release file: ${path}`);
+  const start = path.lastIndexOf("/") + 1;
+  return path.slice(0, start) + prefix + "-" + path.slice(start);
+}
 // A URL that names its release or its content never changes what it serves:
 // take it from the browser cache without asking the host (force-cache), and
 // ask once more past the cache (reload) if that copy is an error or fails
 // its check. Other URLs are fetched as usual.
 async function fetchVersioned(url, good = (response) => response.ok) {
-  if (!/[?&](v|sha)=/.test(url)) return fetch(url);
+  if (!releaseFiles && !/[?&](v|sha)=/.test(url)) return fetch(url);
   const cached = await fetch(url, { cache: "force-cache" });
   if (await good(cached.clone())) return cached;
   return fetch(url, { cache: "reload" });
@@ -521,7 +527,7 @@ async function retryIsolation() {
     if ("serviceWorker" in navigator) {
       const regs = await navigator.serviceWorker.getRegistrations();
       const scope = new URL("./", location.href).href;
-      const script = new URL("coi-sw.js", scope).href;
+      const script = new URL(vurl("coi-sw.js"), scope).href;
       for (const reg of regs) {
         const worker = reg.installing || reg.waiting || reg.active;
         if (reg.scope === scope && worker?.scriptURL === script) await reg.unregister();
@@ -570,7 +576,7 @@ function loadEngine(family) {
     const mod = await factory({
       print: (t) => console.log("[wasm]", t),
       printErr: (t) => console.warn("[wasm]", t),
-      locateFile: (file, dir) => vurl((dir || "") + file),
+      locateFile: (file, dir) => releaseFiles ? vurl(`build/${family}/${file}`) : (dir || "") + file,
       instantiateWasm(imports, receive) {
         const instance = new WebAssembly.Instance(compiled, imports);
         receive(instance, compiled);
@@ -669,12 +675,10 @@ function coopKick() {
 }
 
 // ---- filesystem ---------------------------------------------------------
-// The lists of files and their SHA-256 (catalog.json, assets.json,
-// bundled-roms/<emu>/index.json) always revalidate with the site, so after an
-// update the page learns the new hashes even if a host or browser kept an
-// older entry page. They are small; an unchanged one costs a 304.
+// A packaged page pins the catalogs by name. In the source tree the names
+// stay the same across edits, so revalidate on each visit.
 async function fetchJson(url) {
-  const r = await fetch(url, { cache: "no-cache" });
+  const r = releaseFiles ? await fetchVersioned(url) : await fetch(url, { cache: "no-cache" });
   if (!r.ok) throw Object.assign(new Error(`${url.split("?")[0]} could not be loaded (HTTP ${r.status})`), { status: r.status });
   // Firefox hands over the half of a file whose connection broke.
   return r.json().catch((error) => { throw error instanceof SyntaxError ? new Error("the connection was interrupted") : error; });
@@ -823,16 +827,14 @@ async function fetchAsset(path, info, label) {
       return cached;
     }
   }
-  // A listed file is requested by its content (?sha=): a new faceplate,
-  // script or ROM has a new URL, so no HTTP cache can answer with the old one.
-  const url = vurl(path);
+  const url = vurl(path, info?.sha256);
   const matches = async (response) => {
     if (!response.ok) return false;
     if (!info) return true;
     const body = new Uint8Array(await response.arrayBuffer());
     return body.length === info.bytes && await sha256Hex(body) === info.sha256;
   };
-  const r = await fetchVersioned(info ? `${url}${url.includes("?") ? "&" : "?"}sha=${info.sha256.slice(0, 16)}` : url, matches)
+  const r = await fetchVersioned(!releaseFiles && info ? `${url}?sha=${info.sha256.slice(0, 16)}` : url, matches)
     .catch((error) => { throw new Error(`${label} could not be loaded: ${loadProblem(error)}`); });
   if (!r.ok) throw new Error(`${label} could not be loaded (HTTP ${r.status})`);
   const bytes = new Uint8Array(await r.arrayBuffer());

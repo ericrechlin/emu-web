@@ -81,8 +81,13 @@ def main():
     expected = {}
     if args.expect_bundled:
         manifest = json.loads(args.expect_bundled.read_text())
-        expected = {f"bundled-roms/{r['family']}/{r['rom']}": r for r in manifest["roms"]}
         by_rel = {rel(n): d for n, d in files}
+        stamped = "SHA256SUMS" in by_rel and "index.html" in by_rel
+        expected = {}
+        for r in manifest["roms"]:
+            prefix = r["sha256"][:16] + "-" if stamped else ""
+            expected[f"bundled-roms/{r['family']}/{prefix}{r['rom']}"] = r
+        indexes = set()
         report["bundled"] = []
         report["bundled_errors"] = []
         for path, r in sorted(expected.items()):
@@ -96,7 +101,16 @@ def main():
                 refs.append((path, data))
         for fam in sorted({r["family"] for r in manifest["roms"]}):
             want = {r["rom"]: {"bytes": r["bytes"], "sha256": r["sha256"]} for r in manifest["roms"] if r["family"] == fam}
-            idx = by_rel.get(f"bundled-roms/{fam}/index.json")
+            folder = f"bundled-roms/{fam}/"
+            if stamped:
+                valid = [path for path, data in by_rel.items() if path.startswith(folder)
+                         and path.endswith("-index.json")
+                         and path == folder + hashlib.sha256(data).hexdigest()[:16] + "-index.json"]
+                index = valid[0] if len(valid) == 1 else None
+            else:
+                index = folder + "index.json"
+            indexes.add(index)
+            idx = by_rel.get(index)
             if idx is None or json.loads(idx).get("roms") != want:
                 report["bundled_errors"].append(f"bundled-roms/{fam}/index.json does not list exactly the pinned ROMs")
         if "ROMS-NOTICE.txt" not in by_rel:
@@ -106,7 +120,7 @@ def main():
             if f"{r['sha256']}  {path}" not in listing:
                 report["bundled_errors"].append(f"BUNDLED-ROMS.txt lacks '{r['sha256']}  {path}'")
         for n, _ in files:
-            if rel(n).startswith("bundled-roms/") and rel(n) not in expected and not rel(n).endswith("/index.json"):
+            if rel(n).startswith("bundled-roms/") and rel(n) not in expected and rel(n) not in indexes:
                 report["bundled_errors"].append(f"unexpected file in bundled-roms/: {rel(n)}")
     for name, data in files:
         if rel(name) in expected:

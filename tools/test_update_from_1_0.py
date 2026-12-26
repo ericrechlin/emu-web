@@ -6,22 +6,25 @@
 OLD and NEW are the unpacked packages with the file dates of their ZIP files: a browser asks for
 a file again by its date. The server answers like the hpcalc.org portal (test_update_cache.py):
 scripts may be kept for a week, the entry page has no rule, so a browser may use its copy for a
-tenth of the page's age. That gives a visit after the update the old page, with new files for
-all that the browser does not have.
+tenth of the page's age. Installing the new files over 1.0 must leave that cached page intact.
 
 reload    the page is loaded again: this version runs, and the calculator is there
 visit     the browser is started again and the address opened. The old page or the new one runs, whole,
           with the calculator; another calculator that was never opened before starts too; after one
           reload this version runs, with both calculators
-Each with and without the isolation headers (without them coi-sw.js controls the page).
+tab left open    the first page stays open through the update and starts the other calculator
+Each with and without the isolation headers (without them the service worker controls the page).
 """
 import argparse
+import filecmp
+import hashlib
 import re
 import shutil
 import sys
 import tempfile
 import time
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 from playwright.sync_api import sync_playwright
 
@@ -35,6 +38,18 @@ MARKS = ("index.html", "app.js", "build/emu42/emu42.wasm", "build/emu28/emu28.wa
 
 def build_of(folder):
     return re.search(r'emu-web-build" content="(\w+)"', (folder / "index.html").read_text(encoding="utf-8"))[1]
+
+
+def check_requests(site, expected):
+    """Every response with new bytes, including requests by the engine's workers."""
+    for url, code in site.log:
+        if code == 304:
+            continue
+        assert code == 200, f"HTTP {code} for {url}"
+        name = unquote(urlsplit(url).path).lstrip("/") or "index.html"
+        path = expected / name
+        assert path.is_file() and filecmp.cmp(path, site.root / name, shallow=False), (
+            f"page {build_of(expected)[:8]} received another version of {url}")
 
 
 class Visit:
@@ -84,10 +99,10 @@ def run(kind, args, builds, model, isolated, how):
         build = visit.started("1.0")
         assert build == builds["old"], f"VOID: 1.0 is build {build[:8]}"
         put(visit.page, "123")
-        site.root, site.log = args.new, []
+        site.root, site.log = args.overlay, []
         if how == "reload":
             visit.page.reload(wait_until="domcontentloaded")
-        else:
+        elif how == "visit":
             visit.page.close(run_before_unload=True)
             ctx.close()
             ctx = kind.launch_persistent_context(profile, viewport=dict(width=1100, height=900))
@@ -97,11 +112,12 @@ def run(kind, args, builds, model, isolated, how):
         text = f"{'the new' if build == builds['new'] else 'the old'} page runs, entry page {entry or 'from the browser'}"
         assert build in builds.values(), f"an unknown build runs: {build!r}"
         assert value(visit.page) == "123", f"{text}, but the calculator shows {value(visit.page)!r}"
-        if how == "visit":
-            site.log = []
+        if how != "reload":
             visit.page.locator("#calc").select_option("emu48/48GX")
             visit.started(f"{text}; then a 48GX, never opened before", model="48GX")
             put(visit.page, "456")
+            check_requests(site, args.old if build == builds["old"] else args.new)
+            site.log = []
             visit.page.reload(wait_until="domcontentloaded")
             build = visit.started("the reload after the visit")
             assert value(visit.page) == "456", f"after the reload the 48GX shows {value(visit.page)!r}"
@@ -109,6 +125,7 @@ def run(kind, args, builds, model, isolated, how):
             visit.started("the first calculator again", model=model.upper())
             assert value(visit.page) == "123", f"after the reload the {model} shows {value(visit.page)!r}"
         assert build == builds["new"], f"{text}: a reload does not bring this version, {build[:8]} runs"
+        check_requests(site, args.new)
         return text
     finally:
         ctx.close()
@@ -127,16 +144,24 @@ def main():
     builds = {name: build_of(folder) for name, folder in (("old", args.old), ("new", args.new))}
     failed = passed = 0
     for name in MARKS:
+        if not (args.new / name).exists() and name != "index.html":
+            path = args.new / name
+            stamped, = path.parent.glob("?" * 16 + "-" + path.name)
+            assert stamped.name.startswith(hashlib.sha256(stamped.read_bytes()).hexdigest()[:16])
+            continue  # A new name cannot get a 304 for the old file.
         dates = [(folder / name).stat().st_mtime for folder in (args.old, args.new)]
         print(f"  {name}: {' and '.join(time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime(date)) for date in dates)}", flush=True)
         if int(dates[1]) <= int(dates[0]):
             print(f"VOID {name}: the new one is not newer, a browser would keep the old one", flush=True)
             return 1
-    with sync_playwright() as playwright:
+    with tempfile.TemporaryDirectory() as folder, sync_playwright() as playwright:
+        args.overlay = Path(folder)
+        for release in (args.old, args.new):
+            shutil.copytree(release, args.overlay, dirs_exist_ok=True)
         kind = getattr(playwright, args.browser)
         for model in ("42s", "28c"):
             for isolated in (True, False):
-                for how in ("reload", "visit"):
+                for how in ("reload", "visit", "tab left open"):
                     what = f"{args.browser}, {model}, {'isolation headers' if isolated else 'coi-sw.js'}, {how}"
                     if args.only not in what:
                         continue
