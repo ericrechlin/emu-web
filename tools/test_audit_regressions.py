@@ -285,6 +285,20 @@ class BrowserReview(unittest.TestCase):
         }""")
         self.assertEqual(listed, 256)
 
+    def test_saved_calculator_keeps_all_256_breakpoints(self):
+        page = self.open("42S")
+        page.evaluate("""() => {
+            for (let at = 0; at < 256; at++) cc("emuDbgBpAdd", "number", ["number", "number"], [1, 0x1000 + at]);
+        }""")
+        addresses = "JSON.parse(Mod.UTF8ToString(Mod._emuDbgDescribe())).bps.map(b => b.addr)"
+        expected = [f"{at:05X}" for at in range(0x1000, 0x1100)]
+        self.assertEqual(page.evaluate(addresses), expected)
+        self.assertEqual(page.evaluate("C.fileSaveAs('/tmp/full.e42')"), 1)
+        page.evaluate("cc('emuDbgBpClear', null, [], [])")
+        self.assertEqual(page.evaluate(addresses), [])
+        self.assertEqual(page.evaluate("C.fileOpen('/tmp/full.e42', '')"), 1)
+        self.assertEqual(page.evaluate(addresses), expected)
+
     def test_long_text_is_pasted_whole(self):
         # Emu48 for Windows pastes text of any length; the page cut it after 4000 bytes.
         page = self.open("48GX")

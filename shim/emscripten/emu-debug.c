@@ -128,33 +128,17 @@ VOID DisableDebugger(VOID) {
 VOID LoadBreakpointList(HANDLE hFile)		// NULL = clear breakpoint list
 {
 	DWORD lBytesRead = 0;
+	WORD count, size;
+	wBreakpointCount = 0;
+	if (!hFile) return;
+	ReadFile(hFile, &count, sizeof(count), &lBytesRead, NULL);
+	if (lBytesRead != sizeof(count) || count > ARRAYSIZEOF(sBreakpoint)) return;
+	ReadFile(hFile, &size, sizeof(size), &lBytesRead, NULL);
+	if (lBytesRead != sizeof(size) || size != sizeof(sBreakpoint[0])) return;
 
-	// read number of breakpoints
-	if (hFile) ReadFile(hFile, &wBreakpointCount, sizeof(wBreakpointCount), &lBytesRead, NULL);
-
-	// breakpoints found
-	if (lBytesRead == sizeof(wBreakpointCount) && wBreakpointCount < ARRAYSIZEOF(sBreakpoint))
-	{
-		WORD wBreakpointSize;
-
-		// read size of one breakpoint
-		ReadFile(hFile, &wBreakpointSize, sizeof(wBreakpointSize), &lBytesRead, NULL);
-		if (lBytesRead == sizeof(wBreakpointSize) && wBreakpointSize == sizeof(sBreakpoint[0]))
-		{
-			// read breakpoints
-			ReadFile(hFile, sBreakpoint, wBreakpointCount * sizeof(sBreakpoint[0]), &lBytesRead, NULL);
-			_ASSERT(lBytesRead == wBreakpointCount * sizeof(sBreakpoint[0]));
-		}
-		else								// changed breakpoint structure
-		{
-			wBreakpointCount = 0;			// clear breakpoint list
-		}
-	}
-	else									// no breakpoints or buffer too small
-	{
-		wBreakpointCount = 0;				// clear breakpoint list
-	}
-	return;
+	// A full table is valid. Never enable a partially read list.
+	ReadFile(hFile, sBreakpoint, count * size, &lBytesRead, NULL);
+	if (lBytesRead == count * size) wBreakpointCount = count;
 }
 
 BOOL SaveBreakpointList(HANDLE hFile)
