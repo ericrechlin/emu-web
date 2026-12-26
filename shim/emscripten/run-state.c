@@ -18,7 +18,6 @@
 // Linked with --wrap=SwitchToState, --wrap=SuspendDebugger and
 // --wrap=WaitForSleepState (Makefile): every caller outside engine.c passes here.
 #include "core/pch.h"
-#include "emu.h"
 #include <emscripten.h>
 #include "core/scaleemu.h"
 #include "run-state.h"
