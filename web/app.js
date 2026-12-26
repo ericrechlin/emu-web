@@ -1258,7 +1258,9 @@ window.addEventListener("pagehide", () => {
 function sessionFileSystem(idbfs) {
   let baseline, mounted;
   // BEGIN HOSTED ONLY
-  const copies = new Map(), imageSums = new Map();
+  // A rewrite of the same bytes advances the local mtime only. Check the
+  // next edit against the time actually stored for the image or journal.
+  const copies = new Map(), savedImages = new Map();
   function closingImages() {
     const fs = Mod.FS, images = [];
     for (const folder of [SD_DIR, HPIL_DIR]) {
@@ -1274,7 +1276,7 @@ function sessionFileSystem(idbfs) {
       }
       for (const root of roots) {
         const parts = imageParts(root).map(suffix => {
-          const path = root + suffix, known = imageSums.get(path);
+          const path = root + suffix, known = savedImages.get(path)?.sum;
           if (!fs.analyzePath(path).exists) return { suffix, known };
           const { mtime, mode } = fs.stat(path);
           return { suffix, known, entry: { contents: fs.readFile(path), mode, timestamp: mtime } };
@@ -1297,7 +1299,7 @@ function sessionFileSystem(idbfs) {
     const files = store(db, "readwrite"), taken = [], cards = new Map(), moved = [];
     const reserved = new Set();
     // BEGIN HOSTED ONLY
-    const images = new Set(), renamed = new Map(), sums = new Map();
+    const images = new Set(), renamed = new Map(), writes = new Map();
     // END HOSTED ONLY
     let failed = false, doubt = false;
     const fail = (err) => {
@@ -1317,7 +1319,10 @@ function sessionFileSystem(idbfs) {
       if (failed || doubt) return;
       baseline = local;
       // BEGIN HOSTED ONLY
-      for (const [path, sum] of sums) imageSums.set(path, sum);
+      for (const [path, saved] of writes) {
+        if (saved) savedImages.set(path, saved);
+        else savedImages.delete(path);
+      }
       for (const [path, copy] of renamed) {
         imageKept(copies.get(path) || path, copy);
         copies.set(path, copy);
@@ -1399,24 +1404,26 @@ function sessionFileSystem(idbfs) {
           +local[path].timestamp !== +baseline[path]?.timestamp };
       });
       const write = (dest, copy = false) => {
-        for (const { suffix, entry, changed } of parts) {
+        for (const { path, suffix, entry, changed, sum } of parts) {
           if (!copy && !changed) continue;
+          writes.set(path, entry && { sum, time: +entry.timestamp });
           if (entry) idbfs.storeRemoteEntry(files, dest + suffix, entry, check);
           else if (!copy) idbfs.removeRemoteEntry(files, dest + suffix, check);
         }
       };
       for (const part of parts) {
-        if (quick) expectTime(target + part.suffix, +(baseline[part.path]?.timestamp ?? 0));
         if (local[part.path] && (!quick || part.changed)) idbfs.loadLocalEntry(part.path, (err, entry) => {
           if (err) return fail(err);
           part.entry = quick ? entry : { ...entry, contents: entry.contents.slice() };
+          part.sum = part.changed ? cardSum(entry.contents) : savedImages.get(part.path)?.sum;
         });
       }
       if (failed) return;
-      for (const { path, changed, entry } of parts)
-        if (changed) sums.set(path, entry && cardSum(entry.contents));
-      if (parts.every(p => !p.changed || sums.get(p.path) === imageSums.get(p.path))) return;
-      if (quick) return write(target);
+      if (parts.every(p => !p.changed || p.sum === savedImages.get(p.path)?.sum)) return;
+      if (quick) {
+        for (const { path, suffix } of parts) expectTime(target + suffix, savedImages.get(path)?.time);
+        return write(target);
+      }
       const next = (n) => {
         let copy;
         do { copy = imageCopy(root, n++); }
@@ -1435,7 +1442,7 @@ function sessionFileSystem(idbfs) {
       for (const { path, suffix, entry } of parts) idbfs.loadRemoteEntry(files, target + suffix, (err, stored) => {
         if (err) return fail(err);
         if (failed) return;
-        if (+(stored?.timestamp ?? 0) !== +(baseline[path]?.timestamp ?? 0)) stale = true;
+        if ((stored ? cardSum(stored.contents) : undefined) !== savedImages.get(path)?.sum) stale = true;
         if (!!stored !== !!entry || stored && (stored.contents.length !== entry.contents.length ||
             !stored.contents.every((byte, i) => byte === entry.contents[i]))) different = true;
         if (--left) return;
@@ -1488,9 +1495,9 @@ function sessionFileSystem(idbfs) {
               baseline = local.entries;
               // BEGIN HOSTED ONLY
               copies.clear();
-              imageSums.clear();
+              savedImages.clear();
               for (const path of Object.keys(baseline)) if (imageRoot(path))
-                imageSums.set(path, cardSum(Mod.FS.readFile(path)));
+                savedImages.set(path, { sum: cardSum(Mod.FS.readFile(path)), time: +baseline[path].timestamp });
               // END HOSTED ONLY
               mounted = mount;
               savedElsewhere.clear();

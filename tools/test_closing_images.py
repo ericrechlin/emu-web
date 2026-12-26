@@ -78,6 +78,7 @@ def disk(context, args):
     assert first in disks.values(), ("A gone", found)
     assert second in disks.values(), ("B gone", found)
     assert len(disks) == 2, found
+    assert sorted(fresh.evaluate("hpilLibrary()")) == sorted(disks)
     print("PASS disk close", args.browser, found, flush=True)
 
 

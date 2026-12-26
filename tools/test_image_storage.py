@@ -49,6 +49,44 @@ def write(page, files, clock):
     assert page.evaluate(WRITE, [files, clock]), "the save failed"
 
 
+def rewrite(browser, base, disk, journal, sd):
+    with browser.new_context() as ctx:
+        ctx.add_init_script(TOLD)
+        url = f"{base.rstrip('/')}/?sessions=off#71b"
+        page = open_page(ctx, url)
+        old = {sd: 1, disk: 2, journal: 3}
+        write(page, old, 100)
+        write(page, old, 200)  # new local time, no new bytes in the browser
+        assert page.evaluate(READ) == old
+        current = {sd: 4, disk: 5, journal: 6}
+        write(page, current, 300)
+        assert page.evaluate(READ) == current
+        for i in range(12):
+            if i == 6:
+                page.reload()
+                page.wait_for_function("globalThis.__emuwebReady && storageReady")
+                assert page.evaluate(READ) == current
+            part = (sd, disk, journal)[i % 3]
+            write(page, current, 400 + 2 * i)
+            current[part] += 10
+            write(page, {part: current[part]}, 401 + 2 * i)
+            assert len(ctx.pages) == 1 and page.evaluate(READ) == current
+        assert not page.errors, page.errors
+        assert not page.evaluate("told.some(text => text.includes('Another tab changed'))")
+        # Close before the next queued sync can run, then check a fresh mount.
+        current = {sd: 51, disk: 52, journal: 53}
+        page.evaluate("() => { persistQueue = new Promise(() => {}); }")
+        assert page.evaluate(WRITE.replace("return syncPersist();", "return true;"), [current, 500])
+        with page.expect_event("close"):
+            page.close(run_before_unload=True)
+        page = open_page(ctx, url)
+        got = page.evaluate(READ)
+        assert got == current, got
+        assert page.evaluate("sdLibrary()") == ["test.img"]
+        assert page.evaluate("hpilLibrary()") == ["work.dat"]
+        print("PASS editing after unchanged sync", got, flush=True)
+
+
 def check(browser, base, name, old, first, second, expected, later=None, final=None):
     with browser.new_context() as ctx:
         ctx.add_init_script(TOLD)
@@ -127,6 +165,11 @@ def main():
     ]
     failures = 0
     with sync_playwright() as pw, getattr(pw, args.browser).launch() as browser:
+        try:
+            rewrite(browser, args.base, d, j, sd)
+        except Exception as exc:
+            print("FAIL editing after unchanged sync", repr(exc), flush=True)
+            failures += 1
         old = {d: 1, j: 2, sd: 1}
         first = {d: 3, j: 4, sd: 3}
         closing = [
