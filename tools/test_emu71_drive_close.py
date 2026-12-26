@@ -80,18 +80,33 @@ def program(page, name, mark):
         command(page, f'{line * 10} DISP "{(mark + str(line)) * 12}"'[:88].rstrip('"') + '"')
 
 
-# Every sector the calculator writes goes to the journal first: note it, in order.
-WATCH = """() => { const write = Mod.FS.write; globalThis.sectorWrites = [0, 0];
-  Mod.FS.write = function (stream, buffer, offset, length, ...rest) {
-    const drive = %s.indexOf(stream.path || Mod.FS.getPath(stream.node));
-    if (drive >= 0 && length === 276 && buffer[offset + 5] === 1) {
-      const bytes = Uint8Array.from(buffer.subarray(offset, offset + length), value => value & 255);     // the heap has signed bytes
-      const sector = (bytes[12] << 24 | bytes[13] << 16 | bytes[14] << 8 | bytes[15]) >>> 0;
-      ++sectorWrites[drive];
-      wrote(drive, sector, btoa(String.fromCharCode(...bytes.subarray(16, 272))));
-    }
-    return write.call(this, stream, buffer, offset, length, ...rest);
-  }; }""" % [path + ".journal" for path in PATHS]
+WATCH = drive.watch_sectors(PATHS)
+
+
+def check_watcher(browser):
+    """Count one sector per append, even with a preamble, and no commit marker."""
+    with browser.new_context() as context:
+        page = context.new_page()
+        page.evaluate("""() => {
+            globalThis.seen = [];
+            globalThis.wrote = (drive, sector, data) => seen.push([drive, sector, atob(data).charCodeAt(0)]);
+            globalThis.Mod = { FS: { write: (stream, buf, offset, length) => length } };
+        }""")
+        page.evaluate(WATCH)
+        got = page.evaluate("""paths => {
+            for (const [records, drive, mark] of [[1,0,0], [4,1,1], [5,0,1], [2,1,1], [1,0,65535]]) {
+                const data = new Int8Array(7 + records * 276);
+                const at = new DataView(data.buffer, data.length - 276);
+                at.setUint32(0, 0x4c4a524e);
+                at.setUint8(5, 1);
+                at.setUint16(6, mark);
+                at.setUint32(12, records);
+                at.setUint8(16, 255 - records);
+                Mod.FS.write({path:paths[drive] + '.journal'}, data, 7, records * 276, 0);
+            }
+            return seen;
+        }""", PATHS)
+        assert got == [[0, 1, 254], [1, 4, 251], [0, 5, 250], [1, 2, 253]], got
 
 
 class Written:
@@ -323,6 +338,7 @@ def main():
     self_check()
     with sync_playwright() as playwright, getattr(playwright, args.browser).launch() as browser:
         try:
+            check_watcher(browser)
             run(browser, args)
         except Exception as error:
             check(False, f"{type(error).__name__}: {str(error).splitlines()[0][:300]}")

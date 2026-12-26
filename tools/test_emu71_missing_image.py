@@ -13,15 +13,14 @@ journal   the image is gone, but a journal of that earlier disk lies there: INIT
 unread    the browser cannot read the stored disks when the page starts: nothing is stored over them
 """
 import argparse
-import struct
 import sys
 import tempfile
-import zlib
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
 import test_emu71_drive_write as drives
+from test_emu71_cut_disk import unmarked_writes
 from test_emu71_drive_write import cat, check, command, names, plug_hpil, read, ready, watch
 
 STATUS = "n => driveStatus(n)"
@@ -104,27 +103,16 @@ def refused(page, args, where):
         check(read(page, path) == bad, f"{where}, {what}: it is byte for byte as it was, also after INITIALIZE ({shown.strip()!r})")
 
 
-def without_marks(journal):
-    """The same records as version 1.0 wrote them."""
-    out = b""
-    for at in range(0, len(journal), 276):
-        record = bytearray(journal[at:at + 272])
-        if record[6:8] == b"\xff\xff":       # the note that a commit has begun
-            break
-        record[6:8] = bytes(2)
-        out += record + struct.pack(">I", zlib.crc32(record))
-    return out
-
-
 def journal(page, args, where):
     plug_hpil(page, args)
     path = "/persist/hpil/MINE.dat"
     disk(page, 0, "MINE.dat", ["OLDONE"])
     page.evaluate("async () => { await persistDrives(); globalThis.keepPersistDrives = persistDrives; persistDrives = async () => true; }")
+    page.evaluate(drives.watch_sectors([path]))
     command(page, 'COPY TO "LATE:HDRIVE1"')
     left = read(page, path + ".journal") or b""
     check(bool(left), f"{where}: a journal is there ({len(left)} bytes)")
-    old = without_marks(left)
+    old = unmarked_writes(page)
     for what, data in (("without a mark", old), ("with a mark", left)):
         if what == "with a mark" and data == old:
             print(f"  NOT TESTED {where}, {what}: this core writes none", flush=True)

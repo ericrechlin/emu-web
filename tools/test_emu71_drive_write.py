@@ -24,6 +24,34 @@ from playwright.sync_api import sync_playwright
 
 from test_emu71_main_ram import prompt
 
+
+def watch_sectors(paths):
+    # One pwrite per sector. The append can start with three records for
+    # identifying the image and the former bytes of this sector. Just the
+    # last record is the write. A commit marker repeats it without a write.
+    return """() => {
+      const write = Mod.FS.write, paths = %s;
+      globalThis.sectorWrites = paths.map(() => 0);
+      globalThis.writtenSectors = [];
+      Mod.FS.write = function (stream, buffer, offset, length, ...rest) {
+        const done = write.call(this, stream, buffer, offset, length, ...rest);
+        const drive = paths.indexOf(stream.path || Mod.FS.getPath(stream.node));
+        if (drive >= 0 && done === length && length > 0 && length %% 276 === 0) {
+          const at = offset + length - 276;
+          const bytes = new DataView(buffer.buffer, buffer.byteOffset + at, 276);
+          if (bytes.getUint32(0) === 0x4c4a524e && bytes.getUint8(5) === 1 && bytes.getUint16(6) !== 0xffff) {
+            const sector = bytes.getUint32(12);
+            const data = btoa(String.fromCharCode(...new Uint8Array(buffer.buffer, buffer.byteOffset + at + 16, 256)));
+            ++sectorWrites[drive];
+            if (globalThis.wrote) wrote(drive, sector, data);
+            else writtenSectors.push([sector, data]);
+          }
+        }
+        return done;
+      };
+    }""" % [path + ".journal" for path in paths]
+
+
 LIMIT = 420     # seconds for one case: a stopped calculator can also stop the page
 passed, failed = 0, 0
 

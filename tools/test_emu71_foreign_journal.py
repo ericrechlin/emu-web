@@ -13,17 +13,15 @@ marks, as version 1.0 wrote it, is still taken in.
 """
 import argparse
 import base64
-import struct
 import sys
 import tempfile
-import zlib
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
 import test_emu71_drive_from_1_0 as disks
 import test_emu71_drive_write as drives
-from test_emu71_cut_disk import IMAGE, named, open_again, put, stored, whole
+from test_emu71_cut_disk import IMAGE, named, open_again, put, stored, unmarked_writes, whole
 from test_emu71_drive_write import check, command, plug_hpil, ready, status, watch
 
 FILES = """() => Mod.FS.readdir('/persist/hpil').filter(n => n.startsWith('OLD.dat')).sort()
@@ -34,20 +32,7 @@ def files(page):
     return {name: bytes(data) for name, data in page.evaluate(FILES)}
 
 
-def without_marks(journal):
-    """The same records as version 1.0 wrote them."""
-    out = b""
-    for at in range(0, len(journal), 276):
-        record = bytearray(journal[at:at + 272])
-        if record[6:8] == b"\xff\xff":       # the note that a commit has begun
-            break
-        record[6:8] = bytes(2)
-        out += record + struct.pack(">I", zlib.crc32(record))
-    return out
-
-
-def run(page, args):
-    name = f"{args.browser}, {'Lite' if args.lite else args.build}"
+def write_late(page, args, name):
     ready(page, args)
     plug_hpil(page, args)
     for line in ("10 REM 'A PROGRAM'", "NAME KEEP", "EDIT KEEP"):
@@ -57,9 +42,16 @@ def run(page, args):
     put(page, a, b"")
     check(open_again(page, args) == [], f"{name}: disk A opens without a message")
     page.evaluate("async () => { await persistDrives(); persistDrives = async () => true; }")
+    page.evaluate(drives.watch_sectors([IMAGE]))
     ended, shown = command(page, 'COPY "KEEP" TO "LATE:HDRIVE1"')
     image, journal = stored(page), stored(page, IMAGE + ".journal") or b""
     assert ended and image == a and journal and len(journal) % 276 == 0, f"no journal to test with: {shown!r}, {len(journal)} bytes"
+    return image, journal, unmarked_writes(page)
+
+
+def run(page, args, previous=None):
+    name = f"{args.browser}, {'Lite' if args.lite else args.build}"
+    a, journal, legacy = write_late(page, args, name)
     check(all(journal[at + 6:at + 8] != bytes(2) for at in range(0, len(journal), 276)), f"{name}: each of its {len(journal) // 276} records has a mark")
 
     # Mount a crash copy read-only before any writable attach can commit
@@ -106,15 +98,21 @@ def run(page, args):
     check(ended and "MORE" in found and "OTHER" in found and "LATE" not in found, f"{name}: disk B can be written to, and has its own files {shown.strip()!r}")
     check(said == [] and known <= set(files(page)), f"{name}: the next time nothing is said, and the kept journals are stored {said}")
 
-    for what, disk, left in (("the journal of A completes A", a, journal), ("a journal without marks is taken in as before", a, without_marks(journal))):
+    pairs = [("the journal of A completes A", a, journal), ("a journal without marks is taken in as before", a, legacy)]
+    if previous:
+        pairs.append(("the original 1.0 journal completes its disk", *previous))
+    for what, disk, left in pairs:
         put(page, disk, left)
         said = open_again(page, args)
-        check(said == [] and "LATE" in disks.contents(stored(page)) and status(page)["files"] == 41, f"{name}: {what} {said}")
+        opened = disks.contents(stored(page))
+        check(said == [] and opened.get("LATE") and status(page)["files"] == 41 and
+              all(opened.get(k) == v for k, v in disks.contents(disk).items()), f"{name}: {what} {said}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--base")
+    parser.add_argument("--old", help="public 1.0 site on a different origin")
     parser.add_argument("--lite", type=Path)
     parser.add_argument("--build", default="threads", choices=("threads", "coop"))
     parser.add_argument("--browser", default="chromium", choices=("chromium", "firefox"))
@@ -125,8 +123,17 @@ def main():
         context = getattr(playwright, args.browser).launch_persistent_context(profile, viewport={"width": 1200, "height": 900})
         page = context.pages[0] if context.pages else context.new_page()
         page.on("pageerror", lambda error: print("  page error:", str(error)[:300], flush=True))
+        previous = None
+        if args.old:
+            old = argparse.Namespace(**{**vars(args), "lite": None, "build": "threads"})
+            page.goto(f"{args.old.rstrip('/')}/#71b")
+            image, journal, observed = write_late(page, old, "1.0")
+            assert page.evaluate("BUILD").startswith("b5c3e089"), "not public 1.0"
+            assert journal == observed, "writes do not reproduce the journal of 1.0"
+            previous = image, journal
+            watch(drives.LIMIT)
         page.goto(args.lite.resolve().as_uri() if args.lite else f"{args.base.rstrip('/')}/?build={args.build}#71b")
-        run(page, args)
+        run(page, args, previous)
         context.close()
     watch(None)
     print(f"{drives.passed} passed, {drives.failed} failed")

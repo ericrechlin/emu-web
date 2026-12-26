@@ -53,6 +53,13 @@ def journal(records):
     return out
 
 
+def unmarked_writes(page):
+    """A legacy-format test stream from the actual writes, without any recovery metadata."""
+    writes = page.evaluate("writtenSectors")
+    assert writes, "no sector writes observed"
+    return journal([(sector, base64.b64decode(data)) for sector, data in writes])
+
+
 def put(page, image, left):
     """These files are in the browser when the page is opened the next time."""
     text = [base64.b64encode(data).decode() for data in (image, left)]
