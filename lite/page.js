@@ -333,11 +333,22 @@
     // synchronous copy covers a reload before that transaction can finish.
     try {
       const saved = `${timestamp}:${base64(data)}`;
-      localStorage.setItem(followsKey(checkpointKey), `${timestamp}:${follows}`);
-      localStorage.setItem(checkpointKey, saved);
+      const key = followsKey(checkpointKey), previous = localStorage.getItem(key);
+      const note = `${timestamp}:${follows}`;
+      localStorage.setItem(key, note);
+      try {
+        localStorage.setItem(checkpointKey, saved);
+      } catch (error) {
+        // A failed setItem leaves the previous data intact. Put its note
+        // back too, unless a different writer has already replaced ours.
+        if (localStorage.getItem(key) === note) {
+          if (previous === null) localStorage.removeItem(key);
+          else localStorage.setItem(key, previous);
+        }
+        throw error;
+      }
       return saved;
-    }
-    catch { clearCheckpoint(); }
+    } catch { /* the save can still reach IndexedDB */ }
   }
 
   function clearCheckpoint(saved) {
@@ -413,7 +424,12 @@
       }
       checkpointDeadline = 0;
       saveSession().catch(error => console.warn("Could not save the session", error))
-        .then(() => { if (keptElsewhere()) return checkOtherTabs(false); });
+        .then(saved => {
+          if (generation !== loadGen || guardedLoad?.running) return;
+          if (keptElsewhere()) return checkOtherTabs(false);
+          if (!saved && !checkpointKept)
+            status("The browser could not save this calculator. In Settings, choose Save state as to download a copy.", true);
+        });
     };
     saveTimer = setTimeout(saveWhenIdle, Math.max(0, Math.min(450, checkpointDeadline - now)));
   }

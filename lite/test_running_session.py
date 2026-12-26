@@ -172,6 +172,7 @@ def run(directory, models, actions, record):
         if "42s" in models and "reload" in actions and not record:
             no_database_resume(browser, directory)
             database_returns(browser, directory)
+            checkpoint_full(browser, directory)
             unreadable_saves(browser, directory)
 
 
@@ -330,6 +331,44 @@ def independent_saves(browser, directory, offset):
         open_panel(page)
         assert float(copy(page).replace(",", ".")) == 37
     print(f"PASS 42s IndexedDB returned (clock offset {offset}): resumed 12, kept and reopened 37", flush=True)
+
+
+def checkpoint_full(browser, directory):
+    """A failed replacement must leave the last checkpoint and its history together."""
+    context = browser.new_context(offline=True)
+    context.add_init_script(
+        "IDBFactory.prototype.open = () => { throw new DOMException('denied', 'SecurityError'); };")
+    with context:
+        page = context.new_page()
+        page.goto((directory / "42s.html").as_uri())
+        check_first_start(page, "42s", None)
+        open_panel(page)
+        paste(page, "37")
+        saved = page.evaluate("""() => {
+          const set = Storage.prototype.setItem;
+          document.addEventListener("keyup", () => { window.failed = false; });
+          Storage.prototype.setItem = function (key, value) {
+            if (key.endsWith(":checkpoint")) {
+              window.failed = true;
+              throw new DOMException("full", "QuotaExceededError");
+            }
+            return set.call(this, key, value);
+          };
+          return emuWebLite.storedCheckpoint();
+        }""")
+        assert saved and saved["follows"]
+        keys(page, "3", "8", "Enter", scan=True)
+        page.wait_for_function("() => window.failed")
+        assert page.locator('[data-register="X"]').inner_text() == "38"
+        shown = page.locator("#status")
+        kept = page.evaluate("() => emuWebLite.storedCheckpoint()") == saved
+        assert kept and shown.is_visible() and "Save state as" in shown.inner_text(), (
+            f"Checkpoint intact: {kept}, status: {shown.inner_text()!r}")
+        page.reload()
+        ready(page)
+        open_panel(page)
+        assert float(copy(page).replace(",", ".")) == 37
+    print("PASS 42s full storage: warned before leaving, reopened 37", flush=True)
 
 
 STORED = """path => Mod.FS.analyzePath(path).exists
