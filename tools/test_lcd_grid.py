@@ -62,14 +62,22 @@ def check(browser, args, model, width, height, ratio):
             page.screenshot(path=args.pictures / f"{name}.png")
             page.locator("#screen-lcd").screenshot(path=args.pictures / f"{name}-lcd.png")
         if model == "48gx":
+            colors = []
             for contrast in ("C0", "F0"):
                 page.evaluate("v => cc('emuMemWrite', 'number', ['number', 'string'], [0x101, v])", contrast)
                 page.wait_for_timeout(300)
-                assert page.evaluate("""() => {
+                glass, cache, line = page.evaluate("""() => {
                     drawSnappedLcd();
                     const p = Mod._emuLcdGrid();
-                    return p && gridLayout.glass === new Int32Array(Mod.HEAPU8.buffer, p, 9)[8];
+                    const x = Math.round(lcdCanvas.width / gridLayout.cols);
+                    const [r,g,b] = lcdContext.getImageData(x, 1, 1, 1).data;
+                    return [new Int32Array(Mod.HEAPU8.buffer, p, 9)[8], gridLayout.glass,
+                        (r << 16) | (g << 8) | b];
                 }""")
+                print(name, contrast, "glass, cache and line", glass, cache, line, flush=True)
+                assert glass == cache == line
+                colors.append(glass)
+            assert colors[0] != colors[1], colors
         if model == "71b":
             assert page.evaluate("selectKml('real71b-terminal.kml', {fresh:true})")
             page.wait_for_function("terminalFace && lcdCanvas.hidden && !faceStarting()")
