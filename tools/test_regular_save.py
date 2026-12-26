@@ -295,6 +295,8 @@ def same(browser, _):
             page.evaluate("regularSave.running = false")
             upload_state(page, "same.e48", state)
             settled(page)
+            inside = page.evaluate("(cardsInfo().port2.file || '').split('/').pop()")
+            assert inside == ("large.bin" if size else ""), f"VOID: port 2 has {inside!r} before the run '{way}'"
             page.evaluate("on => { regularSave.running = on; }", way.startswith("no save"))
             page.evaluate(WATCH if not got else "() => { saves.length = 0; }")
             if way == "each second":
@@ -308,8 +310,8 @@ def same(browser, _):
             page.evaluate("regularSave.running = false")
             run_text(page, "SWAP")
             asleep(page)
-            got.append((way, float(value(page)), round(took, 2), count))
-        print(f"      card {size} KB: result, seconds, saves: {got}", flush=True)
+            got.append((way, float(value(page)), round(took, 2), count, inside))
+        print(f"      card {size} KB: result, seconds, saves, card in port 2: {got}", flush=True)
         assert not got[0][3] and not got[3][3] and got[1][3] and got[2][3] > 5, f"VOID: saves {got}"
         assert {one[1] for one in got} == {4501500}, f"the result differs: {got}"
         assert all(abs(one[2] / got[0][2] - 1) < 0.02 for one in got), f"the time differs: {got}"
