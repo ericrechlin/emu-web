@@ -63,7 +63,7 @@ SKIPPED = 77     # exit code of a check that could not test something
 # Chromium types on one model of each keyboard map family (the 17B and 17BII share an alphabet; the 28S and
 # 28C one map; the 39G, 39G+, 39gs, 40G and 40gs one 39/40 map, the 38G its own; the 48 and 49 series each
 # one): tools/test_keyboard_maps.py checks the typed keys of every other model's map without a browser.
-KEYBOARD_CHROMIUM = (("business", "28s 17bii"), ("graphing", "38g 39g"), ("48", "48gx"), ("49", "49gplus"))
+KEYBOARD_CHROMIUM = (("business", "28s 17bii"), ("scientific", "20s 21s"), ("graphing", "38g 39g"), ("48", "48gx"), ("49", "49gplus"))
 KEYBOARD_FIREFOX = (("business", "17bii"), ("graphing", "39g"), ("48", "48gx"), ("49", "49gplus"))
 FIREFOX_REGISTRATION = [arg for model in ("17bii", "28s", "39g", "48gx", "49g", "71b") for arg in ("--model", model)]
 FIREFOX_LAYOUTS = [arg for model in ("17BII", "28S", "39G", "48GX", "49G", "71B") for arg in ("--model", model)]
@@ -252,7 +252,8 @@ CHECKS = [
 # longest start first so that the last to finish is a short one.
 SECONDS = {"keyboard-symbols-graphing": 870, "keyboard-symbols-49": 275, "keyboard-symbols-48": 250, "display-registration": 565,
            "annunciator-repaint": 545, "compact-annunciators": 400, "keyboard-symbols-graphing-firefox": 535,
-           "keyboard-symbols-business": 125, "keyboard-symbols-49-firefox": 305, "keyboard-symbols-48-firefox": 285,
+           "keyboard-symbols-business": 140, "keyboard-symbols-scientific": 100,
+           "keyboard-symbols-49-firefox": 305, "keyboard-symbols-48-firefox": 285,
            "emu42-registers": 185, "pioneer-resize": 180, "paste-guard": 620, "paste-guard-firefox": 620, "topbar": 1050, "speed-throttle": 180, "face-outline": 165,
            "annunciator-repaint-firefox": 150, "keyboard-symbols-business-firefox": 100, "compact-annunciators-firefox": 110,
            "emu71-bigscreen": 240, "typing-order-17bii": 600, "typing-order-38g": 400, "typing-order-48gx": 450, "emu71-main-ram": 60, "emu71-beep": 60, "emu71-bracket-keys": 60, "emu48-first-start": 85, "audit-regressions": 70, "display-registration-firefox": 70,

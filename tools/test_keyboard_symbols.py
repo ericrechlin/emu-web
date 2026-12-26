@@ -37,7 +37,7 @@ LCD = """async () => {
 # calculator keys it stands for. Tab is each calculator's shift key.
 CLAMSHELL = {"<": ("Shift+Comma", ["Tab", "y"]), ">": ("Shift+Period", ["Tab", "z"]),
              "^": ("Shift+Digit6", ["Tab", "NumpadMultiply"])}
-CASES_28 = CLAMSHELL | {"?": ("Shift+Slash", ["Tab", "Shift+Backquote"])}
+CASES_28 = CLAMSHELL | {"?": ("Shift+Slash", ["Tab", "Shift+Backquote"]), '"': ("Shift+Quote", [21, 153])}
 CASES_19BII = CLAMSHELL | {
     "'": ("Quote", ["Tab", "q"]), '"': ("Shift+Quote", ["Tab", "r"]),
     "{": ("Shift+BracketLeft", ["Tab", "i"]), "}": ("Shift+BracketRight", ["Tab", "j"]),
@@ -179,6 +179,21 @@ def clamshell(calculator, model, cases):
     return failures
 
 
+def scientific(calculator, model):
+    """The 20S shares the 21S shortcuts except while its HEX annunciator is lit."""
+    failures = []
+    calculator.press("Escape")
+    for letter, reference in (("a", [12]), ("c", [24]), ("e", [51, 32])):
+        same(failures, f"{model} normal {letter}", calculator, ["Escape"], ["2", letter], ["2", *reference])
+    same(failures, f"{model} unused letters", calculator, ["Escape"], ["2", "b", "d", "f"], ["2"])
+    if model == "20s":
+        calculator.press("Escape", 51, 52)  # blue shift, 4
+        assert int(calculator.page.evaluate("cc('emuMemRead', 'string', ['number','number'], [0xa022,1])"), 16) & 8, "HEX is off"
+        for i, letter in enumerate("abcdef", 1):
+            same(failures, f"{model} HEX {letter}", calculator, ["Escape"], [letter], [f"F{i}"])
+    return failures
+
+
 # The 48 series and the 49G family: the calculator keys for each character,
 # and whether it is one of the Alpha characters.
 LEFT_48, RIGHT_48, ALPHA_48 = 71, 81, 61
@@ -304,7 +319,7 @@ def rpn42(calculator, model):
     return failures
 
 
-MODELS = ("28s", "28c", "19bii", "17b", "17bii", "42s", "38g", "39g", "39gplus", "39gs", "40g", "40gs", *SERIES)
+MODELS = ("28s", "28c", "19bii", "17b", "17bii", "20s", "21s", "42s", "38g", "39g", "39gplus", "39gs", "40g", "40gs", *SERIES)
 
 
 def main():
@@ -325,6 +340,8 @@ def main():
                     found = series(calculator, model)
                 elif model == "42s":
                     found = rpn42(calculator, model)
+                elif model in ("20s", "21s"):
+                    found = scientific(calculator, model)
                 elif model[0] in "34":
                     found = graphing(calculator, model)
                 elif model.startswith("28"):

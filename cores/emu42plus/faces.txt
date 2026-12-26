@@ -18,11 +18,12 @@ README-TeX-Gyre-Heros.txt	adaptive/42/10b-new/real10b-new-adaptive/README-TeX-Gy
 kb28-gr.kmi	shared/42/28s/kb28-gr.kmi
 kb28-uk.kmi	shared/42/28s/kb28-uk.kmi
 kb28-us.kmi	shared/42/28s/kb28-us.kmi
-keyb10b.kmi	shared/42/common/keyb10b.kmi
+keyb10b.kmi	shared/42/common/keyb10b-single-shift.kmi
 keyb14b.kmi	shared/42/common/keyb14b.kmi
 keyb17b.kmi	shared/42/common/keyb17b.kmi
 keyb17bii.kmi	shared/42/common/keyb17bii.kmi
 keyb19.kmi	shared/42/19bii/keyb19.kmi
+keyb20s.kmi	shared/42/common/keyb10b.kmi
 keyb22s.kmi	shared/42/22s/keyb22s.kmi
 keyb27S.kmi	shared/42/27s/keyb27S.kmi
 keyb28.kmi	shared/42/28s/keyb28.kmi

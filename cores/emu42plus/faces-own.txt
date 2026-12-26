@@ -2,5 +2,4 @@
 ASSET-NOTES.txt
 assets.json
 catalog.json
-keyb20s.kmi
 manifest.json
