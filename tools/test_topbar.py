@@ -327,7 +327,8 @@ def appearance(browser, name, size):
                                            "buffer": bytes(4096)}])
     page.wait_for_selector("#confirmdlg[open]")
     check("HP10B" in page.text_content("#confirmdlg").upper() and not asked, f"{where}: the page asks about the ROM's name")
-    page.click("#confirmdlg button:not(#confirm-ok)")
+    page.locator("#confirm-cancel").filter(has_text="Keep mine.rom").click()
+    page.wait_for_function("userRoms.has('mine.rom')")
 
     def shown(*ids):
         return [i for i in ids if page.locator(f"#{i}").is_visible()]
@@ -682,13 +683,16 @@ def desktop_and_phone(browser, name, size):
     page.click("#b-new")
     page.keyboard.press("Escape")
     line = "#status-line"
-    check("cancelled" in page.text_content("#status") and page.locator(line).is_visible(),
+    # Escape closes the dialog before its close handler sets the message.
+    message = "Factory reset cancelled — memory kept"
+    page.locator(line + ".shown").filter(has_text=message).wait_for(timeout=3000)
+    check(page.text_content("#status") == message and page.locator(line).is_visible(),
           f"{where}: a message pops up")
     time.sleep(.4)
     box = page.locator(line).bounding_box()
     check(box["y"] <= 1, f"{where}: at the top ({box['y']})")
     page.wait_for_selector(line, state="hidden", timeout=8000)
-    check("cancelled" in page.text_content("#status"), f"{where}: and leaves")
+    check(page.text_content("#status") == message, f"{where}: and leaves")
 
     # Theme: Auto, Light, Dark, remembered.
     def background():
