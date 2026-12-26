@@ -565,8 +565,15 @@ FILES = """async () => { await persistQueue; const name = (await indexedDB.datab
     const db = await new Promise(done => { const open = indexedDB.open(name); open.onsuccess = () => done(open.result); });
     const files = await new Promise(done => { const out = {}, ask = db.transaction("FILE_DATA").objectStore("FILE_DATA").openCursor();
         ask.onsuccess = () => { const at = ask.result; if (!at) return done(out);
-            if (at.key.includes("/sessions/") && at.value.contents) out[at.key.split("/").pop()] = [at.value.contents.length, [...at.value.contents.slice(0, 3000)]]; at.continue(); }; });
+            if (at.key.includes("/sessions/") && at.value.contents) out[at.key.split("/").pop()] = [at.value.contents.length, [...at.value.contents.slice(0, 3000)], at.value.contents.reduce((sum, byte) => Math.imul(sum ^ byte, 16777619) >>> 0, 7)]; at.continue(); }; });
     db.close(); return files; }"""
+
+
+ONE_BYTE = """async ([name, step]) => { const db = await new Promise(async done => { const all = await indexedDB.databases();
+        const open = indexedDB.open(all.map(db => db.name).find(name => name.endsWith("/persist"))); open.onsuccess = () => done(open.result); });
+    await new Promise((done, bad) => { const files = db.transaction("FILE_DATA", "readwrite").objectStore("FILE_DATA"), key = `/persist/sessions/${name}`, ask = files.get(key);
+        ask.onsuccess = () => { const value = ask.result; value.contents[value.contents.length - 9] += step; files.put(value, key); };
+        files.transaction.oncomplete = done; files.transaction.onabort = files.transaction.onerror = bad; }); db.close(); }"""
 
 
 def unopened(browser, _):
@@ -598,6 +605,10 @@ def unopened(browser, _):
         page.keyboard.press(key, delay=90)
     page.wait_for_timeout(10000)
     assert page.evaluate(FILES).get(name) == whole, "without the ROM: the saved calculator changed"
+    # Control: one changed byte near the end of what is stored is noticed. Then it is put back.
+    for step in (1, -1):
+        page.evaluate(ONE_BYTE, [name, step])
+        assert (page.evaluate(FILES).get(name) == whole) == (step < 0), f"VOID: the comparison does not notice a changed byte ({step})"
     page.close()
     # The state is damaged.
     page = browser.tabs.open("48gx")
