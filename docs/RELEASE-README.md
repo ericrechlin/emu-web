@@ -206,6 +206,7 @@ On the HP-71B, saving during a `WAIT` could leave a program waiting
 indefinitely. In version 1.1 the program continues when the wait ends.
 If you have a version 1.0 file saved during the wait, open it in
 version 1.1 to let the program finish.
+The clock catches up at the next command prompt.
 
 **Copy stack** (Emu71: **Copy display**) puts the text straight on the
 clipboard. **Paste** reads the clipboard directly on https and localhost.

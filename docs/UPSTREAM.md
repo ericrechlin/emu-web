@@ -7,7 +7,7 @@ The threaded and cooperative WebAssembly targets use the following Windows emula
 | Emu28+ | 1.41.0.0 | emu28plus | `8a1b2c216eff69cf9b2e33b51b35943b1e8ddc3f` (pinned in `cores/cores.ini`) |
 | Emu42+ | 1.34.0.0 | emu42plus | `7a086f9c0057c7d6c3aaf3fd5746d6cc875e79ad` (pinned in `cores/cores.ini`; has the Stack and Registers text, `core/registers.c`, which the Stack and registers panel shows, including the HP-42S's complex numbers and a fraction as it is typed on the HP 32SII, and the HP-42S keyboard map that types letters through the ALPHA menus) |
 | Emu48+ | 1.69.0.0 | emu48plus | `807252106f69f42eba4d70a673104debff58b539` (pinned in `cores/cores.ini`) |
-| Emu71+ | 1.21.0.0 | emu71plus | `c645952f7e5a54fd0c3679901cc1aa5544c21287` (pinned in `cores/cores.ini`) |
+| Emu71+ | 1.21.0.0 | emu71plus | `895d08048bc3fab21903e1e0ff8dd4ace9dd0ac9` (pinned in `cores/cores.ini`) |
 
 The faceplates, icons, fonts and keyboard maps under `web/calculators` are those of `emuplus-faceplates` `a32ca8ccb127bddf6bdbd01b273f72567d36ee46` (the `[faceplates]` pin in `cores/cores.ini`), which has the Adaptive and Photo sets of all four programs. `cores/*/faces.txt` lists which file each one is. The changes for the web are kept as patches in `cores/*/face-patches`; in addition the canvas outside the case is transparent in every `.face` file.
 
