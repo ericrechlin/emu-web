@@ -11,6 +11,7 @@ killed-program*  the same, killed after one to three minutes without a key: at m
 same      a program that counts gives the same result in the same time while the page saves
 off       a calculator that is switched off is not saved
 clock     a clock in the display alone is no reason to save
+clock-read  save while the HP-48GX is comparing the clock and its checksum, then open that file
 idle      an unused calculator is not saved
 after-paste   a save as soon as Paste finishes must leave the stack intact
 other     two tabs, each with a card of its own: the closing one takes nothing from the other
@@ -343,6 +344,48 @@ def clock(browser, _):
     assert len(screens) > 2, "VOID: no clock in the display"
     saves = counted(page, 30)
     assert not saves, f"{len(saves)} saves in 30 s with a clock in the display"
+
+
+def clock_read(browser, _):
+    """The GX ROM reads the time at 01230 and checks its checksum at 0124C."""
+    browser.tabs.base += "?sessions=off"
+    page = browser.tabs.open("48gx")
+    for digit in "123":
+        enter(page, digit)
+    run_text(page, "« 123 3 WAIT 456 + » EVAL")
+    page.wait_for_timeout(450)
+    stopped = "() => JSON.parse(Mod.UTF8ToString(Mod._emuDbgDescribe())).stopped"
+    page.evaluate("cc('emuDbgBreak', null, [], [])")
+    page.wait_for_function(stopped, timeout=5000)
+    page.evaluate("""() => {
+        cc("emuDbgBpAdd", "number", ["number", "number"], [1, 0x123D]);
+        cc("emuDbgRun", null, [], []);
+    }""")
+    page.wait_for_function(stopped, timeout=5000)
+    page.evaluate("cc('emuDbgBpClear', null, [], [])")
+    state = download(page)
+    # File header, KML name and chipset size, then PC at offset 32 of CHIPSET.
+    offset = 24 + int.from_bytes(state[16:20], "little") + 32
+    pc = int.from_bytes(state[offset:offset + 4], "little")
+    assert pc == 0x123D, f"saved at {pc:05X}, outside the intended instruction"
+    page.evaluate("cc('emuDbgOff', null, [], [])")
+
+    def levels():
+        asleep(page)
+        # Read all four real objects without further pauses or keys.
+        return page.evaluate("""() => {
+            const read = (a, n) => Mod.UTF8ToString(Mod._emuMemRead(a, n)).split("").reverse().join("");
+            const ptr = a => parseInt(read(a, 5), 16);
+            const top = ptr(0x806F8), depth = (ptr(0x806FD) - top) / 5 - 1;
+            return [depth, ...Array.from({length: Math.min(depth, 4)}, (_, i) => read(ptr(top + i * 5), 21))];
+        }""")
+
+    after_save = levels()
+    upload_state(page, "clock.e48", state)
+    page.wait_for_function("$('status').textContent.includes('opened clock.e48')")
+    after_open = levels()
+    expected = [4, "057900000000000202933", *[f"0{digit}{'0' * 14}02933" for digit in "321"]]
+    assert after_save == after_open == expected, f"after Save {after_save}, after Open {after_open}"
 
 
 def idle(browser, _):
@@ -767,7 +810,7 @@ def times(browser, _):
 CASES = {"killed-42s": killed("42s"), "killed-48gx": killed("48gx"), "killed-50g": killed("50g"), "killed-71b": killed_71b, "killed-28c": killed("28c"),
          "killed-1s": killed("48gx", wait=1), "killed-2mb": killed("48gx", 2048, 10), "killed-4mb": killed("48gx", 4096, 10),
          "half": half, "program": program, "killed-program": killed_program(), "killed-program-2mb": killed_program(2048, 150, 60), "killed-program-4mb": killed_program(4096, 150, 60), "same": same, "off": off, "clock": clock, "idle": idle, "refused": refused, "other": other, "held": held, "typing": typing,
-         "after-paste": after_paste, "sound": sound, "unopened": unopened, "question": question, "taking": taking, "time": times}
+         "clock-read": clock_read, "after-paste": after_paste, "sound": sound, "unopened": unopened, "question": question, "taking": taking, "time": times}
 
 
 def main():
