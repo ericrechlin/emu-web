@@ -24,6 +24,7 @@ time      how long a save holds up the page, and how long it takes, also on a pr
 """
 import argparse
 import os
+import re
 import shutil
 import signal
 import sys
@@ -100,7 +101,8 @@ def card(page, size, name="large.bin"):
     result = page.evaluate("""async ([size, name]) => { $("b-cards").click();
         cardPending[2] = { name, size, bytes: new Uint8Array(size * 2048) }; renderCards(false); await applyCards();
         const text = $("cards-status").textContent; $("cardsdlg").close(); return [text, cardsInfo().port2]; }""", [size, name])
-    assert (result[1].get("file") or "").endswith("/" + name), f"no card in port 2: {result}"
+    file = (result[1].get("file") or "").split("/")[-1]       # a second card of that name gets a number
+    assert re.fullmatch(re.escape(name[:-4]) + r"(-\d+)?\.bin", file), f"no card in port 2: {result}"
     asleep(page)
     page.locator("#screen").focus()
     page.keyboard.press("Escape", delay=120)
@@ -261,7 +263,7 @@ def killed_program(size=0, seconds=60, limit=10):
         age = killed - page.evaluate(STORED) / 1000
         page.close()
         opened = time.time()
-        page = browser.tabs.open("48gx")
+        page = browser.tabs.open("48gx", soon=True)      # it does not wait for the calculator to rest
         page.wait_for_timeout(1000)
         assert not page.evaluate("Mod._emuIsAsleep()"), "the program does not go on after the calculator is opened"
         counted_on = time.time() - opened + 3
@@ -577,6 +579,9 @@ def unopened(browser, _):
     page = browser.ctx.new_page()
     page.goto(browser.base + "style.css")
     page.wait_for_timeout(2000)
+    # The browser has kept the ROM file of the first visit.
+    page.evaluate("""async () => { for (const name of await caches.keys()) await caches.delete(name);
+        await new Promise(done => { const ask = indexedDB.deleteDatabase("emu-web-assets"); ask.onsuccess = ask.onerror = ask.onblocked = () => done(); }); }""")
     whole = page.evaluate(FILES.replace("await persistQueue; ", ""))[name]
     page.close()
     # The ROM file does not come.
@@ -584,7 +589,11 @@ def unopened(browser, _):
     page.route(lambda url: rom.lower() in url.lower(), lambda route: route.abort())
     page.goto(browser.base + "#48gx", wait_until="domcontentloaded")
     page.wait_for_timeout(15000)
-    assert not page.evaluate("Boolean(globalThis.Mod && C.docAvail())"), "VOID: the calculator runs without its ROM"
+    assert not page.evaluate("typeof Mod !== 'undefined' && Boolean(Mod && C.docAvail())"), "VOID: the calculator runs without its ROM"
+    # The quick copy of the closing page can be newer than the stored state and takes its place at the start.
+    at_start = page.evaluate(FILES).get(name)
+    assert at_start and at_start[0] == whole[0], f"without the ROM: the start left {at_start and at_start[0]} of {whole[0]} bytes"
+    whole = at_start
     for key in "222":
         page.keyboard.press(key, delay=90)
     page.wait_for_timeout(10000)

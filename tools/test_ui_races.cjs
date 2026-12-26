@@ -46,7 +46,7 @@ function fixture() {
     // default family is a product decision that must not change them.
     location: {pathname: '/', search: '?emu=emu42', href: 'http://localhost/?emu=emu42'}, URL, URLSearchParams,
     history: {replaceState() {}}, Blob,
-    console: {warn() {}}, setTimeout, clearTimeout, setInterval: () => 1, Uint8Array, Set, crypto: require('node:crypto').webcrypto,
+    console: {warn() {}}, setTimeout, clearTimeout, setInterval: () => 1, performance, Uint8Array, Set, crypto: require('node:crypto').webcrypto,
     // A stub, not Node's real MessageChannel: real ports keep the event
     // loop (and so node --test) alive for the whole run.
     MessageChannel: class { constructor() {
