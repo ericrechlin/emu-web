@@ -184,8 +184,16 @@ You can type on the PC keyboard or click the keys on the faceplate.
 **Resume state**. **Open state** loads a state file from disk; a state file
 dropped on the calculator opens too, under any of the names the Windows
 programs give them (`.e28`, `.e42`, `.e48`, `.e49`, `.e71` and the others).
-Each model has one saved calculator, and an opened state takes its place; emu-web
-asks first and can save the calculator that would be replaced as a file.
+Each model has one calculator that opens automatically. Before replacing
+it with a state file, emu-web asks and offers to download the current one.
+
+If version 1.0 left two different saves of one calculator, the website
+keeps both. One opens automatically. Find the other under **Settings** →
+**Saved calculators**. Download it and use **Open state** to see it.
+Each copy has a short code beside its date and in its filename. Downloading
+leaves the copy in the browser until you choose **Delete…** and confirm.
+If the browser cannot keep both, automatic saving pauses. Download the
+other save from the status line and reload to try again.
 
 **Copy stack** (Emu71: **Copy display**) puts the text straight on the
 clipboard. **Paste** reads the clipboard directly on https and localhost.
@@ -383,9 +391,11 @@ You can then print stack level 1 with `PR1`.
   keeps its own added ROMs and saved state. To go back to an included ROM
   after adding your own, choose **Use included ROM** beside **Load ROM…**
   (in a Lite page beside **Resume state**).
-- Two tabs with the same calculator: the tab that saves first is kept. The
-  other one goes on running, but says that it is not saved any more. Reload
-  it, or use **Save state** first to keep its calculator too.
+- If two tabs use the same calculator, the first to save keeps the main
+  save. In the other tab, choose **Stay here** and **Save state as** to
+  download your work. When you close or reload the other tab, the website
+  also tries to keep a separate copy under **Settings** → **Saved calculators**.
+  A browser that runs out of space or stops suddenly may miss that last save.
 
 Please report problems with the browser name and version, the family and
 model, and what you pressed.
