@@ -26,6 +26,7 @@ class Runner(unittest.TestCase):
     def test_both_servers_reaped_if_second_fails_to_start(self):
         release, browser = Mock(), Mock()
         with tempfile.TemporaryDirectory() as tmp, patch.object(run_checks, "ROOT", Path(tmp)), \
+                patch.object(run_checks.urllib.request, "urlopen", side_effect=OSError), \
                 patch.object(run_checks.subprocess, "Popen", side_effect=[release, browser]), \
                 patch.object(run_checks, "wait_for", side_effect=[True, False]):
             (Path(tmp) / "web/bundled-roms").mkdir(parents=True)
