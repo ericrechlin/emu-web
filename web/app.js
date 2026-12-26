@@ -955,6 +955,48 @@ function cardSum(bytes) {
 }
 const cardCopyName = (name, n) => `${name.replace(/\.bin$/i, "").slice(0, 48)}-${n}.bin`;
 
+// BEGIN HOSTED ONLY
+// A drive can still have the file open. Keep its local name, and redirect
+// this tab's later writes (including journal removal) to its own library copy.
+function imageRoot(path) {
+  if (path.startsWith(`${PERSIST}/sd/`)) return path;
+  if (path.startsWith(`${PERSIST}/hpil/`)) return path.replace(/\.journal$/, "");
+}
+function imageCopy(path, n) {
+  if (/\.journal\.old\d*$/.test(path)) return path.replace(/\.old\d*$/, `.old${n}`);
+  const dir = path.slice(0, path.lastIndexOf("/") + 1), name = path.slice(dir.length);
+  const limit = dir === `${PERSIST}/sd/` ? 64 : 48;
+  const ext = name.match(/\.[^.]+$/)?.[0] || "";
+  const tail = `-${n}${ext}`;
+  if (tail.length >= limit) return dir + name.slice(0, limit - String(n).length - 5) + `-${n}.DAT`;
+  return dir + name.slice(0, Math.min(name.length - ext.length, limit - tail.length)) + tail;
+}
+const IMAGE_NEWS = "image-news";
+let shownImages = "";
+function imageKept(path, copy) {
+  const kind = path.startsWith(`${PERSIST}/sd/`) ? "SD card" : "HP-IL";
+  const journal = /\.journal\.old\d*$/.test(path);
+  const note = `Another tab changed “${cardBase(path)}”. This tab's ${kind} file is saved as “${cardBase(copy)}”. Both are kept.` +
+    (journal ? "" : " On your next visit, choose the copy to keep using it.");
+  writePref(IMAGE_NEWS, [readPref(IMAGE_NEWS, ""), note].filter(Boolean).join("\n\n"));
+  setTimeout(tellImageNews);
+}
+async function tellImageNews() {
+  if (shownImages || document.visibilityState === "hidden") return;
+  shownImages = readPref(IMAGE_NEWS, "");
+  if (!shownImages) return;
+  clearPref(IMAGE_NEWS);
+  await askDialog("Files in two tabs", shownImages, "OK", null);
+  shownImages = "";
+  void tellImageNews();
+}
+document.addEventListener("visibilitychange", tellImageNews);
+window.addEventListener("pagehide", () => {
+  if (shownImages) writePref(IMAGE_NEWS, [shownImages, readPref(IMAGE_NEWS, "")].filter(Boolean).join("\n\n"));
+  shownImages = "";
+});
+// END HOSTED ONLY
+
 // IDBFS normally compares an entire mount with the latest contents of the
 // database. Compare against this tab's last successful snapshot instead and
 // write just its changes, in one IndexedDB transaction. A session is compared
@@ -962,6 +1004,9 @@ const cardCopyName = (name, n) => `${name.replace(/\.bin$/i, "").slice(0, 48)}-$
 // stays, and everything else is still written.
 function sessionFileSystem(idbfs) {
   let baseline, mounted;
+  // BEGIN HOSTED ONLY
+  const copies = new Map();
+  // END HOSTED ONLY
   const store = (db, mode) => db.transaction(["FILE_DATA"], mode).objectStore("FILE_DATA");
   // quick: the writes go out at once, so that a page that closes has sent them, and what is
   // stored is only asked for its time. If that time is not the one this tab knows, nothing of
@@ -971,6 +1016,9 @@ function sessionFileSystem(idbfs) {
     const removed = Object.keys(baseline).filter((path) => !local[path]);
     if (!changed.length && !removed.length) return done(null);
     const files = store(db, "readwrite"), taken = [], cards = new Map(), moved = [];
+    // BEGIN HOSTED ONLY
+    const images = new Set(), renamed = new Map();
+    // END HOSTED ONLY
     let failed = false, doubt = false;
     const fail = (err) => {
       if (failed || doubt) return;      // in doubt, the careful way follows and answers
@@ -988,6 +1036,12 @@ function sessionFileSystem(idbfs) {
     files.transaction.oncomplete = () => {
       if (failed || doubt) return;
       baseline = local;
+      // BEGIN HOSTED ONLY
+      for (const [path, copy] of renamed) {
+        imageKept(copies.get(path) || path, copy);
+        copies.set(path, copy);
+      }
+      // END HOSTED ONLY
       for (const [path, { sum, time }] of cards) { cardSums.set(path, sum); cardTimes.set(path, time); }
       for (const path of removed) { cardSums.delete(path); cardTimes.delete(path); }
       for (const [path, copy, stored, time] of moved) {
@@ -1048,24 +1102,94 @@ function sessionFileSystem(idbfs) {
         next(1);
       });
     };
+    // BEGIN HOSTED ONLY
+    // An HP-IL image and its recovery journal belong to one another, even
+    // when just one changed. Never attach this tab's journal to another
+    // tab's disk or unlink a journal we have not seen.
+    function storeImage(root) {
+      const target = copies.get(root) || root;
+      const pair = root.startsWith(`${PERSIST}/hpil/`) && !/\.journal\.old\d*$/.test(root);
+      const parts = (pair ? ["", ".journal"] : [""]).map(suffix => {
+        const path = root + suffix;
+        return { path, suffix, changed: !local[path] ? !!baseline[path] :
+          +local[path].timestamp !== +baseline[path]?.timestamp };
+      });
+      const write = (dest, copy = false) => {
+        for (const { suffix, entry, changed } of parts) {
+          if (!copy && !changed) continue;
+          if (entry) idbfs.storeRemoteEntry(files, dest + suffix, entry, check);
+          else if (!copy) idbfs.removeRemoteEntry(files, dest + suffix, check);
+        }
+      };
+      for (const part of parts) {
+        if (quick) expectTime(target + part.suffix, +(baseline[part.path]?.timestamp ?? 0));
+        if (local[part.path] && (!quick || part.changed)) idbfs.loadLocalEntry(part.path, (err, entry) => {
+          if (err) return fail(err);
+          part.entry = quick ? entry : { ...entry, contents: entry.contents.slice() };
+        });
+      }
+      if (failed) return;
+      if (quick) return write(target);
+      const next = (n) => {
+        let copy;
+        do { copy = imageCopy(root, n++); }
+        while (parts.some(p => local[copy + p.suffix]) || [...copies.values(), ...renamed.values()].includes(copy));
+        // Reserve before the first read. A second long name can have
+        // the same shortened stem while these reads are still pending.
+        renamed.set(root, copy);
+        const available = (i) => {
+          if (i === parts.length) return write(copy, true);
+          const ask = files.getKey(copy + parts[i].suffix);
+          ask.onsuccess = () => ask.result === undefined ? available(i + 1) : next(n);
+        };
+        available(0);
+      };
+      let left = parts.length, different = false, stale = false;
+      for (const { path, suffix, entry } of parts) idbfs.loadRemoteEntry(files, target + suffix, (err, stored) => {
+        if (err) return fail(err);
+        if (failed) return;
+        if (+(stored?.timestamp ?? 0) !== +(baseline[path]?.timestamp ?? 0)) stale = true;
+        if (!!stored !== !!entry || stored && (stored.contents.length !== entry.contents.length ||
+            !stored.contents.every((byte, i) => byte === entry.contents[i]))) different = true;
+        if (--left) return;
+        if (!stale || !different) return write(target);
+        if (parts.some(p => p.entry)) next(1);
+      });
+    }
+    for (const path of [...changed, ...removed]) {
+      const root = imageRoot(path);
+      if (root) images.add(root);
+    }
+    for (const root of [...images].sort()) storeImage(root);
+    // END HOSTED ONLY
     // No await in here: a drive image and its journal are read at one moment.
     // The sessions first: what is known of them decides about the cards.
-    for (const path of changed.sort((a, b) => isSession(b) - isSession(a) || (a < b ? -1 : 1))) idbfs.loadLocalEntry(path, (err, entry) => {
-      if (err) return fail(err);
-      if (isCard(path) && entry.contents) return storeCard(path, entry);
-      unlessTaken(path, () => {
-        if (isSession(path)) addOwnTimes(path, +entry.timestamp);
-        idbfs.storeRemoteEntry(files, path, entry, check);
+    for (const path of changed.sort((a, b) => isSession(b) - isSession(a) || (a < b ? -1 : 1))) {
+      // BEGIN HOSTED ONLY
+      if (imageRoot(path)) continue;
+      // END HOSTED ONLY
+      idbfs.loadLocalEntry(path, (err, entry) => {
+        if (err) return fail(err);
+        if (isCard(path) && entry.contents) return storeCard(path, entry);
+        unlessTaken(path, () => {
+          if (isSession(path)) addOwnTimes(path, +entry.timestamp);
+          idbfs.storeRemoteEntry(files, path, entry, check);
+        });
       });
-    });
-    for (const path of removed) if (isCard(path) && quick) {
-      expectTime(path, cardTimes.get(path));
-      idbfs.removeRemoteEntry(files, path, check);
-    } else if (isCard(path)) idbfs.loadRemoteEntry(files, path, (err, stored) => {
-      if (err) fail(err);
-      else if (!stored?.contents || cardSum(stored.contents) === cardSums.get(path)) idbfs.removeRemoteEntry(files, path, check);
-    });
-    else unlessTaken(path, () => idbfs.removeRemoteEntry(files, path, check));
+    }
+    for (const path of removed) {
+      // BEGIN HOSTED ONLY
+      if (imageRoot(path)) continue;
+      // END HOSTED ONLY
+      if (isCard(path) && quick) {
+        expectTime(path, cardTimes.get(path));
+        idbfs.removeRemoteEntry(files, path, check);
+      } else if (isCard(path)) idbfs.loadRemoteEntry(files, path, (err, stored) => {
+        if (err) fail(err);
+        else if (!stored?.contents || cardSum(stored.contents) === cardSums.get(path)) idbfs.removeRemoteEntry(files, path, check);
+      });
+      else unlessTaken(path, () => idbfs.removeRemoteEntry(files, path, check));
+    }
   }
   return { ...idbfs,
     syncfs(mount, populate, done) {
@@ -1075,6 +1199,9 @@ function sessionFileSystem(idbfs) {
           idbfs.getLocalSet(mount, (err, local) => {
             if (!err) {
               baseline = local.entries;
+              // BEGIN HOSTED ONLY
+              copies.clear();
+              // END HOSTED ONLY
               mounted = mount;
               savedElsewhere.clear();
               toldElsewhere.clear();
@@ -1101,6 +1228,9 @@ function sessionFileSystem(idbfs) {
         });
       });
     },
+    // BEGIN HOSTED ONLY
+    savedImage: path => copies.get(path) || path,
+    // END HOSTED ONLY
     timeOf: (path) => +(baseline?.[path]?.timestamp ?? 0),
     // The session another tab has stored under this path since, or null.
     fromElsewhere(path) {
@@ -1133,6 +1263,9 @@ async function rehydratePersisted() {
     Mod.FS.syncfs(true, (err) => {
       if (err) { console.warn("storage restore failed", err); resolve(); return; }
       storageReady = true;
+      // BEGIN HOSTED ONLY
+      setTimeout(tellImageNews);
+      // END HOSTED ONLY
       try {
         const names = new Set(Mod.FS.readdir(`${PERSIST}/roms`));
         for (const stored of names) {
@@ -3848,7 +3981,7 @@ function wireSdCards() {
 
   function render(path = sdImage()) {
     image.replaceChildren(new Option("No card", ""));
-    for (const name of sdLibrary()) image.add(new Option(name, `${SD_DIR}/${name}`));
+    for (const name of sdLibrary()) image.add(new Option(imageName(`${SD_DIR}/${name}`), `${SD_DIR}/${name}`));
     image.value = [...image.options].some(option => option.value === path) ? path : "";
     updateControls();
   }
@@ -3934,12 +4067,12 @@ function wireSdCards() {
       throw new Error("The SD card image could not be opened.");
     if (SESSIONS && !await saveSession() && !keptElsewhere())
       throw new Error("The browser could not save the calculator session.");
-    message.textContent = path ? `Inserted ${cardBase(path)}.` : "SD card removed.";
+    message.textContent = path ? `Inserted ${imageName(path)}.` : "SD card removed.";
   });
   $("sd-download").onclick = () => operate(async () => {
     const path = image.value;
     const link = document.createElement("a");
-    link.download = cardBase(path);
+    link.download = imageName(path);
     link.href = URL.createObjectURL(new Blob([Mod.FS.readFile(path)], { type: "application/octet-stream" }));
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
@@ -7962,7 +8095,7 @@ function tellDriveNews() {
     if (text) askDialog("HP-IL Drives", text, "OK", null);
   }
 }
-const imageName = (path) => path.slice(path.lastIndexOf("/") + 1);
+const imageName = path => cardBase(Mod?.sessionFiles?.savedImage?.(path) || path);
 const imageStamp = new Map();   // the images' last write the page has stored
 
 function describeDrive(s) {
@@ -7994,8 +8127,8 @@ function renderDrives() {
     const pick = document.createElement("select");
     pick.setAttribute("aria-label", `Image of HDRIVE${drive + 1}`);
     pick.id = `drive-image-${drive}`;
-    for (const name of library) pick.add(new Option(name, `${HPIL_DIR}/${name}`));
-    if (s.attached && library.includes(imageName(s.path))) pick.value = s.path;
+    for (const name of library) pick.add(new Option(imageName(`${HPIL_DIR}/${name}`), `${HPIL_DIR}/${name}`));
+    if (s.attached && library.includes(cardBase(s.path))) pick.value = s.path;
     const ro = document.createElement("label");
     const roBox = document.createElement("input");
     roBox.type = "checkbox";
