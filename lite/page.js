@@ -79,7 +79,8 @@
   } else if (ramCards) {
     const cards = inlineDialog("cardsdlg");
     cards.querySelector("p").textContent =
-      "Create or import a card and use Apply. Save state includes both ports. Blank cards can require initialization.";
+      "Create or import a card and use Apply. Save state includes both ports. Blank cards can require initialization. " +
+      `Before removing, replacing or write-protecting a merged card, unmerge it with ${payload.model === "48GX" ? "FREE1" : "FREE"}.`;
   }
   if (payload.family === "emu71") {
     tools.append($("lif-block"));

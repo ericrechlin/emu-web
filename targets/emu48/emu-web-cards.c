@@ -85,15 +85,34 @@ static void restoreState(UINT oldState)
 	while (nState != nNextState && timeGetTime() - start < 3000) Sleep(0);
 }
 
+// Apply checks both ports before changing either one. A change can
+// restart the calculator on its next key even if detection is off now.
+enum { CARD_INTERNAL, CARD_CHECK, CARD_NO_RESTART, CARD_CONFIRMED };
+
+static BOOL cardIdle(void)
+{
+	return Chipset.Shutdn && !Chipset.bShutdnWake && !Chipset.SoftInt;
+}
+
+// A restart itself can briefly sleep. The page also checks that the
+// cycle count stands still. A displayed clock wakes once a second.
+EMSCRIPTEN_KEEPALIVE int emuCardIdleMs(void)
+{
+	if (nState != SM_RUN || !isCardModel() || !cardIdle()) return 0;
+	return (Chipset.IORam[BITOFFSET] & DON) && RPL_GetSystemFlag(40) ? 500 : 1000;
+}
+
+static BOOL cardInterrupt(void)
+{
+	return (Chipset.IORam[CARDCTL] & ECDT) != 0 && (Chipset.IORam[TIMER2_CTRL] & RUN) != 0;
+}
+
 static void moduleChanged(void)
 {
-	if ((Chipset.IORam[CARDCTL] & ECDT) != 0 && (Chipset.IORam[TIMER2_CTRL] & RUN) != 0)
-	{
-		Chipset.HST |= MP;
-		IOBit(SRQ2, NINT, FALSE);
-		Chipset.SoftInt = TRUE;
-		bInterrupt = TRUE;
-	}
+	Chipset.HST |= MP;
+	IOBit(SRQ2, NINT, FALSE);
+	Chipset.SoftInt = TRUE;
+	bInterrupt = TRUE;
 }
 
 static BOOL sameFile(const char *file, const char *other)
@@ -168,50 +187,7 @@ static LPBYTE readCard(const char *file, size_t bytes)
 	return NULL;
 }
 
-// With a file the slot takes that library image. Without one the card in
-// the slot is unplugged, or plugged back unchanged.
-EMSCRIPTEN_KEEPALIVE int emuSetPort1(int plugged, int writable, const char *file)
-{
-	if (!bDocumentAvail || !isCardModel()) EMUWEB_RET(0);
-	LPBYTE replacement = NULL;
-	size_t bytes = 0;
-	if (file && *file)
-	{
-		// A library image is in one slot at a time.
-		if (sameFile(file, szPort2Filename)) EMUWEB_RET(0);
-		bytes = imageSize(file);
-		if (!validSize(cCurrentRomType, 1, bytes)) EMUWEB_RET(0);
-		replacement = readCard(file, bytes);
-		if (!replacement) EMUWEB_RET(0);
-	}
-	else if (!Port1) EMUWEB_RET(0);
 
-	UINT oldState = PauseForCards();
-	// The card being unplugged or replaced returns to its image first.
-	if (!FlushCard1())
-	{
-		restoreState(oldState);
-		EMUWEB_RET(0);
-	}
-	if (replacement)
-	{
-		free(Port1);
-		Port1 = replacement;
-		Chipset.Port1Size = bytes / 2048;
-	}
-	BYTE oldStatus = Chipset.cards_status;
-	Chipset.cards_status &= ~(PORT1_PRESENT | PORT1_WRITE);
-	if (plugged)
-	{
-		Chipset.cards_status |= PORT1_PRESENT;
-		if (writable) Chipset.cards_status |= PORT1_WRITE;
-	}
-	if (!plugged) ConfigureCard1("");
-	else if (replacement) ConfigureCard1(file);
-	if (replacement || oldStatus != Chipset.cards_status) moduleChanged();
-	restoreState(oldState);
-	EMUWEB_RET(1);
-}
 
 // The card in port 1 is this library image from now on (a state that names
 // it, or a rename). Nothing is copied; the image is the card's size and is
@@ -234,37 +210,130 @@ EMSCRIPTEN_KEEPALIVE int emuPort1Export(const char *path)
 	EMUWEB_RET(ok);
 }
 
-EMSCRIPTEN_KEEPALIVE int emuSetPort2(const char *file, int writable)
+// Compare against the live mapping, including writes not yet in the
+// file. Check the whole new image before unmapping the old one.
+static int checkCard2(const char *file)
 {
-	if (!bDocumentAvail || !isCardModel() || (*file && !ValidCard2(file, cCurrentRomType))
-		|| sameFile(file, szPort1Filename))
-		EMUWEB_RET(0);
-
-	UINT oldState = PauseForCards();
-	if (!FlushCard2())
+	if (!*file) return pbyPort2 ? 1 : 0;
+	if (sameFile(file, szPort2Filename)) return 0;
+	size_t bytes = imageSize(file);
+	if (!validSize(cCurrentRomType, 2, bytes)) return -1;
+	FILE *image = fopen(file, "rb");
+	if (!image) return -1;
+	int changed = !pbyPort2 || bytes != dwPort2Size * 2048;
+	BYTE block[4096];
+	for (size_t pos = 0; pos < bytes; pos += sizeof block)
 	{
-		restoreState(oldState);
-		EMUWEB_RET(0);
+		// Every supported size is a multiple of the block size.
+		if (fread(block, 1, sizeof block, image) != sizeof block) { changed = -1; break; }
+		for (size_t i = 0; i < sizeof block; i++)
+			if (block[i] > 15) { changed = -1; break; }
+		if (changed < 0) break;
+		if (!changed && memcmp(block, pbyPort2 + pos, sizeof block)) changed = 1;
 	}
+	fclose(image);
+	return changed;
+}
 
+static BOOL replaceCard2(const char *file, BOOL writable)
+{
 	char previous[MAX_PATH];
 	lstrcpyn(previous, szPort2Filename, ARRAYSIZEOF(previous));
 	BOOL previousWrite = bPort2Writeable;
 	UnmapPort2();
 	ConfigureCard2(file, writable);
-	BOOL ok = MountCard2();
-	if (!ok)
+	if (!MountCard2())
 	{
 		ConfigureCard2(previous, previousWrite);
 		MountCard2();
+		return FALSE;
 	}
-	else if (strcmp(previous, file) != 0 || (*file && previousWrite != bPort2Writeable))
+	Chipset.wPort2Crc = wPort2Crc;
+	return TRUE;
+}
+
+// Per port: -1 unchanged, 0 empty, 1 read-only, 2 writable.
+// Prepare both cards before touching either. Mapping port 2 is the last
+// operation that can fail. Port 1's replacement is already in memory.
+static int changeCards(int first, const char *file1, int second, const char *file2, int action, double cycles)
+{
+	if (!bDocumentAvail || !isCardModel() || sameFile(file1, file2)
+		|| sameFile(file1, szPort2Filename) || sameFile(file2, szPort1Filename)
+		|| strlen(file2) >= MAX_PATH) return 0;
+	LPBYTE replacement = NULL;
+	size_t bytes = 0;
+	if (*file1)
 	{
-		moduleChanged();
-		Chipset.wPort2Crc = wPort2Crc;
+		bytes = imageSize(file1);
+		if (!validSize(cCurrentRomType, 1, bytes)) return 0;
+		replacement = readCard(file1, bytes);
+		if (!replacement) return 0;
 	}
+	else if (first >= 0 && !Port1) return 0;
+
+	UINT oldState = PauseForCards();
+	int result = 0;
+	BOOL checkSleep = action == CARD_NO_RESTART || action == CARD_CONFIRMED;
+	if (checkSleep && (oldState != SM_RUN || !cardIdle() || (double) Chipset.cycles != cycles))
+	{
+		result = -2;
+		goto done;
+	}
+	BYTE status = Chipset.cards_status;
+	if (first >= 0)
+	{
+		status &= ~(PORT1_PRESENT | PORT1_WRITE);
+		if (first) status |= PORT1_PRESENT | (first == 2 ? PORT1_WRITE : 0);
+	}
+	int changed2 = second >= 0 ? checkCard2(file2) : 0;
+	if (changed2 < 0) goto done;
+	BOOL changed = status != Chipset.cards_status || changed2 ||
+		(replacement && (!Port1 || bytes != Chipset.Port1Size * 2048 || memcmp(Port1, replacement, bytes))) ||
+		(*file2 && (second == 2) != bPort2Writeable);
+	if (action == CARD_CHECK || (action == CARD_NO_RESTART && changed))
+	{
+		result = changed ? -1 : 1;
+		goto done;
+	}
+	if ((first >= 0 && !FlushCard1()) || (second >= 0 && !FlushCard2())) goto done;
+	if (checkSleep && !cardIdle())
+	{
+		result = -2;
+		goto done;
+	}
+	if (second >= 0 && !replaceCard2(file2, second == 2)) goto done;
+	if (replacement)
+	{
+		free(Port1);
+		Port1 = replacement;
+		replacement = NULL;
+		Chipset.Port1Size = bytes / 2048;
+		ConfigureCard1(file1);
+	}
+	if (first == 0) ConfigureCard1("");
+	Chipset.cards_status = status;
+	if (changed && cardInterrupt()) moduleChanged();
+	result = 1;
+done:
+	free(replacement);
 	restoreState(oldState);
-	EMUWEB_RET(ok);
+	return result;
+}
+
+EMSCRIPTEN_KEEPALIVE int emuApplyCards(int first, const char *file1, int second, const char *file2, int action, double cycles)
+{
+	EMUWEB_RET(changeCards(first, file1, second, file2, action, cycles));
+}
+
+// Initial document setup and legacy state files.
+EMSCRIPTEN_KEEPALIVE int emuSetPort1(int plugged, int writable, const char *file)
+{
+	EMUWEB_RET(changeCards(!plugged ? 0 : writable ? 2 : 1, file, -1, "", CARD_INTERNAL, 0));
+}
+
+EMSCRIPTEN_KEEPALIVE int emuSetPort2(const char *file, int writable)
+{
+	EMUWEB_RET(changeCards(-1, "", !*file ? 0 : writable ? 2 : 1, file, CARD_INTERNAL, 0));
 }
 
 // A card keeps its data while its name changes, and stays in the port it

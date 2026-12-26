@@ -255,8 +255,13 @@ Emu48 extras:
   the saved cards that fit it. Browser sessions and downloaded states
   include the inserted cards, their names, data, and write protection. Use
   **Download** in the Cards dialog to get a standalone Emu48 `.bin` image.
-  If a card is merged into main memory, use the calculator's `FREE`
-  command before removing or replacing it.
+
+  Changing this card restarts the calculator and clears the stack. If the
+  card is merged with the calculator memory, your variables can be lost too.
+  If you still need them, cancel and save the calculator to a file first.
+  Before removing, replacing or write-protecting a merged card, unmerge it
+  with `FREE1` on the HP 48GX or `FREE` on the HP 48SX. Choose **Cancel**
+  to leave both ports unchanged.
 
 - **SD card…** opens Memory settings for port 3 on the HP 49g+ and 50g.
   Select a saved image, use **Browse…** to import one, or create a 16, 32 or

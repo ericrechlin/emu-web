@@ -625,12 +625,17 @@ def replay_flash_sd(page, model):
 
 
 def replay_cards(page):
+    def apply():
+        page.locator("#cards-apply").click()
+        expect(page.locator("#confirm-ok")).to_have_text("Change Card")
+        page.locator("#confirm-ok").click()
+
     for port in (1, 2):
         page.locator(f"#card{port}-size").select_option(label="32 KB" if port == 1 else "128 KB")
         page.locator(f"#card{port}-new").click()
         page.locator("#confirm-input").fill(f"lite-port-{port}")
         page.locator("#confirm-ok").click()
-    page.locator("#cards-apply").click()
+    apply()
     expect(page.locator("#cards-status")).to_contain_text("Port 2 card inserted.")
     for port in (1, 2):
         expect(page.locator(f"#card{port}-current")).to_contain_text(f"lite-port-{port}.bin")
@@ -638,13 +643,13 @@ def replay_cards(page):
     assert data.endswith(b"EWCARD01")
     for port in (1, 2):
         page.locator(f"#card{port}-remove").click()
-    page.locator("#cards-apply").click()
+    apply()
     expect(page.locator("#cards-status")).to_contain_text("Port 2 card removed.")
     # Selecting an existing card clears the last operation's report immediately.
     picker = page.locator("#card1-saved")
     picker.select_option("lite-port-1.bin")
     expect(page.locator("#cards-status")).to_have_text("")
-    page.locator("#cards-apply").click()
+    apply()
     expect(page.locator("#cards-status")).to_contain_text("Port 1 card inserted.")
     load(page, name, data)
     expect(page.locator("#cards-status")).to_have_text("")

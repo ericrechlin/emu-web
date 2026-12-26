@@ -45,6 +45,13 @@ The calculator fits the window as it resizes. The keyboard toolbar button
 shows the mapped host keys on the face. In Settings, Compact switches to the
 calculator's built-in compact face and remembers the choice for this HTML file.
 
+When you apply a RAM card change on the HP 48SX or 48GX, the page warns
+you before a restart. Changing this card restarts the calculator and clears
+the stack. If the card is merged with the calculator memory, your variables
+can be lost too. If you still need them, cancel and save the calculator to a
+file first. Before removing, replacing or write-protecting a merged card,
+unmerge it with `FREE1` on the HP 48GX or `FREE` on the HP 48SX.
+
 Scripts and license texts are stored compressed inside each page. The package
 checks refuse a license text that is missing, altered, stored twice or stored
 uncompressed, and a page larger than its limit in `tools/lite_size_limits.json`:

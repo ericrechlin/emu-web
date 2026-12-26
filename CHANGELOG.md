@@ -18,6 +18,7 @@
 - If another tab has saved the same calculator, its save stays in place. The website tries to keep this tab’s calculator as a separate copy when you close or reload the tab.
 - If version 1.0 left two different saves for a calculator, one opens and the other is available for download in **Settings**. You can delete each extra copy separately.
 - If two tabs change the same RAM card, SD card or HP-IL disk, the website keeps a separate copy and tells you both names. Closing the second tab used to lose one of the changes.
+- On the HP 48SX and 48GX, **Apply** now asks before a RAM card change restarts the calculator and clears the stack. **Cancel** leaves both ports unchanged. Giving the same card a different name no longer causes a restart.
 - HP 48SX and 48GX: a RAM card stays one card when the page is closed before the browser has stored the last save. The library could get a second, nearly equal card.
 - HP-28C: a new or reset calculator no longer loses its stack when the page first saves it. A calculator that 1.0 saved in this state opens with its stack again. This does not work if it had been reset after earlier use. The page keeps the saved state as it was, and says under which name.
 - HP 49G, 49g+ and 50g with a ROM file of your own: a calculator that belongs to it, for example from Emu48+ for Windows, keeps its stack when it is opened. Version 1.0 cleared the stack once.

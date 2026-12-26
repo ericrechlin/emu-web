@@ -214,7 +214,7 @@ let COOP = false;
 const COOP_RET = new Set(["emuFileNew", "emuFileOpen", "emuFileSave", "emuFileSaveAs",
   "emuFileClose", "emuButtonDown", "emuPortSet", "emuLifSnapshot", "emuLifExport",
   "emuChangeKml", "emuRotate", "emuSetSound", "emuRightButtonDown", "emuObjectLoad", "emuObjectSave",
-  "emuSetPort1", "emuSetPort2", "emuCardsFlush", "emuPort1Export", "emuCardsRename",
+  "emuSetPort1", "emuSetPort2", "emuApplyCards", "emuCardsFlush", "emuPort1Export", "emuCardsRename",
   "emuSdCardCreate", "emuSdCardSelect", "emuTerminalFit", "emuTerminalZoom", "emuTerminalCommand", "emuTerminalKeyDown",
   "emuTerminalKeyUp", "emuTerminalHintDown", "emuTerminalHintUp", "emuDriveStatus", "emuDriveAttach",
   "emuDriveCreate", "emuDriveCopy", "emuLoadStart"]);
@@ -4847,6 +4847,7 @@ function openDocument(path, entry, session = null) {
     delete emuBridge.restoreCardImage;
   }
   if (result !== 1) return result;
+  if (cardsInfo().cards === 1) calculatorUsed = true;
   settlePort1(card.port1, session);
   if (legacy) restoreLegacyCard(entry || runningSkin());
   return result;
@@ -4898,42 +4899,101 @@ function clearCardNotice() {
   message.textContent = "";
 }
 
+// Same actions as emu-web-cards.c. Check both ports before creating any
+// library files. Keep only files the calculator actually accepted.
+const CARD_CHECK = 1, CARD_NO_RESTART = 2, CARD_CONFIRMED = 3;
+const CARD_BUSY = "The calculator is busy. Change the card when it has finished.";
+
+function changeCards(changes, action, cycles = 0) {
+  const args = [-1, "", -1, "", action, cycles], created = [];
+  let result;
+  try {
+    for (const change of changes) {
+      const { port, pending, writable, slot } = change;
+      let image = pending === null ? "" : pending?.path || slot.file;
+      if (pending?.bytes) {
+        if (action === CARD_CHECK) {
+          image = `/tmp/check-card${port}.bin`;
+          Mod.FS.writeFile(image, pending.bytes);
+        } else image = saveCardFile(pending.name, pending.bytes);
+        created.push(image);
+      }
+      const i = (port - 1) * 2;
+      args[i] = pending === null ? 0 : writable ? 2 : 1;
+      args[i + 1] = port === 1 && !pending ? "" : image;
+      change.image = image;
+    }
+    result = cc("emuApplyCards", "number", ["number", "string", "number", "string", "number", "number"], args);
+    return result;
+  } finally {
+    if (action === CARD_CHECK || result !== 1) for (const path of created) Mod.FS.unlink(path);
+  }
+}
+
 async function applyCards() {
   const apply = $("cards-apply");
   if (apply.disabled) return;
   apply.disabled = true;
-  const generation = cardDialogGeneration;
-  const entry = currentModel;
-  const messages = [];
-  let fault = false;
+  const generation = cardDialogGeneration, id = identityGen, entry = currentModel;
+  const messages = [], changes = [], slots = [], used = calculatorUsed;
+  const current = () => generation === cardDialogGeneration && id === identityGen && $("cardsdlg").open &&
+    calculatorUsed === used && slots.every(({ port, pending, writable }) =>
+      cardPending[port] === pending && cardControl(port, "write").checked === writable);
   try {
     const info = cardsInfo();
     for (const port of [1, 2]) {
-      const pending = cardPending[port];
-      const slot = info[`port${port}`];
+      const pending = cardPending[port], slot = info[`port${port}`];
       const inserted = port === 1 ? slot.plugged === 1 : !!slot.file;
       const writable = cardControl(port, "write").checked;
-      if (pending === undefined && (!inserted || (slot.write === 1) === writable)) continue;
-      // A port 1 card without a library image gets it before it leaves.
+      const choice = { port, slot, inserted, pending, writable };
+      slots.push(choice);
+      if (pending !== undefined || (inserted && (slot.write === 1) !== writable)) changes.push(choice);
+    }
+    if (!changes.length) return cardNotice("No card changes.");
+    let action = CARD_CONFIRMED;
+    if (used) {
+      const check = changeCards(changes, CARD_CHECK);
+      if (!check) return cardNotice("Could not read the selected cards.", true);
+      if (check === -1) {
+        const agreed = await confirmDialog("Change Card",
+          "Changing this card restarts the calculator and clears the stack. If the card is merged with the calculator memory, " +
+          "your variables can be lost too. If you still need them, cancel and save the calculator to a file first.",
+          "Change Card", "Cancel");
+        if (!agreed || !current()) return;
+      } else action = CARD_NO_RESTART;
+    }
+
+    // A restart can sleep briefly. Require continuous sleep and verify
+    // the last cycle count again with the CPU stopped in the bridge.
+    let since, cycles;
+    const ready = await waitUntil(() => {
+      if (!current()) return true;
+      const delay = Mod._emuCardIdleMs(), now = performance.now(), count = Mod._emuCycles();
+      if (!delay) { cycles = undefined; return false; }
+      if (cycles !== count) since = now;
+      cycles = count;
+      return now - since >= delay;
+    }, 5000);
+    if (!current()) return;
+    if (!ready) return cardNotice(CARD_BUSY, true);
+    for (const { port, inserted, slot, pending } of changes) {
       if (port === 1 && inserted && !slot.file && pending !== undefined) adoptPort1();
-      const image = pending ? pending.path || saveCardFile(pending.name, pending.bytes)
-        : pending === null ? "" : slot.file;
-      // Without an image the card in port 1 keeps its data.
-      const ok = (port === 1
-        ? cc("emuSetPort1", "number", ["number", "number", "string"], [pending === null ? 0 : 1, writable, pending ? image : ""])
-        : cc("emuSetPort2", "number", ["string", "number"], [image, writable ? 1 : 0])) === 1;
-      fault ||= !ok;
-      messages.push(!ok ? (pending ? `Port ${port} refused the card image.` : `Port ${port} could not remove the card.`)
-        : `Port ${port} card ${pending ? "inserted" : pending === null ? "removed" : writable ? "write-enabled" : "write-protected"}.`);
-      if (port === 2 && ok && entry?.modelId)
+    }
+    const result = changeCards(changes, action, cycles);
+    if (result === -2) return cardNotice(CARD_BUSY, true);
+    if (result === -1) return cardNotice("The calculator now needs a restart. Apply again to confirm.", true);
+    if (!result) return cardNotice("Could not change the selected cards.", true);
+    for (const { port, pending, writable, image } of changes) {
+      messages.push(`Port ${port} card ${pending ? "inserted" : pending === null ? "removed" : writable ? "write-enabled" : "write-protected"}.`);
+      if (port === 2 && entry?.modelId)
         writePref(cardPrefKey(entry), JSON.stringify({ name: cardBase(image), write: writable }));
     }
     cardPending = {};
-    if (generation === cardDialogGeneration) renderCards();
+    renderCards();
     const cardsPersisted = storageReady && await syncPersist();
     const persisted = cardsPersisted && (!SESSIONS || currentModel !== entry || await saveSession() || keptElsewhere());
     if (!persisted) messages.push("The browser could not save the card changes.");
-    if (generation === cardDialogGeneration) cardNotice(messages.join(" ") || "No card changes.", fault || !persisted);
+    if (generation === cardDialogGeneration) cardNotice(messages.join(" "), !persisted);
   } finally {
     apply.disabled = false;
   }

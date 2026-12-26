@@ -41,7 +41,7 @@ from browser_helpers import click_key, stack_x, upload_state
 from test_back_to_1_0 import REFUSE, displays
 from test_emu48_flash import download
 from test_two_tabs import SETTLED, enter, value
-from test_two_tabs_card import TOLD, Tabs, asleep
+from test_two_tabs_card import TOLD, Tabs, apply_cards, asleep, card_answer, cards_panel
 
 LIMIT = 900
 WATCH = """() => { globalThis.saves = []; const save = C.fileSaveAs;
@@ -102,9 +102,10 @@ class Browser:
 
 def card(page, size, name="large.bin"):
     """A new card in port 2, set up by the dialog's own functions."""
-    result = page.evaluate("""async ([size, name]) => { $("b-cards").click();
-        cardPending[2] = { name, size, bytes: new Uint8Array(size * 2048) }; renderCards(false); await applyCards();
-        const text = $("cards-status").textContent; $("cardsdlg").close(); return [text, cardsInfo().port2]; }""", [size, name])
+    page.evaluate("""([size, name]) => { $("b-cards").click();
+        cardPending[2] = { name, size, bytes: new Uint8Array(size * 2048) }; renderCards(false); }""", [size, name])
+    apply_cards(page)
+    result = page.evaluate('[$("cards-status").textContent, cardsInfo().port2]')
     file = (result[1].get("file") or "").split("/")[-1]       # a second card of that name gets a number
     assert re.fullmatch(re.escape(name[:-4]) + r"(-\d+)?\.bin", file), f"no card in port 2: {result}"
     asleep(page)
@@ -777,6 +778,52 @@ def question(browser, _):
     assert got == ("222", ""), f"the next visit has {got}"
 
 
+def card_restarts(browser, _):
+    """A second Apply waits for the first restart. A busy calculator refuses both ports."""
+    page = browser.tabs.open("48gx")
+    run_text(page, "HOME 789 'KEPT' STO 1 2 3")
+    asleep(page)
+    assert value(page) == "3"
+    cards_panel(page)
+    page.evaluate("""() => {
+        cardPending[2] = { name: "first.bin", size: 128, bytes: new Uint8Array(128 * 2048) };
+        renderCards(false);
+    }""")
+    result = card_answer(page, True)
+    assert "Port 2 card inserted." in result, result
+    page.locator("#card2-remove").click()
+    result = card_answer(page, True)
+    assert "Port 2 card removed." in result, result
+    page.evaluate('$("cardsdlg").close()')
+    page.wait_for_timeout(2500)
+    asleep(page)
+    page.locator("#screen").focus()
+    page.keyboard.press("Escape", delay=120)
+    page.wait_for_timeout(1300)
+    run_text(page, "HOME KEPT")
+    asleep(page)
+    assert value(page) == "789", "the variable was lost after two quick changes"
+    run_text(page, "0 1 3000 FOR I I + NEXT")
+    page.wait_for_timeout(800)
+    assert not page.evaluate("Mod._emuIsAsleep()")
+    cards_panel(page)
+    snapshot = "[cardsInfo(), libraryCards().map(c => c.name), readPref(cardPrefKey(currentModel))]"
+    previous = page.evaluate(snapshot)
+    page.evaluate("""() => {
+        cardPending[1] = null;
+        cardPending[2] = { name: "later.bin", size: 128, bytes: new Uint8Array(128 * 2048) };
+        renderCards(false);
+    }""")
+    cycles = page.evaluate("Mod._emuCycles()")
+    result = card_answer(page, True)
+    assert result == "The calculator is busy. Change the card when it has finished.", result
+    assert page.evaluate(snapshot) == previous
+    assert page.evaluate("Mod._emuCycles()") != cycles
+    page.evaluate('$("cardsdlg").close()')
+    asleep(page)
+    assert value(page) == "4501500"
+
+
 def taking(browser, _):
     """Cards put in and taken out while the page saves all the time; then the browser is killed."""
     page = browser.tabs.open("48gx")
@@ -790,7 +837,7 @@ def taking(browser, _):
     for name in ("first.bin", "second.bin", "third.bin"):
         card(page, 128, name)
         print(f"      {name} is in: {value(page)!r}", flush=True)
-        page.evaluate("""async () => { $("b-cards").click(); cardPending[2] = null; renderCards(false); await applyCards(); $("cardsdlg").close(); }""")
+        browser.tabs.remove(page, 2)
         asleep(page)
         print(f"      {name} is out: {value(page)!r}", flush=True)
     card(page, 128, "last.bin")
@@ -847,6 +894,7 @@ def times(browser, _):
 
 CASES = {"killed-42s": killed("42s"), "killed-48gx": killed("48gx"), "killed-50g": killed("50g"), "killed-71b": killed_71b, "killed-28c": killed("28c"),
          "killed-1s": killed("48gx", wait=1), "killed-2mb": killed("48gx", 2048, 10), "killed-4mb": killed("48gx", 4096, 10),
+         "card-restarts": card_restarts,
          "half": half, "program": program, "killed-program": killed_program(), "killed-program-2mb": killed_program(2048, 150, 60), "killed-program-4mb": killed_program(4096, 150, 60), "same": same, "off": off, "clock": clock, "idle": idle, "refused": refused, "other": other, "held": held, "typing": typing,
          "clock-read": clock_read, "storage": storage, "after-paste": after_paste, "sound": sound, "unopened": unopened, "question": question, "taking": taking, "time": times}
 

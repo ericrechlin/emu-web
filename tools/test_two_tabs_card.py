@@ -15,7 +15,7 @@ from playwright.sync_api import sync_playwright
 
 from browser_helpers import wait_condition, click_key, finish_memory_recovery
 from test_emu48_flash import download, upload
-from test_two_tabs import SETTLED, hide, show
+from test_two_tabs import SETTLED, hide, show, enter
 
 CARD = "shared.bin"
 FIRST, SECOND = "TEXTOFTHEFIRSTTAB", "TEXTOFTHESECONDTAB"
@@ -54,6 +54,17 @@ def asleep(page):
     page.wait_for_timeout(250)
 
 
+def apply_cards(page):
+    """Finish a requested change, including the reset question on newer pages."""
+    page.evaluate("() => { globalThis.cardApplying = applyCards(); }")
+    wait_condition(page, '() => $("confirmdlg").open || !$("cards-apply").disabled')
+    if page.evaluate('$("confirmdlg").open'):
+        assert page.locator("#confirm-ok").text_content() == "Change Card"
+        page.locator("#confirm-ok").click()
+    page.evaluate("cardApplying")
+    page.evaluate('$("cardsdlg").close()')
+
+
 class Tabs:
     def __init__(self, browser, base):
         self.ctx = browser if hasattr(browser, "new_page") and not hasattr(browser, "new_context") else browser.new_context(viewport=dict(width=1200, height=900))
@@ -89,11 +100,12 @@ class Tabs:
 
     def insert(self, page, port, new=False):
         """By the dialog's own functions: a new card, or the one in the library."""
-        result = page.evaluate("""async ([port, name, fresh]) => {
+        page.evaluate("""([port, name, fresh]) => {
             $("b-cards").click();
             cardPending[port] = fresh ? { name, size: 128, bytes: new Uint8Array(128 * 2048) } : { name, path: cardPath(name), size: 128 };
-            renderCards(false); await applyCards();
-            const text = $("cards-status").textContent; $("cardsdlg").close(); return [text, cardsInfo()[`port${port}`].file]; }""", [port, CARD, new])
+            renderCards(false); }""", [port, CARD, new])
+        apply_cards(page)
+        result = page.evaluate('port => [$("cards-status").textContent, cardsInfo()[`port${port}`].file]', port)
         if not result[1].endswith("/" + CARD):
             raise Void(f"the card is not in port {port}: {result}")
         asleep(page)
@@ -103,7 +115,8 @@ class Tabs:
         self.ready(page)
 
     def remove(self, page, port):
-        page.evaluate("""async port => { $("b-cards").click(); cardPending[port] = null; renderCards(false); await applyCards(); $("cardsdlg").close(); }""", port)
+        page.evaluate("""port => { $("b-cards").click(); cardPending[port] = null; renderCards(false); }""", port)
+        apply_cards(page)
 
     def store(self, page, port, name, text):
         """The command line as a text on the stack, then OBJ-> of the PRG TYPE menu runs it."""
@@ -378,7 +391,100 @@ def open_port1(model):
     return case
 
 
-CASES = {"shortened-names": shortened_names}
+def cards_panel(page):
+    if page.url.startswith("file:"):
+        if not page.locator("#stack").is_visible():
+            page.locator("#stack-link").click()
+    else:
+        page.evaluate('$("b-cards").click()')
+
+
+def card_answer(page, answer):
+    """Enter must choose Cancel. One Apply needs at most one answer."""
+    page.locator("#cards-apply").click()
+    wait_condition(page, '() => $("confirmdlg").open || !$("cards-apply").disabled')
+    assert page.evaluate('$("confirmdlg").open') == (answer is not None), (answer, page.locator("#cards-status").text_content())
+    if answer is not None:
+        assert page.evaluate("document.activeElement.id") == "confirm-cancel"
+        assert page.locator("#confirm-ok").text_content() == "Change Card"
+        assert page.locator("#confirm-cancel").text_content() == "Cancel"
+        assert page.locator("#confirm-text").text_content() == (
+            "Changing this card restarts the calculator and clears the stack. If the card is merged with the calculator memory, "
+            "your variables can be lost too. If you still need them, cancel and save the calculator to a file first.")
+        if answer:
+            page.locator("#confirm-ok").click()
+        else:
+            page.keyboard.press("Enter")
+    wait_condition(page, '() => !$("cards-apply").disabled', timeout=12000)
+    assert not page.evaluate('$("confirmdlg").open')
+    return page.locator("#cards-status").text_content()
+
+
+def card_warning(model, unused=False):
+    def case(tabs):
+        page = tabs.open(model, soon=unused)
+        # Read all real numbers from the stack itself, including lower levels.
+        stack = """() => {
+            const read = (a,n) => [...Mod.UTF8ToString(Mod._emuMemRead(a,n))].reverse().join("");
+            const addr = a => parseInt(read(a,5),16), d = currentModel.model === "S" ? 0x70579 : 0x806f8;
+            const result = [];
+            for (let a = addr(d); a < addr(d+5)-5 && result.length < 10; a+=5) result.push(read(addr(a),21));
+            return result;
+        }"""
+        snapshot = """() => [cardsInfo(), libraryCards().map(c=>c.name), readPref(cardPrefKey(currentModel))]"""
+        if not unused:
+            for d in "123":
+                enter(page, d)
+            asleep(page)
+        cards_panel(page)
+        before = page.evaluate(snapshot)
+        page.evaluate("""fresh => {
+            if (!fresh) cardPending[1] = {name:"small.bin", size:32, bytes:new Uint8Array(32*2048)};
+            cardPending[2] = {name:"empty.bin", size:128, bytes:new Uint8Array(128*2048)};
+            renderCards(false);
+        }""", unused)
+        if unused:
+            assert not page.evaluate("calculatorUsed")
+            result = card_answer(page, None)
+            assert "Port 2 card inserted." in result, result
+            if not page.url.startswith("file:"):
+                page.evaluate('$("cardsdlg").close()')
+            page.wait_for_timeout(2500)
+            page.locator("#screen").focus()
+            page.keyboard.press("F6", delay=150)
+            asleep(page)
+            cards_panel(page)
+            page.locator("#card2-remove").click()
+            card_answer(page, False)
+            assert page.evaluate("cardsInfo().port2.file").endswith("/empty.bin")
+            return
+        levels = ["0" + d + "0"*14 + "02933" for d in "321"]
+        assert page.evaluate(stack) == levels
+        card_answer(page, False)
+        assert page.evaluate(snapshot) == before and page.evaluate(stack) == levels
+        result = card_answer(page, True)
+        assert "Port 1 card inserted." in result and "Port 2 card inserted." in result, result
+        page.wait_for_timeout(2500)
+        asleep(page)
+        assert page.evaluate(stack) == []
+        # A change of name alone must not cause a second reset or a question.
+        page.evaluate("""() => {
+            if (!cc("emuCardsFlush","number",[],[])) throw Error("could not read card");
+            const bytes = Mod.FS.readFile(cardsInfo().port2.file);
+            cardPending[2] = {name:"another.bin", size:128, bytes};
+            renderCards(false);
+        }""")
+        result = card_answer(page, None)
+        assert "Port 2 card inserted." in result and page.evaluate("cardsInfo().port2.file").endswith("/another.bin"), result
+        page.locator("#card1-write").uncheck()
+        card_answer(page, False)
+        assert page.evaluate("cardsInfo().port1.write") == 1
+    return case
+
+
+CASES = {"shortened-names": shortened_names, "unused-card": card_warning("48gx", unused=True)}
+for model in ("48gx", "48sx"):
+    CASES[f"warning-{model}"] = card_warning(model)
 for model in ("50g", "48gx", "48sx"):
     CASES[f"open-port1-{model}"] = open_port1(model)
 for port in (1, 2):
