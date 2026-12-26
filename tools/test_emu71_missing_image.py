@@ -164,9 +164,10 @@ def journal(page, args, where):
         page.evaluate("() => { globalThis.keepPersistDrives = persistDrives; persistDrives = async () => true; }")
 
 
+# As in a browser, a read fails later and not inside the call: the page still asks for the other files.
 FAIL_READS = """() => { const get = IDBObjectStore.prototype.get;
     IDBObjectStore.prototype.get = function (key) { const asked = get.apply(this, arguments);
-        if (/hpil/.test(key)) { globalThis.readsRefused = (globalThis.readsRefused || 0) + 1; this.transaction.abort(); } return asked; }; }"""
+        if (/hpil/.test(key)) { globalThis.readsRefused = (globalThis.readsRefused || 0) + 1; const reading = this.transaction; Promise.resolve().then(() => { try { reading.abort(); } catch { /* it has ended */ } }); } return asked; }; }"""
 
 
 def unread(page, args, where):
