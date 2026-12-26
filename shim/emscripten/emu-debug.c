@@ -50,13 +50,42 @@ LRESULT OnToolDebug(VOID) {					// the web pane opens itself
 	return 0;
 }
 
+#define MAXBREAKPOINTS 256					// max. number of breakpoints
+
+#if EMUXX != 28							// Emu28+ declares the table type in debugger.h
+typedef struct {
+	BOOL	bEnable;
+	UINT	nType;
+	DWORD	dwAddr;
+} BP_T;
+#endif
+
+// The HP-71B's Large Screen follows this list, even when the list
+// is empty (count 0, size 0xFFFF). Consume the header in Lite too.
+static WORD ReadBreakpointCount(HANDLE file)
+{
+	DWORD got = 0;
+	WORD count, size;
+	if (!file) return 0;
+	ReadFile(file, &count, sizeof(count), &got, NULL);
+	if (got != sizeof(count) || count > MAXBREAKPOINTS) return 0;
+	ReadFile(file, &size, sizeof(size), &got, NULL);
+	if (got != sizeof(size) || size != sizeof(BP_T)) return 0;
+	return count;
+}
+
 #ifdef EMUWEB_LITE
 // State files can include a desktop breakpoint list. The calculator data
 // precedes it, and Lite never runs or writes breakpoints.
 BOOL CheckBreakpoint(DWORD address, DWORD range, UINT type) { return FALSE; }
 VOID NotifyDebugger(INT type) {}
 VOID DisableDebugger(VOID) { nDbgState = DBG_OFF; bInterrupt = TRUE; }
-VOID LoadBreakpointList(HANDLE file) {}
+VOID LoadBreakpointList(HANDLE file) {
+#if EMUXX == 71
+	WORD count = ReadBreakpointCount(file);
+	if (count) SetFilePointer(file, count * sizeof(BP_T), NULL, FILE_CURRENT);
+#endif
+}
 BOOL SaveBreakpointList(HANDLE file) { return TRUE; }
 VOID CreateBackupBreakpointList(VOID) {}
 VOID RestoreBackupBreakpointList(VOID) {}
@@ -67,16 +96,6 @@ int emuProgramCounter(void) { return Chipset.pc; }
 
 #else
 // ---- breakpoint table (debugger.c, verbatim semantics) --------------------
-
-#define MAXBREAKPOINTS 256					// max. number of breakpoints
-
-#if EMUXX != 28							// Emu28+ declares the table type in debugger.h since its document code moved
-typedef struct {							// type of breakpoint table
-	BOOL	bEnable;						// breakpoint enabled
-	UINT	nType;							// breakpoint type
-	DWORD	dwAddr;							// breakpoint address
-} BP_T;
-#endif
 
 static WORD   wBreakpointCount = 0;			// number of breakpoints
 static BP_T   sBreakpoint[MAXBREAKPOINTS];	// breakpoint table
@@ -128,17 +147,13 @@ VOID DisableDebugger(VOID) {
 VOID LoadBreakpointList(HANDLE hFile)		// NULL = clear breakpoint list
 {
 	DWORD lBytesRead = 0;
-	WORD count, size;
+	WORD count = ReadBreakpointCount(hFile);
 	wBreakpointCount = 0;
-	if (!hFile) return;
-	ReadFile(hFile, &count, sizeof(count), &lBytesRead, NULL);
-	if (lBytesRead != sizeof(count) || count > ARRAYSIZEOF(sBreakpoint)) return;
-	ReadFile(hFile, &size, sizeof(size), &lBytesRead, NULL);
-	if (lBytesRead != sizeof(size) || size != sizeof(sBreakpoint[0])) return;
+	if (!count) return;
 
 	// A full table is valid. Never enable a partially read list.
-	ReadFile(hFile, sBreakpoint, count * size, &lBytesRead, NULL);
-	if (lBytesRead == count * size) wBreakpointCount = count;
+	ReadFile(hFile, sBreakpoint, count * sizeof(BP_T), &lBytesRead, NULL);
+	if (lBytesRead == count * sizeof(BP_T)) wBreakpointCount = count;
 }
 
 BOOL SaveBreakpointList(HANDLE hFile)

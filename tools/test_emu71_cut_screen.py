@@ -8,6 +8,7 @@ import struct
 
 from playwright.sync_api import sync_playwright
 
+from browser_helpers import wait_condition
 from test_emu71_drive_write import read, ready
 
 TAG = b"Emu71+ Screen\x01\x00"
@@ -41,11 +42,27 @@ def put_cut_save(page, args):
     return path, cut
 
 
-def exercise(page, args):
-    path, cut = put_cut_save(page, args)
+def exercise(page, args, path, cut, lite=None):
+    if lite:
+        # Lite has no debugger. It must still get past a desktop breakpoint
+        # list to read the Large Screen. Use a full table of disabled entries.
+        start = cut.rindex(TAG)
+        assert cut[start-4:start] == struct.pack("<HH", 0, 0xffff)
+        cut = cut[:start-4] + struct.pack("<HH", 256, 12) + bytes(256 * 12) + cut[start:]
+        page.goto(lite.resolve().as_uri())
+        wait_condition(page, "globalThis.__emuwebReady && C.docAvail() && storageReady", timeout=90000)
+        assert page.evaluate("""async data => {
+            if (!await saveSession()) return false;
+            const path = sessionPath("71B"), time = storedTime(path) + 1;
+            saveSession = async () => false;
+            LITE.clearCheckpoint();
+            return persistBytes(path.slice(PERSIST.length + 1), new Uint8Array(data), time);
+        }""", list(cut))
+        assert read(page, path) == cut
     page.reload()
-    page.wait_for_function("globalThis.__emuwebReady && C.docAvail()", timeout=90000)
-    assert page.evaluate("currentModel.kml") == "real71b-terminal.kml"
+    wait_condition(page, "globalThis.__emuwebReady && C.docAvail()", timeout=90000)
+    if not lite:
+        assert page.evaluate("currentModel.kml") == "real71b-terminal.kml"
     assert not page.evaluate(FILENAME), "the core did not open the cut screen as an untitled calculator"
     page.wait_for_timeout(1000)
     assert page.locator("#confirmdlg").is_visible(), "no notice offering the original"
@@ -58,23 +75,23 @@ def exercise(page, args):
     before = page.evaluate("storedTime(sessionPath('71B'))")
     page.locator("#screen").focus()
     page.keyboard.press("7", delay=120)
-    page.wait_for_function("shown71().startsWith('>7')")
-    page.wait_for_function("t => storedTime(sessionPath('71B')) > t", arg=before, timeout=20000)
+    wait_condition(page, "shown71().startsWith('>7')")
+    wait_condition(page, "t => storedTime(sessionPath('71B')) > t", arg=before, timeout=20000)
     name = page.evaluate(FILENAME)
     assert name and name.endswith(".e71"), name
     assert read(page, path) != cut
     # No second save on reload can mask a missing automatic save.
-    page.wait_for_function("!resumeGuardTripped('71B')")
+    wait_condition(page, "!resumeGuardTripped('71B')")
     page.evaluate("() => { saveSession = async () => false; }")
     page.reload()
-    page.wait_for_function("globalThis.__emuwebReady && C.docAvail()", timeout=90000)
-    page.wait_for_function("shown71().startsWith('>7')", timeout=10000)
+    wait_condition(page, "globalThis.__emuwebReady && C.docAvail()", timeout=90000)
+    wait_condition(page, "shown71().startsWith('>7')", timeout=10000)
     assert not page.locator("#confirmdlg").is_visible()
-    page.locator("#b-settings").click()
+    page.locator("#settings-link" if lite else "#b-settings").click()
     with page.expect_download() as again:
         page.get_by_role("button", name="Download 71B-original-").click()
     assert Path(again.value.path()).read_bytes() == cut
-    print("PASS cut Large Screen", args.browser, args.build, "one key, automatic Save As", name,
+    print("PASS cut Large Screen", args.browser, "lite" if lite else args.build, "one key, automatic Save As", name,
           "reload shows >7 and offers all", len(cut), "original bytes", flush=True)
 
 
@@ -83,13 +100,17 @@ def main():
     parser.add_argument("base")
     parser.add_argument("--browser", default="chromium", choices=("chromium", "firefox"))
     parser.add_argument("--build", default="threads", choices=("threads", "coop"))
+    parser.add_argument("--lite", type=Path, dest="also_lite", help="also reopen the cut screen with 256 breakpoints in 71b.html")
     args = parser.parse_args()
-    args.lite = None
+    args.lite = None      # prepare the Large Screen on the full site
     with sync_playwright() as pw, getattr(pw, args.browser).launch() as browser:
         page = browser.new_page(accept_downloads=True)
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        exercise(page, args)
+        path, cut = put_cut_save(page, args)
+        exercise(page, args, path, cut)
+        if args.also_lite:
+            exercise(page, args, path, cut, lite=args.also_lite)
         assert not errors, errors
 
 
