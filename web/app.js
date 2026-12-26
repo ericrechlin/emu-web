@@ -1260,6 +1260,8 @@ function sessionFileSystem(idbfs) {
   // A rewrite of the same bytes advances the local mtime only. Check the
   // next edit against the time actually stored for the image or journal.
   const copies = new Map(), savedImages = new Map();
+  const ownStates = new Map();       // the Save state as that this tab wrote or opened last
+  let keptState = null;
   // BEGIN HOSTED ONLY
   function closingImages() {
     const fs = Mod.FS, images = [];
@@ -1296,7 +1298,7 @@ function sessionFileSystem(idbfs) {
     const changed = Object.keys(local).filter((path) => +local[path].timestamp !== +(baseline[path]?.timestamp ?? NaN));
     const removed = Object.keys(baseline).filter((path) => !local[path]);
     if (!changed.length && !removed.length) return done(null);
-    const files = store(db, "readwrite"), taken = [], cards = new Map(), moved = [];
+    const files = store(db, "readwrite"), taken = [], cards = new Map(), moved = [], states = [];
     const reserved = new Set();
     const images = new Set(), renamed = new Map(), writes = new Map();
     let failed = false, doubt = false;
@@ -1326,6 +1328,13 @@ function sessionFileSystem(idbfs) {
       }
       for (const [path, { sum, time }] of cards) { cardSums.set(path, sum); cardTimes.set(path, time); }
       for (const path of removed) { cardSums.delete(path); cardTimes.delete(path); }
+      for (const { path, sum, copy, entry } of states) {
+        ownStates.set(path, sum);
+        if (!copy) continue;
+        keptState = cardBase(copy);
+        Mod.FS.mkdirTree(ORIGINALS);
+        idbfs.storeLocalEntry(copy, entry, (err) => { if (!err) baseline[copy] = { timestamp: entry.timestamp }; });
+      }
       for (const [path, copy, stored, time] of moved) {
         cardKept(cardBase(path), cardBase(copy));       // first: the page can end here
         if (!moveCard(path, copy)) { delete baseline[path]; continue; }   // the next save tries again
@@ -1388,6 +1397,32 @@ function sessionFileSystem(idbfs) {
         next(1);
       });
     };
+    // Resume state has one place. What is stored there and was not written or opened by this
+    // tab can be the only copy of a calculator: it moves to the originals first.
+    const storeState = (path, entry) => idbfs.loadRemoteEntry(files, path, (err, stored) => {
+      if (err) return fail(err);
+      const sum = originalSum(entry.contents), there = stored?.contents && originalSum(stored.contents);
+      const write = (copy) => {
+        states.push({ path, sum, copy, entry: stored });
+        idbfs.storeRemoteEntry(files, path, entry, check);
+      };
+      if (!there || there === sum || there === ownStates.get(path)) return write();
+      const find = (n) => {
+        const copy = `${ORIGINALS}/state-earlier-${there}${n ? `-${n}` : ""}.${path.split(".").pop()}`;
+        idbfs.loadRemoteEntry(files, copy, (err, other) => {
+          if (err) return fail(err);
+          if (other && originalSum(other.contents) !== there) return find(n + 1);
+          if (other) return write(copy);
+          const folder = files.getKey(ORIGINALS);
+          folder.onsuccess = () => {
+            if (folder.result === undefined) files.add({ mode: Mod.FS.stat(PERSIST).mode, timestamp: new Date() }, ORIGINALS);
+            idbfs.storeRemoteEntry(files, copy, stored, check);
+            write(copy);
+          };
+        });
+      };
+      find(0);
+    });
     // An HP-IL image and its recovery journal belong to one another, even
     // when just one changed. Never attach this tab's journal to another
     // tab's disk or unlink a journal we have not seen.
@@ -1457,6 +1492,7 @@ function sessionFileSystem(idbfs) {
       idbfs.loadLocalEntry(path, (err, entry) => {
         if (err) return fail(err);
         if (isCard(path) && entry.contents) return storeCard(path, entry);
+        if (path.startsWith(`${PERSIST}/states/`) && entry.contents) return storeState(path, entry);
         unlessTaken(path, () => {
           if (isSession(path)) addOwnTimes(path, +entry.timestamp);
           idbfs.storeRemoteEntry(files, path, entry, check);
@@ -1514,6 +1550,8 @@ function sessionFileSystem(idbfs) {
       });
     },
     savedImage: path => copies.get(path) || path,
+    stateOpened: path => { if (Mod.FS.analyzePath(path).exists) ownStates.set(path, originalSum(Mod.FS.readFile(path))); },
+    keptState: () => { const name = keptState; keptState = null; return name; },     // once, for the message
     // BEGIN HOSTED ONLY
     closingImages,
     // END HOSTED ONLY
@@ -1613,6 +1651,19 @@ function persistBytes(relPath, bytes, timestamp) {
     if (timestamp !== undefined) Mod.FS.utime(full, timestamp, timestamp);
   } catch (e) { console.warn("persist failed", e); return Promise.resolve(false); }
   return syncPersist();
+}
+
+// Save state as, for Resume state. If the browser has no room for it, the earlier one is what
+// this tab offers again; a file that cannot be stored would also stop each later save.
+async function persistState(bytes) {
+  const fs = Mod.FS, before = fs.analyzePath(STATE_PERSIST).exists &&
+    { bytes: fs.readFile(STATE_PERSIST), time: +fs.stat(STATE_PERSIST).mtime };
+  if (await persistBytes(`states/state.${STATE_EXT}`, bytes)) return true;
+  if (storageReady && fs.analyzePath(STATE_PERSIST).exists) {
+    if (before) { fs.writeFile(STATE_PERSIST, before.bytes); fs.utime(STATE_PERSIST, before.time, before.time); }
+    else fs.unlink(STATE_PERSIST);
+  }
+  return false;
 }
 
 // ---- rendering ----------------------------------------------------------
@@ -3219,7 +3270,7 @@ async function saveSession(leaving = false, closing = null) {
   const timestamp = Math.max(Date.now(), Number(previous.object?.mtime ?? 0) + 1);
   const follows = [storedTime(path), ...[...ownTimes.get(path) || []].slice(-6)].join(",") + (HAS_CARDS ? `:${cardNote()}` : "");
   addOwnTimes(path, timestamp);
-  if (!originalUnstored()) noteMisplaced(timestamp);
+  noteMisplaced(timestamp);
   const checkpoint = originalUnstored() ? undefined : LITE?.checkpoint(bytes, timestamp, follows);
   if (!LITE && leaving && !originalUnstored()) {
     writeCheckpoint(copyKey, bytes, timestamp, follows);
@@ -3227,7 +3278,6 @@ async function saveSession(leaving = false, closing = null) {
   }
   const persisted = await persistBytes(path.slice(PERSIST.length + 1), bytes, timestamp) && !savedElsewhere.has(path);
   if (persisted && keptOriginal) keptOriginal.stored = true;
-  if (persisted) noteMisplaced(timestamp);
   checkpointKept = !persisted && checkpoint !== undefined;
   if (HAS_LIF && (persisted || checkpointKept)) storedState = bytes;
   if (persisted && checkpoint !== undefined) LITE.clearCheckpoint(checkpoint);
@@ -4203,11 +4253,8 @@ async function mayReplace(entry, displayName, gen) {
 }
 
 // ask: the user opens a file, or resumes one, over what is saved.
-let openFailed = false;      // the last file was refused, not declined by the user
 async function openStatePath(path, displayName, gen = ++loadGen, ask = false) {
-  openFailed = false;
   if (lacksMemory(path)) {
-    openFailed = true;
     status(`state open failed: ${displayName} is damaged, it has no main memory`, true);
     return false;
   }
@@ -4260,7 +4307,6 @@ async function openStatePath(path, displayName, gen = ++loadGen, ask = false) {
     checkModulesSoon(`opening ${displayName}`, restored);
     return gen === loadGen;
   }
-  openFailed = true;
   status(r === -4 ? flashStateMessage(stateEntry)
                   : `state open failed (${r}) — see KML log`, true);
   return false;
@@ -4755,7 +4801,11 @@ const ORIGINALS = `${PERSIST}/originals`;
 let keptOriginal = null;    // { name, bytes, stored, told }
 const MISPLACED_KEPT = "emu28:misplaced-kept";   // the time of the saved calculator that comes from such a state
 let misplacedKept = false;
-function noteMisplaced(time) { if (EMU === "emu28" && misplacedKept) writePref(MISPLACED_KEPT, time); }
+// The last few times: which of these saves reached the storage is known only on the next visit.
+const misplacedTimes = () => readPref(MISPLACED_KEPT, "").split(",").filter(Boolean).map(Number);
+function noteMisplaced(time) {
+  if (EMU === "emu28" && misplacedKept) writePref(MISPLACED_KEPT, [...misplacedTimes().filter(t => t !== time), time].slice(-8).join(","));
+}
 function originalSum(bytes) {
   let a = 0x811c9dc5, b = 0x41c6ce57;
   for (const byte of bytes) { a = Math.imul(a ^ byte, 0x01000193); b = Math.imul(b ^ byte, 0x5bd1e995); }
@@ -4791,26 +4841,11 @@ function downloadState(bytes, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
 
-// The state that Resume state could not open stays: the next Save state as moves it here first.
-// The name of the copy, null when there is nothing to keep, false when it could not be written.
-const UNOPENED = "state-unopened";
-function keepUnopened() {
-  const fs = Mod.FS;
-  if (!storageReady || !fs.analyzePath(STATE_PERSIST).exists ||
-      Number(readPref(`${EMU}:${UNOPENED}`, 0)) !== +fs.stat(STATE_PERSIST).mtime) return null;
-  try {
-    const bytes = fs.readFile(STATE_PERSIST), name = `state-unopened-${originalSum(bytes)}.${STATE_EXT}`;
-    fs.mkdirTree(ORIGINALS);
-    if (!fs.analyzePath(`${ORIGINALS}/${name}`).exists) fs.writeFile(`${ORIGINALS}/${name}`, bytes);
-    return name;
-  } catch (err) { console.warn("could not keep the earlier saved state", err); return false; }
-}
-
 function offerOriginals() {
   const fs = Mod.FS;
   if (!fs.analyzePath(ORIGINALS).exists) return;
   for (const name of fs.readdir(ORIGINALS)) {
-    if (!/^((28C|71B)-original|state-unopened)-/.test(name) || !name.endsWith(`.${STATE_EXT}`) || $(name)) continue;
+    if (!/^((28C|71B)-original|state-earlier)-/.test(name) || !name.endsWith(`.${STATE_EXT}`) || $(name)) continue;
     const button = document.createElement("button");
     button.type = "button";
     button.id = name;
@@ -4841,7 +4876,7 @@ function openDocument(path, entry, session = null) {
     const result = C.fileOpen(path, "");
     if (result !== 1) return result;
     // Told once: the calculator that this page saved after it kept the original has still the same fault.
-    misplacedKept = path === sessionPath("28C") && Number(readPref(MISPLACED_KEPT, 0)) === +stat.mtime;
+    misplacedKept = path === sessionPath("28C") && misplacedTimes().includes(+stat.mtime);
     if (Mod._emuModulesMisplaced() && !misplacedKept) {
       if (keepOriginal(bytes, "28C")) offerOriginals();
       else keptOriginal = { bytes, modelId: "28C", name: "28C-original.e28", stored: false };
@@ -6248,21 +6283,17 @@ function wireUI() {
   $("b-resume").onclick = async () => {
     if (stackStartup) await stackStartup;
     if (!Mod.FS.analyzePath(STATE_PERSIST).exists) return;
-    // The mark stands while the file is opened too: a page that ends there has not opened it.
-    const key = `${EMU}:${UNOPENED}`, before = readPref(key, "");
-    writePref(key, +Mod.FS.stat(STATE_PERSIST).mtime);
-    if (await openStatePath(STATE_PERSIST, "saved state", undefined, true)) clearPref(key);
-    else if (!openFailed) before ? writePref(key, before) : clearPref(key);
+    if (await openStatePath(STATE_PERSIST, "saved state", undefined, true)) Mod.sessionFiles.stateOpened(STATE_PERSIST);
   };
 
   $("b-save").onclick = async () => {
     if (!C.docAvail()) { status("no calculator running", true); return; }
     if (C.fileSaveAs(STATE_TMP) !== 1) { status(Mod._emuSaveRefused() ? SAVE_REFUSED : "save failed", true); return; }
     const bytes = savedStateBytes(STATE_TMP);
-    const earlier = keepUnopened();
-    const persisted = earlier !== false && await persistBytes(`states/state.${STATE_EXT}`, bytes);
+    const persisted = await persistState(bytes);
+    const earlier = persisted && Mod.sessionFiles.keptState();
     if (persisted) void requestPersistentStorage();
-    if (persisted && earlier) { clearPref(`${EMU}:${UNOPENED}`); offerOriginals(); }
+    if (earlier) offerOriginals();
     $("b-resume").disabled = !persisted && !Mod.FS.analyzePath(STATE_PERSIST).exists;
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
@@ -6272,7 +6303,7 @@ function wireUI() {
     status(`state saved (state.${STATE_EXT}, ${bytes.length} bytes` +
            (!persisted ? "; the browser could not keep a copy. Check your downloaded file.)" :
              LITE ? "; copy stored in this browser)" : "; saved for Resume state)") +
-           (persisted && earlier ? `. The earlier one, which could not be opened, is kept as ${earlier}: download it in Settings.` : ""));
+           (earlier ? `. The earlier saved state is kept as ${earlier}: download it in Settings.` : ""));
   };
 
   // Copy and Paste use the clipboard directly. The

@@ -189,6 +189,11 @@ programs give them (`.e28`, `.e42`, `.e48`, `.e49`, `.e71` and the others).
 Each model has one calculator that opens automatically. Before replacing
 it with a state file, emu-web asks and offers to download the current one.
 
+The browser has one place for **Resume state**. If a state is stored there
+that this page did not write or open during the visit, **Save state as**
+keeps it as well. Settings offers each kept state as a download. They take
+room in the browser until you delete the data of the site.
+
 If version 1.0 left two different saves of one calculator, the website
 keeps both. One opens automatically. Find the other under **Settings** →
 **Saved calculators**. Download it and use **Open state** to see it.

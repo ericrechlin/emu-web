@@ -151,43 +151,61 @@ def shared_firmware(browser, base, build):
         print(f"PASS {build} 49g+, 48gII and 49G: independent flash across model switches", flush=True)
 
 
+STORED = """async () => { const db = await new Promise(done => Mod.IDBFS.getDB(PERSIST, (error, db) => done(db)));
+    const files = db.transaction("FILE_DATA").objectStore("FILE_DATA"), all = {};
+    return new Promise(done => { files.openCursor().onsuccess = event => { const at = event.target.result;
+        if (!at) return done(all);
+        if (at.value.contents && /^.persist.(states|originals)./.test(at.key)) all[at.key.split("/").pop()] = [...at.value.contents];
+        at.continue(); }; }); }"""
+
+
 def unopened(browser, base, build):
-    """Resume state cannot open what another ROM saved: the next Save state as keeps it first."""
+    """Save state as keeps the saved state that this tab neither wrote nor opened, whatever the tab knows of it."""
     from test_emu48_flash_file import Own       # that file uses this one
     with browser.new_context(viewport={"width": 1320, "height": 950}, accept_downloads=True) as context:
-        calc = Own(context, f"{base}/?build={build}#50g")
+        address = f"{base}/?build={build}#50g"
+        other = Calculator(context, base, "48GX", build)       # opened before there is a saved state
+        calc = Own(context, address)
         page = calc.page
         calc.own_rom((Path(__file__).resolve().parents[1] / "web/bundled-roms/emu48/rom-210.49g").read_bytes())
         store(calc, 123)
         first = download(page)
         page.evaluate("persistQueue")
-        slot = "() => [...Mod.FS.readFile(STATE_PERSIST)]"
-        assert bytes(page.evaluate(slot)) == first
         store(calc, 456)
         page.evaluate("saveSession()")
-        page.evaluate("() => { void useIncludedRom(); }")
-        page.locator("#confirm-ok").click()
-        page.wait_for_timeout(3000)
-        wait_condition(page, "globalThis.__emuwebReady && C.docAvail() && storageReady", timeout=90000)
+        page.evaluate("() => { globalThis.before = true; void useIncludedRom(); }")
+        for title in ("Use the included ROM", "Keep this"):
+            wait_condition(page, "title => $('confirmdlg').open && $('confirm-title').textContent.startsWith(title)", arg=title, timeout=20000)
+            page.locator("#confirm-ok").click()
+        wait_condition(page, "!globalThis.before && globalThis.__emuwebReady && C.docAvail() && storageReady", timeout=90000)
         finish_memory_recovery(page, rpn=True)
         page.wait_for_timeout(1500)
-        page.evaluate("() => { $('b-resume').click(); }")
+        page.evaluate("() => { Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; $('b-resume').click(); }")
         wait_condition(page, "$('confirmdlg').open || /needs the ROM/.test($('status').textContent)", timeout=20000)
         if page.evaluate("$('confirmdlg').open"):
             page.locator("#confirm-ok").click()
         wait_condition(page, "/needs the ROM/.test($('status').textContent)", timeout=30000)
+
+        def kept(where, saved, earlier):
+            where.evaluate("persistQueue")
+            files, said = where.evaluate(STORED), where.locator("#status").inner_text()
+            assert bytes(files.pop("state.e48")) == saved, "the new state is not stored"
+            assert sorted(map(bytes, files.values())) == sorted(earlier), f"the earlier state is gone: {list(files)}"
+            return files, said
+
         second = download(page)
-        page.evaluate("persistQueue")
-        said = page.locator("#status").inner_text()
+        files, said = kept(page, second, [first])
+        assert [name for name in files if name in said], said
+        third = download(page)                  # over this tab's own: no copy
+        kept(page, third, [first])
+        fourth = download(other.page)           # its file system has no saved state
+        files, said = kept(other.page, fourth, [first, third])
+        assert [name for name in files if name in said and bytes(files[name]) == third], said
         page.reload()
         wait_condition(page, "globalThis.__emuwebReady && C.docAvail() && storageReady", timeout=90000)
-        kept = page.evaluate("""() => { const d = `${PERSIST}/originals`; return Mod.FS.analyzePath(d).exists ?
-            Mod.FS.readdir(d).filter(f => f[0] !== ".").map(f => [f, [...Mod.FS.readFile(`${d}/${f}`)], !!$(f)]) : []; }""")
-        assert bytes(page.evaluate(slot)) == second != first
-        assert [(bytes(data) == first, offered) for _, data, offered in kept] == [(True, True)], f"the earlier state is gone: {[name for name, *_ in kept]}"
-        assert kept[0][0] in said, said
+        assert page.evaluate("names => names.every(name => $(name))", list(files)), "Settings does not offer them"
         assert not page.errors, page.errors
-        print(f"PASS {build} 50g: a state that Resume state could not open is kept", flush=True)
+        print(f"PASS {build}: Save state as keeps a state that Resume state could not open, and another tab's", flush=True)
 
 
 def main():
