@@ -5593,8 +5593,10 @@ function wireUI() {
     // HP-71B: every other file goes to Load Program (LIF volumes, transfer
     // files, hex dumps, BASIC text and module images are told apart there)
     const program = HAS_LIF && !st && !files.some(f => /\.(kml|rom)$/i.test(f.name)) ? files : null;
-    const obj = HAS_OBJECTS && !st && files.length === 1 && await isHpObject(files[0]) ? files[0] : null;
     try {
+      const generation = loadGen, identity = identityGen;
+      const obj = HAS_OBJECTS && !st && files.length === 1 && await isHpObject(files[0]) ? files[0] : null;
+      if (generation !== loadGen || identity !== identityGen || emulatorSwitchPending) return;
       if (st) await uploadState(st);
       else if (program) await loadPrograms(program);
       else if (obj) await loadObject(obj);

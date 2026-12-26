@@ -679,3 +679,32 @@ test('HP-IL keeps a Download warning through failed writes until a retry succeed
   assert.equal(saved.length, 131072);
   assert.equal(message(), '');
 });
+
+test('a drop belongs to the calculator that received it even before the signature arrives', async () => {
+  const {run, api, document} = fixture();
+  let drop, release;
+  document.getElementById('face-frame').addEventListener = (type, fn) => { if (type === 'drop') drop = fn; };
+  api.configureEngine('emu48');
+  api.wire();
+  run(`
+    currentModel = {modelId:'48GX'};
+    C.docAvail = () => true;
+    let received;
+    Mod.ccall = name => { if (name==='emuObjectLoad') { received=currentModel.modelId; return 1; } };
+  `);
+  const bytes = Buffer.from('HPHP48-R');
+  const file = {name:'list.hp', size:bytes.length, arrayBuffer:async () => Uint8Array.from(bytes).buffer,
+    slice:(start,end) => ({arrayBuffer:() => new Promise(resolve => {
+      release = () => resolve(Uint8Array.from(bytes.slice(start,end)).buffer);
+    })})};
+  const event = {dataTransfer:{files:[file]}};
+  const pending = drop(event);
+  run("++loadGen; ++identityGen; currentModel={modelId:'48G'}");
+  release();
+  await pending;
+  run('clearTimeout(regularSave.timer)');
+  assert.equal(run('received'), undefined);
+  file.slice = () => ({arrayBuffer:async () => { throw Error('read denied'); }});
+  await drop(event);
+  assert.match(api.status(), /read denied/);
+});
