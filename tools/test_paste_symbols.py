@@ -18,11 +18,15 @@ ROWS = [
     ("12″", "12?", "12?", "12?"),
     ("A😀B", "A?B", "A?B", "A?B"),
     ("−12", "-12", "-12", "-12"),
+    ("π→Σ√≤", "π→Σ√≤", "π→Σ√≤", "π→Σ√≤"),
     ("→←απΣ√", "→←απΣ√", "→←?πΣ√", "→←απΣ√"),
     ("≤≥≠∫∂", "≤≥≠∫∂", "≤≥≠∫?", "≤≥≠∫∂"),
     ("↑↓σωΩ", "?????", "↑↓???", "↑↓σωΩ"),
     ("é÷×µ°", "é÷×µ°", "é÷×µ°", "é÷×µ°"),
     ("12≤", "12≤", "12≤", "12≤"),
+    ("12\x003", "12?3", "12?3", "12?3"),
+    ("5′", "5?", "5?", "5?"),
+    ("5‰", "5?", "5?", "5?"),
     ("123", "123", "123", "123"),
 ]
 
@@ -46,6 +50,10 @@ def check(browser, url, model):
             page.evaluate("async text => { globalThis.symbols = text; await $('b-paste').onclick(); }", row[0])
             asleep(page)
             got = stack_x(page)
+            if row[0] == "π→Σ√≤" and got == row[column]:
+                page.evaluate("async text => { globalThis.symbols = text; await $('b-paste').onclick(); }", got)
+                asleep(page)
+                got = stack_x(page)
             ok = got == row[column]
             print("PASS" if ok else "FAIL", model, repr(row[0]), "copied", repr(got), "expected", repr(row[column]), flush=True)
             good &= ok
@@ -72,12 +80,13 @@ def main():
     parser.add_argument("base", nargs="?")
     parser.add_argument("--lite", type=Path)
     parser.add_argument("--browser", default="chromium", choices=["chromium", "firefox"])
+    parser.add_argument("--build", choices=["threads", "coop"], default="threads")
     parser.add_argument("--models", nargs="+", default=["28c", "28s", "42s", "48gx"])
     args = parser.parse_args()
     if args.lite:
         with lite_pages(args.lite) as folder:
             return run(args, folder.as_uri())
-    return run(args, args.base)
+    return run(args, args.base.rstrip("/") + "/?build=" + args.build)
 
 
 if __name__ == "__main__":

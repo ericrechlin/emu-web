@@ -134,30 +134,7 @@ BOOL getFirstKMLFilenameForType(BYTE chipsetType) {
 	return FALSE;
 }
 
-EM_JS(void, js_copy, (int ptr), {
-	var s = UTF8ToString(ptr);
-	if (globalThis.emuBridge && globalThis.emuBridge.onClipboardCopy)
-		globalThis.emuBridge.onClipboardCopy(s);
-});
-
-void clipboardCopyText(const TCHAR *text) {
-	js_copy((int) (intptr_t) text);
-}
-
-// Paste must be synchronous; JS stages clipboard text before key/menu
-// actions via emuSetPasteText. The text is kept whole, however long, and
-// stays this file's: the clipboard functions of the shim do not free it.
-static TCHAR *pasteText;
-
-const TCHAR *clipboardPasteText(void) {
-	return pasteText && pasteText[0] ? pasteText : NULL;
-}
-
-EMSCRIPTEN_KEEPALIVE
-void emuSetPasteText(const char *text) {
-	free(pasteText);
-	pasteText = text ? strdup(text) : NULL;
-}
+#include "../common/emu-web-clipboard.inc"
 
 EM_JS(void, js_haptic, (), {
 	if (globalThis.emuBridge && globalThis.emuBridge.onHaptic)
@@ -494,4 +471,4 @@ EMSCRIPTEN_KEEPALIVE const char *emuRegistersText(void) {
 }
 // Emu42 greys Paste for the calculators its core cannot write to (STACK_P_EN);
 // calling it on them hangs the emulator or overwrites its memory.
-EMSCRIPTEN_KEEPALIVE void emuStackPaste(void) { if (isStackPEn(cCurrentRomType)) OnStackPaste(); }
+EMSCRIPTEN_KEEPALIVE void emuStackPaste(void) { if (isStackPEn(cCurrentRomType)) pasteToStack(); }

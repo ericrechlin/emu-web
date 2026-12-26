@@ -5640,6 +5640,8 @@ function wireUI() {
         pastingDigits = false;
       }
     } else {
+      // A C string ends at NUL. Isolated surrogates can swallow the next character in the UTF-8 encoder.
+      text = text.replace(/[\u0000\ud800-\udfff]/gu, "?");
       cc("emuSetPasteText", null, ["string"], [text]);
       calculatorChanged();
       cc("emuStackPaste", null, [], []);

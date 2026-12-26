@@ -114,9 +114,12 @@ def card(page, size, name="large.bin"):
 
 def run_text(page, text):
     """The text on the stack, then OBJ-> of the PRG TYPE menu runs it (HP-48GX)."""
-    signs = {"\u00ab": 0xab, "\u00bb": 0xbb, "\u2192": 0x8d}      # the calculator's own codes
-    page.evaluate("""codes => { cc("emuSetPasteText", null, ["array"], [codes]); cc("emuStackPaste", null, [], []); }""",
-                  [signs.get(char) or ord(char) for char in text] + [0])
+    if page.evaluate("typeof Mod._emuPasteByte === 'function'"):
+        page.evaluate("""text => { cc("emuSetPasteText", null, ["string"], [text]); cc("emuStackPaste", null, [], []); }""", text)
+    else:
+        # Public 1.0 takes the calculator's own bytes without a translation.
+        page.evaluate("""codes => { cc("emuSetPasteText", null, ["array"], [codes]); cc("emuStackPaste", null, [], []); }""",
+                      [*text.replace("\u2192", "\x8d").encode("latin1"), 0])
     page.wait_for_timeout(800)
     asleep(page)
     kml = page.evaluate("currentModel.kml")

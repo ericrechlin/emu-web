@@ -141,6 +141,8 @@ CHECKS = [
     ("help-books", "browser", [PY, "tools/test_help_books.py", BASE]),
     ("face-outline", "browser", [PY, "tools/test_face_outline.py", BASE]),
     ("compact-corners", "browser", [PY, "tools/test_compact_corners.py", BASE]),
+    ("paste-symbols", "browser", [PY, "tools/test_paste_symbols.py", BASE]),
+    ("paste-symbols-firefox", "browser", [PY, "tools/test_paste_symbols.py", BASE, "--browser", "firefox"]),
     ("paste-guard", "browser", [PY, "tools/test_paste_guard.py", BASE, "chromium"]),
     ("paste-guard-firefox", "browser", [PY, "tools/test_paste_guard.py", BASE, "firefox"]),
     ("speed-throttle", "browser", [PY, "tools/test_speed_throttle.py", BASE]),
@@ -237,6 +239,7 @@ CHECKS = [
     ("lite-missing-image", "lite", [PY, "tools/test_emu71_missing_image.py", "--lite", "{lite-package}/71b.html"]),
     ("lite-drive-close", "lite", [PY, "tools/test_emu71_drive_close.py", "--lite", "{lite-package}/71b.html"]),
     ("lite-own-rom", "lite", [PY, "tools/test_own_rom.py", "--lite", "{lite-package}"]),
+    ("lite-paste-symbols", "lite", [PY, "tools/test_paste_symbols.py", "--lite", "{lite-package}"]),
     ("lite-flash-file", "lite", [PY, "tools/test_emu48_flash_file.py", "--lite", "{lite-package}", "--only", "moved"]),
     ("lite-first-start", "lite", [PY, "tools/test_emu71_first_start.py", "--lite", "{lite-package}"]),
 ]
