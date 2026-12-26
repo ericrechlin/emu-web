@@ -3,12 +3,14 @@
 GPL-2.0-or-later.
 
     python3 tools/test_two_tabs_disk.py --base URL [--browser firefox] [--rounds 5]
+    python3 tools/test_two_tabs_disk.py --lite FILE
 
 Each tab copies a program to the disk. Afterwards the images in the browser's storage hold both files, whole.
 When that takes two images, one message names both.
 """
 import argparse
 import sys
+from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
@@ -95,12 +97,16 @@ def round_(context, args, order):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--base", required=True)
+    parser.add_argument("--base")
+    parser.add_argument("--lite", type=Path)
     parser.add_argument("--build", default="threads", choices=("threads", "coop"))
     parser.add_argument("--browser", default="chromium", choices=("chromium", "firefox"))
     parser.add_argument("--rounds", type=int, default=2)
     args = parser.parse_args()
-    args.lite, args.address, void = None, f"{args.base.rstrip('/')}/?build={args.build}#71b", 0
+    if bool(args.lite) == bool(args.base):
+        parser.error("give --lite FILE or --base URL")
+    args.address = args.lite.resolve().as_uri() if args.lite else f"{args.base.rstrip('/')}/?build={args.build}#71b"
+    void = 0
     with sync_playwright() as playwright, getattr(playwright, args.browser).launch() as browser:
         for number in range(args.rounds):
             for order in ("first tab, second tab", "second tab, first tab", "the same moment"):
@@ -109,7 +115,7 @@ def main():
                     context.add_init_script(TOLD)
                     void += not round_(context, args, order)
     watch(None)
-    print(f"{drives.passed} passed, {drives.failed} failed, {void} void, {args.browser}")
+    print(f"{drives.passed} passed, {drives.failed} failed, {void} void, {args.browser}{', Lite' if args.lite else ''}")
     return 1 if drives.failed or void or not drives.passed else 0
 
 

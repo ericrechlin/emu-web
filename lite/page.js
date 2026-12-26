@@ -456,7 +456,8 @@
           if (generation !== loadGen || guardedLoad?.running) return;
           if (keptElsewhere()) return checkOtherTabs(false);
           if (!saved && !checkpointKept)
-            status("The browser could not save this calculator. In Settings, choose Save state as to download a copy.", true);
+            status(notSaved(), true);
+          if (!saved && Mod._emuSaveRefused()) setTimeout(queueCheckpoint, pause);
         });
     };
     saveTimer = setTimeout(saveWhenIdle, Math.max(0, Math.min(450, checkpointDeadline - now)));

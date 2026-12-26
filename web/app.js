@@ -1174,7 +1174,6 @@ function restoreClosingCards() {
 }
 // END HOSTED ONLY
 
-// BEGIN HOSTED ONLY
 // A drive can still have the file open. Keep its local name, and redirect
 // this tab's later writes (including journal removal) to its own library copy.
 function imageRoot(path) {
@@ -1185,6 +1184,7 @@ function imageParts(root) {
   return root.startsWith(`${PERSIST}/hpil/`) && !/\.journal\.old\d*$/.test(root) ? ["", ".journal"] : [""];
 }
 
+// BEGIN HOSTED ONLY
 // The save on the way out may have finished, or stopped while it was
 // checking for a conflict. Inspect the whole image and its journal before
 // reusing any name. Process one image at a time so the next sees its writes.
@@ -1215,6 +1215,7 @@ function restoreImage(files, { target, parts, directory }, messages, done) {
   }
   find(0);
 }
+// END HOSTED ONLY
 function imageCopy(path, n) {
   if (/\.journal\.old\d*$/.test(path)) return path.replace(/\.old\d*$/, `.old${n}`);
   const dir = path.slice(0, path.lastIndexOf("/") + 1), name = path.slice(dir.length);
@@ -1248,7 +1249,6 @@ window.addEventListener("pagehide", () => {
   if (shownImages) writePref(IMAGE_NEWS, [shownImages, readPref(IMAGE_NEWS, "")].filter(Boolean).join("\n\n"));
   shownImages = "";
 });
-// END HOSTED ONLY
 
 // IDBFS normally compares an entire mount with the latest contents of the
 // database. Compare against this tab's last successful snapshot instead and
@@ -1257,10 +1257,10 @@ window.addEventListener("pagehide", () => {
 // stays, and everything else is still written.
 function sessionFileSystem(idbfs) {
   let baseline, mounted;
-  // BEGIN HOSTED ONLY
   // A rewrite of the same bytes advances the local mtime only. Check the
   // next edit against the time actually stored for the image or journal.
   const copies = new Map(), savedImages = new Map();
+  // BEGIN HOSTED ONLY
   function closingImages() {
     const fs = Mod.FS, images = [];
     for (const folder of [SD_DIR, HPIL_DIR]) {
@@ -1298,9 +1298,7 @@ function sessionFileSystem(idbfs) {
     if (!changed.length && !removed.length) return done(null);
     const files = store(db, "readwrite"), taken = [], cards = new Map(), moved = [];
     const reserved = new Set();
-    // BEGIN HOSTED ONLY
     const images = new Set(), renamed = new Map(), writes = new Map();
-    // END HOSTED ONLY
     let failed = false, doubt = false;
     const fail = (err) => {
       if (failed || doubt) return;      // in doubt, the careful way follows and answers
@@ -1318,7 +1316,6 @@ function sessionFileSystem(idbfs) {
     files.transaction.oncomplete = () => {
       if (failed || doubt) return;
       baseline = local;
-      // BEGIN HOSTED ONLY
       for (const [path, saved] of writes) {
         if (saved) savedImages.set(path, saved);
         else savedImages.delete(path);
@@ -1327,7 +1324,6 @@ function sessionFileSystem(idbfs) {
         imageKept(copies.get(path) || path, copy);
         copies.set(path, copy);
       }
-      // END HOSTED ONLY
       for (const [path, { sum, time }] of cards) { cardSums.set(path, sum); cardTimes.set(path, time); }
       for (const path of removed) { cardSums.delete(path); cardTimes.delete(path); }
       for (const [path, copy, stored, time] of moved) {
@@ -1392,7 +1388,6 @@ function sessionFileSystem(idbfs) {
         next(1);
       });
     };
-    // BEGIN HOSTED ONLY
     // An HP-IL image and its recovery journal belong to one another, even
     // when just one changed. Never attach this tab's journal to another
     // tab's disk or unlink a journal we have not seen.
@@ -1455,13 +1450,10 @@ function sessionFileSystem(idbfs) {
       if (root) images.add(root);
     }
     for (const root of [...images].sort()) storeImage(root);
-    // END HOSTED ONLY
     // No await in here: a drive image and its journal are read at one moment.
     // The sessions first: what is known of them decides about the cards.
     for (const path of changed.sort((a, b) => isSession(b) - isSession(a) || (a < b ? -1 : 1))) {
-      // BEGIN HOSTED ONLY
       if (imageRoot(path)) continue;
-      // END HOSTED ONLY
       idbfs.loadLocalEntry(path, (err, entry) => {
         if (err) return fail(err);
         if (isCard(path) && entry.contents) return storeCard(path, entry);
@@ -1472,9 +1464,7 @@ function sessionFileSystem(idbfs) {
       });
     }
     for (const path of removed) {
-      // BEGIN HOSTED ONLY
       if (imageRoot(path)) continue;
-      // END HOSTED ONLY
       if (isCard(path) && quick) {
         expectTime(path, cardTimes.get(path));
         idbfs.removeRemoteEntry(files, path, check);
@@ -1493,12 +1483,10 @@ function sessionFileSystem(idbfs) {
           idbfs.getLocalSet(mount, (err, local) => {
             if (!err) {
               baseline = local.entries;
-              // BEGIN HOSTED ONLY
               copies.clear();
               savedImages.clear();
               for (const path of Object.keys(baseline)) if (imageRoot(path))
                 savedImages.set(path, { sum: cardSum(Mod.FS.readFile(path)), time: +baseline[path].timestamp });
-              // END HOSTED ONLY
               mounted = mount;
               savedElsewhere.clear();
               toldElsewhere.clear();
@@ -1525,8 +1513,8 @@ function sessionFileSystem(idbfs) {
         });
       });
     },
-    // BEGIN HOSTED ONLY
     savedImage: path => copies.get(path) || path,
+    // BEGIN HOSTED ONLY
     closingImages,
     // END HOSTED ONLY
     timeOf: (path) => +(baseline?.[path]?.timestamp ?? 0),
@@ -1567,9 +1555,7 @@ async function rehydratePersisted() {
     Mod.FS.syncfs(true, (err) => {
       if (err) { console.warn("storage restore failed", err); resolve(); return; }
       storageReady = true;
-      // BEGIN HOSTED ONLY
       setTimeout(tellImageNews);
-      // END HOSTED ONLY
       try {
         const names = new Set(Mod.FS.readdir(`${PERSIST}/roms`));
         for (const stored of names) {
@@ -3161,7 +3147,7 @@ async function endLoad(kind, report = "") {
   if (saved) {
     if (report) writePref(loadMark(guard.entry.modelId), JSON.stringify({ kind, report }));
     else clearPref(loadMark(guard.entry.modelId));
-  } else if (!keptElsewhere()) status("The browser could not save this calculator. Use Save state to download a copy.", true);
+  } else if (!keptElsewhere()) status(notSaved(), true);
 }
 // The report has been read.
 function loadReportRead() { if (currentModel?.modelId) clearPref(loadMark(currentModel.modelId)); }
@@ -3198,6 +3184,8 @@ async function requestPersistentStorage() {
 let checkpointKept = false;   // Lite: the last save reached only the page's checkpoint, which keeps the calculator
 // The core could lose the stack when it opens a file made there: the saved calculator stays.
 const SAVE_REFUSED = "Not saved: the calculator stands at a place where it cannot be saved. The last save is kept. Let the calculator go on, then save again.";
+const notSaved = () => C.docAvail() && Mod._emuSaveRefused() ? SAVE_REFUSED :
+  `The browser could not save this calculator. ${LITE ? "In Settings, choose Save state as" : "Use Save state"} to download a copy.`;
 async function saveSession(leaving = false, closing = null) {
   const entry = currentModel;
   if (guardedLoad?.running) return false;                           // the calculator of before the load stays stored
@@ -3289,7 +3277,7 @@ function saveWhenDue() {
       queueSave();
     } else if (!regularSave.failed && C.docAvail()) {
       regularSave.failed = true;
-      status("The browser could not save this calculator. Use Save state to download a copy.", true);
+      status(notSaved(), true);
     }
   });
 }
@@ -3357,7 +3345,7 @@ async function saveBeforeSwitch() {
       `If you go on, it is lost; the one of the other tab stays. To keep this one too, cancel and use Save state.`,
       "Go on");
   }
-  status(Mod._emuSaveRefused() ? SAVE_REFUSED : "The browser could not save this calculator. Use Save state to download a copy.", true);
+  status(notSaved(), true);
   return false;
 }
 
@@ -6206,7 +6194,7 @@ function wireUI() {
     if (document.visibilityState === "hidden") { if (!left) saveOnHide(); }
     else if (hiddenSaveFailed) {
       hiddenSaveFailed = false;
-      status("The browser could not save this calculator. Use Save state to download a copy.", true);
+      status(notSaved(), true);
     } else void checkOtherTabs();
     tellCardNews();
   });

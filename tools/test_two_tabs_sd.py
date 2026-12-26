@@ -3,11 +3,32 @@
 GPL-2.0-or-later.
 """
 import argparse
+from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
+from browser_helpers import finish_memory_recovery, open_page, wait_condition
 from test_emu48_sd_card import Calculator, MIB
 from test_two_tabs_card import TOLD
+
+
+class LiteCalculator(Calculator):
+    """The same file opened again: the Lite page has the card's controls in its side pane."""
+    def __init__(self, context, page):
+        self.page = open_page(context, page.resolve().as_uri() + "?sessions=off")
+        wait_condition(self.page, "C.docAvail() && storageReady")
+        if self.page.locator("#stack").is_hidden():
+            self.page.locator("#stack-link").click()
+        finish_memory_recovery(self.page, rpn=True)
+        self.points = self.page.evaluate("async () => (await skinButtonMap(currentModel.kml)).byId")
+        self.dialog = self.page.locator("#sddlg")
+
+    def settings(self):
+        self.page.evaluate("renderSdCards()")
+        expect(self.dialog).to_be_visible()
+
+    def close(self):
+        pass
 
 
 def mount(calc, name, size=None):
@@ -36,6 +57,8 @@ def put(calc, key, value):
 
 def run(context, args):
     def start():
+        if args.lite:
+            return LiteCalculator(context, args.lite / f"{args.model.replace('+', 'plus')}.html")
         # Isolate the SD library from conflicts over the saved calculator.
         return Calculator(context, args.base.rstrip("/"), args.model, args.build + "&sessions=off")
 
@@ -84,16 +107,19 @@ def run(context, args):
             assert calc.rpl("CLEAR :3:LATER RCL") == "333"
         assert not calc.page.errors, calc.page.errors
         calc.page.close()
-    print(f"PASS {args.browser} {args.model} {args.build} shared SD {size} MiB, 123 in both, 111 and 222, then 333 in the copy", flush=True)
+    print(f"PASS {args.browser} {args.model} {'Lite' if args.lite else args.build} shared SD {size} MiB, 123 in both, 111 and 222, then 333 in the copy", flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("base")
+    parser.add_argument("base", nargs="?")
+    parser.add_argument("--lite", type=Path, help="folder of the Lite pages")
     parser.add_argument("--model", choices=("49g+", "50g"), default="50g")
     parser.add_argument("--browser", choices=("chromium", "firefox"), default="chromium")
     parser.add_argument("--build", choices=("threads", "coop"), default="threads")
     args = parser.parse_args()
+    if bool(args.base) == bool(args.lite):
+        parser.error("give the address or --lite FOLDER")
     with sync_playwright() as pw, getattr(pw, args.browser).launch() as browser:
         with browser.new_context(viewport={"width": 1320, "height": 950}, accept_downloads=True) as context:
             run(context, args)
