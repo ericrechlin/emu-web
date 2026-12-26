@@ -3295,11 +3295,14 @@ async function checkOtherTabs(again = true) {
   }
   toldElsewhere.add(path);
   const name = entry.modelName || entry.title;
-  if (await confirmDialog(`Another tab has saved the ${name}`,
-      `The ${name} was saved in another tab after this tab loaded it. The one in this tab still runs, ` +
-      `but it is not saved any more, so that the other one is not lost. Reload shows the ${name} of the ` +
-      `other tab, and the one in this tab is gone. To keep this one too, choose Stay here and then Save state.`,
-      "Reload", "Stay here")) location.reload();
+  let message = `The ${name} was saved in another tab after this tab loaded it. The one in this tab still runs, ` +
+    `but it is not saved any more, so that the other one is not lost. Reload shows the ${name} of the ` +
+    `other tab, and the one in this tab is gone. To keep this one too, choose Stay here and then Save state.`;
+  // BEGIN HOSTED ONLY
+  if (!LITE) message = `Reload opens the ${name} saved in the other tab. When you close or reload this tab, ` +
+    "the browser will try to keep a separate copy in Settings. Choose Stay here and then Save state as to download your own file.";
+  // END HOSTED ONLY
+  if (await confirmDialog(`Another tab has saved the ${name}`, message, "Reload", "Stay here")) location.reload();
   else status(`The ${name} in this tab is not saved: another tab has saved it. Save state keeps a copy of this one, ` +
     "a reload shows the other one.", true);
 }
