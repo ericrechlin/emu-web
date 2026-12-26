@@ -3183,6 +3183,18 @@ function brokenLoad(modelId, path) {
   return mark.report ? [paste ? "Paste" : "Load program", mark.report] : null;
 }
 
+let persistenceChecked = false;
+async function requestPersistentStorage() {
+  if (persistenceChecked) return;
+  persistenceChecked = true;
+  try {
+    // Firefox asks the user. Leave that decision to an explicit action.
+    if (/(?:Firefox|FxiOS)\//i.test(navigator.userAgent)) return;
+    const storage = navigator.storage;
+    if (storage?.persist && await storage.persisted?.() === false) await storage.persist();
+  } catch { /* Storage management may be unavailable, especially on file URLs. */ }
+}
+
 let checkpointKept = false;   // Lite: the last save reached only the page's checkpoint, which keeps the calculator
 async function saveSession(leaving = false, closing = null) {
   const entry = currentModel;
@@ -3231,6 +3243,7 @@ async function saveSession(leaving = false, closing = null) {
     if (LITE) LITE.clearCheckpoint(checkpoint);
     else if (storedCheckpoint(copyKey)?.timestamp === timestamp) dropCheckpoint(copyKey);
   } else if (!LITE && persisted) clearCheckpoint(copyKey, timestamp);
+  if (persisted) void requestPersistentStorage();
   return persisted;
 }
 globalThis.saveSession = saveSession;
@@ -6146,6 +6159,7 @@ function wireUI() {
     if (C.fileSaveAs(STATE_TMP) !== 1) { status("save failed", true); return; }
     const bytes = savedStateBytes(STATE_TMP);
     const persisted = await persistBytes(`states/state.${STATE_EXT}`, bytes);
+    if (persisted) void requestPersistentStorage();
     $("b-resume").disabled = !persisted && !Mod.FS.analyzePath(STATE_PERSIST).exists;
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));

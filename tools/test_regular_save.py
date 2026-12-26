@@ -12,6 +12,7 @@ same      a program that counts gives the same result in the same time while the
 off       a calculator that is switched off is not saved
 clock     a clock in the display alone is no reason to save
 clock-read  save while the HP-48GX is comparing the clock and its checksum, then open that file
+storage   ask once for persistent storage after a successful save, except in Firefox
 idle      an unused calculator is not saved
 after-paste   a save as soon as Paste finishes must leave the stack intact
 other     two tabs, each with a card of its own: the closing one takes nothing from the other
@@ -386,6 +387,43 @@ def clock_read(browser, _):
     after_open = levels()
     expected = [4, "057900000000000202933", *[f"0{digit}{'0' * 14}02933" for digit in "321"]]
     assert after_save == after_open == expected, f"after Save {after_save}, after Open {after_open}"
+
+
+def storage(browser, _):
+    """A pending storage request must not hold up this save or the next one."""
+    browser.ctx.add_init_script("""globalThis.storageCalls = [];
+        Object.defineProperty(navigator, "storage", {value: {
+            persisted: async () => { storageCalls.push("checked"); return false; },
+            persist: () => { storageCalls.push("asked"); return new Promise(() => {}); }
+        }});""")
+    page = browser.tabs.open("42s")
+    page.evaluate("""async () => {
+        const write = persistBytes;
+        if (storageCalls.length) throw Error("asked at startup");
+        persistBytes = async () => false;
+        try {
+            if (await saveSession() || storageCalls.length) throw Error("asked on a failed save");
+        } finally { persistBytes = write; }
+    }""")
+    asleep(page)
+    calls = page.evaluate("""async () => {
+        const write = persistBytes;
+        persistBytes = async (...args) => {
+            const ok = await write(...args);
+            if (ok) storageCalls.push("saved");
+            return ok;
+        };
+        try {
+            for (let i = 0; i < 2; i++) {
+                if (!await Promise.race([saveSession(), new Promise(resolve => setTimeout(resolve, 5000, false))]))
+                    throw Error("save failed or blocked on the storage request");
+            }
+            return storageCalls;
+        } finally { persistBytes = write; }
+    }""")
+    print("  Storage requests", browser.kind.name, calls, flush=True)
+    expected = [] if browser.kind.name == "firefox" else ["checked", "asked"]
+    assert calls == ["saved", *expected, "saved"], calls
 
 
 def idle(browser, _):
@@ -810,7 +848,7 @@ def times(browser, _):
 CASES = {"killed-42s": killed("42s"), "killed-48gx": killed("48gx"), "killed-50g": killed("50g"), "killed-71b": killed_71b, "killed-28c": killed("28c"),
          "killed-1s": killed("48gx", wait=1), "killed-2mb": killed("48gx", 2048, 10), "killed-4mb": killed("48gx", 4096, 10),
          "half": half, "program": program, "killed-program": killed_program(), "killed-program-2mb": killed_program(2048, 150, 60), "killed-program-4mb": killed_program(4096, 150, 60), "same": same, "off": off, "clock": clock, "idle": idle, "refused": refused, "other": other, "held": held, "typing": typing,
-         "clock-read": clock_read, "after-paste": after_paste, "sound": sound, "unopened": unopened, "question": question, "taking": taking, "time": times}
+         "clock-read": clock_read, "storage": storage, "after-paste": after_paste, "sound": sound, "unopened": unopened, "question": question, "taking": taking, "time": times}
 
 
 def main():
