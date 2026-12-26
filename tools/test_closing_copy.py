@@ -146,6 +146,7 @@ def independent(tabs):
         assert value(page) == "111"
     enter(a, "2001")
     assert a.evaluate("saveSession()")
+    when = a.evaluate("Date.now()")
     for page, number in zip(others, ("333", "444")):
         page.bring_to_front()
         page.evaluate("() => { void checkOtherTabs(); }")
@@ -154,22 +155,35 @@ def independent(tabs):
         page.locator("#confirm-cancel").click()
         enter(page, number)
         assert value(page) == number
+        page.evaluate("time => { Date.now = () => time; }", when)
         with page.expect_event("close"):
             page.close(run_before_unload=True)
     a.evaluate("() => { saveSession = async () => false; }")
     a.close()
+    previous = {}
     for expected in (["333", "444"], ["444"]):
         page = tabs.open("48gx")
         assert value(page) == "2001"
         page.locator("#b-settings").click()
         rows = page.locator("#closed-list p")
         assert rows.count() == len(expected), rows.count()
-        seen = []
+        seen, labels, filenames, questions = [], [], [], []
         for row in rows.all():
+            labels.append(row.inner_text())
             with page.expect_download() as event:
                 row.get_by_role("button", name="Download").click()
+            filenames.append(event.value.suggested_filename)
             seen.append(reopen(tabs.ctx.browser, tabs.base, event.value, False, None))
+            row.get_by_role("button", name="Delete").click()
+            questions.append(page.locator("#confirm-text").inner_text())
+            page.locator("#confirm-cancel").click()
         assert sorted(seen) == expected, seen
+        for texts in (labels, filenames, questions):
+            assert len(set(texts)) == len(seen), f"identical copies on screen or disk: {texts}"
+        for number, label, filename, question in zip(seen, labels, filenames, questions):
+            identity = label, filename, question
+            assert previous.setdefault(number, identity) == identity, "copy changed name"
+        print("Independent copies", seen, filenames, labels, questions, flush=True)
         rows.nth(seen.index(expected[0])).get_by_role("button", name="Delete").click()
         page.locator("#confirm-ok").click()
         page.wait_for_function("n => $('closed-list').childElementCount === n", arg=len(expected) - 1)
@@ -207,6 +221,7 @@ def main():
     parser.add_argument("base")
     parser.add_argument("--browser", default="chromium", choices=("chromium", "firefox"))
     parser.add_argument("--delayed-only", action="store_true")
+    parser.add_argument("--names-only", action="store_true")
     args = parser.parse_args()
     failures = 0
     with sync_playwright() as pw, getattr(pw, args.browser).launch() as browser:
@@ -216,6 +231,8 @@ def main():
                            ("Stay here with a card", lambda t: competing(t, True, True)),
                            ("delayed save after another family", lambda t: competing(t, True, False, delayed=True))):
             if args.delayed_only and not name.startswith(("delayed", "single exit")):
+                continue
+            if args.names_only and name != "independent":
                 continue
             tabs = Tabs(browser, args.base)
             try:

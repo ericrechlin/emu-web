@@ -998,8 +998,12 @@ function showClosedStates(db, keys) {
   list.replaceChildren();
   $("closed-saves").hidden = !keys.length;
   for (const key of keys) {
-    const [time, , model, ext] = key.slice(CLOSED_STATE.length).split(":");
-    const date = new Date(Number(time)).toLocaleString(), label = model + " — " + date;
+    const [time, id, model, ext] = key.slice(CLOSED_STATE.length).split(":");
+    // Two different calculators can have exactly the same time. Show
+    // the same short identifier in Settings, the download and Delete.
+    const code = Number(id.split("-")[0]).toString(16).padStart(8, "0");
+    const date = new Date(Number(time)).toLocaleString() + " (" + code + ")";
+    const label = model + " — " + date;
     const line = document.createElement("p"), get = document.createElement("button"), remove = document.createElement("button");
     get.type = remove.type = "button";
     get.textContent = "Download copy from " + date;
@@ -1007,7 +1011,7 @@ function showClosedStates(db, keys) {
     get.onclick = () => {
       const request = db.transaction("FILE_DATA").objectStore("FILE_DATA").get(key);
       request.onsuccess = () => {
-        if (request.result) downloadState(request.result.state, `${model}-${time}.${ext}`);
+        if (request.result) downloadState(request.result.state, `${model}-${time}-${code}.${ext}`);
         else status("That copy is no longer in this browser.", true);
       };
       request.onerror = () => status("The browser could not read that copy.", true);
