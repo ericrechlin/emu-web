@@ -1,5 +1,7 @@
 // Clipboard for the byte-oriented calculator stacks. GPL-2.0-or-later.
 #include "hp-symbols.h"
+#include <ctype.h>
+#include <string.h>
 
 static unsigned clipboardModel(void) {
 #if EMUXX == 42
@@ -52,10 +54,55 @@ EMSCRIPTEN_KEEPALIVE void emuSetPasteText(const char *text) {
 	if (pasteText) js_paste((int) (intptr_t) pasteText);
 }
 
+// The core's number detection passes over the other decimal mark wherever it
+// stands and over the upper digits of a long exponent: (1.5;2.5) became (15,25).
+// One number, with dec as its decimal mark and the other mark between groups of
+// three digits, and an exponent of at most three digits.
+static BOOL plainNumber(const TCHAR *p, const TCHAR *end, TCHAR dec) {
+	const TCHAR group = dec == '.' ? ',' : '.';
+	int run = 0, digits = 0;
+	BOOL grouped = FALSE;
+	while (p < end && strchr(" \t\r\n", *p)) ++p;
+	while (p < end && strchr(" \t\r\n", end[-1])) --end;
+	if (p < end && (*p == '+' || *p == '-')) ++p;
+	for (; p < end && (isdigit((BYTE) *p) || *p == group); ++p) {
+		if (*p != group) { ++run; ++digits; continue; }
+		if (grouped ? run != 3 : run < 1 || run > 3) return FALSE;
+		grouped = TRUE;
+		run = 0;
+	}
+	if (grouped && run != 3) return FALSE;
+	if (p < end && *p == dec)
+		for (++p; p < end && isdigit((BYTE) *p); ++p) ++digits;
+	if (!digits) return FALSE;
+	if (p < end && (*p == 'E' || *p == 'e')) {
+		if (++p < end && (*p == '+' || *p == '-')) ++p;
+		if (p == end) return FALSE;
+		while (p < end - 1 && *p == '0') ++p;
+		for (run = 0; p < end && isdigit((BYTE) *p); ++p) ++run;
+		if (run < 1 || run > 3) return FALSE;
+	}
+	return p == end;
+}
+
+// Text that the core would misread stays text.
+static BOOL readsAsNumber(const TCHAR *p) {
+	const TCHAR *end = p + strlen(p), *mark;
+	while (p < end && strchr(" \t\r\n", *p)) ++p;
+	while (p < end && strchr(" \t\r\n", end[-1])) --end;
+	if (p == end || *p != '(') return plainNumber(p, end, '.') || plainNumber(p, end, ',');
+	if (end[-1] != ')') return FALSE;
+	++p; --end;
+	// As in the core: with ; between the two the decimal mark is the comma, else the point.
+	if ((mark = memchr(p, ';', end - p))) return plainNumber(p, mark, ',') && plainNumber(mark + 1, end, ',');
+	return (mark = memchr(p, ',', end - p)) && !memchr(mark + 1, ',', end - mark - 1)
+		&& plainNumber(p, mark, '.') && plainNumber(mark + 1, end, '.');
+}
+
 static void pasteToStack(void) {
 	BOOL detect = bDetectClpObject;
 	if (HeldByDebugger()) return;
-	if (pasteAsString) bDetectClpObject = FALSE;
+	if (pasteAsString || !pasteText || !readsAsNumber(pasteText)) bDetectClpObject = FALSE;
 	OnStackPaste();
 	bDetectClpObject = detect;
 }

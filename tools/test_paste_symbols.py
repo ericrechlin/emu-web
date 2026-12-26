@@ -28,6 +28,16 @@ ROWS = [
     ("5′", "5?", "5?", "5?"),
     ("5‰", "5?", "5?", "5?"),
     ("123", "123", "123", "123"),
+    ("1,234.5", "1234.5", "1234.5", "1234.5"),
+    ("1E05", "100000", "100000", "100000"),
+    # What the core would read as another number stays text; the HP-42S keeps six characters of it.
+    ("(-1.5;2.5)", "(-1.5;2.5)", None, "(-1.5;2.5)"),
+    ("(−1.5;2.5)", "(-1.5;2.5)", None, "(-1.5;2.5)"),
+    ("(-1,5;2,5)", "(-1.5,2.5)", None, "(-1.5,2.5)"),
+    ("( 1.5 , 2.5 )", "(1.5,2.5)", None, "(1.5,2.5)"),
+    ("(1.234,5;2)", "(1234.5,2)", None, "(1234.5,2)"),
+    ("(1,2,3)", "(1,2,3)", None, "(1,2,3)"),
+    ("1E4294967297", "1E4294967297", None, "1E4294967297"),
 ]
 
 
@@ -47,6 +57,8 @@ def check(browser, url, model):
         column = {"28c": 1, "28s": 1, "42s": 2, "48gx": 3}[model]
         good = True
         for row in ROWS:
+            if row[column] is None:
+                continue
             page.evaluate("async text => { globalThis.symbols = text; await $('b-paste').onclick(); }", row[0])
             asleep(page)
             got = stack_x(page)
