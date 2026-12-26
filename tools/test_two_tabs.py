@@ -184,20 +184,31 @@ def case_killed(tabs):
     expect(value(tabs.open()), "222", "the next visit")
 
 
+def start_after_other_save(page, number):
+    """ON clears the initial message and can itself trigger the first save.
+
+    Read the conflict before sending digits or Enter to a modal dialog.
+    """
+    page.locator("#screen").focus()
+    page.keyboard.press("Escape", delay=120)
+    told(page)
+    expect(page.locator("#confirm-cancel").inner_text(), "Stay here", "the safe answer")
+    print("    other tab's save reported before typing", number, flush=True)
+    answer(page, False)
+    enter(page, number)
+    expect(value(page), number, "the second tab took the digits")
+    hide(page)
+    show(page)
+    page.evaluate(SETTLED)
+    assert not page.evaluate("$('confirmdlg').open"), "the same save was announced twice"
+
+
 def case_both_new(tabs):
     """Nothing is stored yet; the first tab that saves is kept."""
     a, b = tabs.open(), tabs.open()
     start(a, "111")
     hide(a)
-    start(b, "222")
-    hide(b)
-    show(b)
-    if tabs.lite:   # it saves, and is told, while the keys are typed: Enter chose Stay here
-        assert "not saved" in b.locator("#status").text_content(), "the tab does not say that it is not saved"
-        enter(b, "222")   # the question took the keys
-    else:
-        told(b)
-        answer(b, False)
+    start_after_other_save(b, "222")
     expect(value(b), "222", "the second tab keeps its own calculator")
     leave(b)
     expect(value(tabs.open()), "111", "the next visit")
@@ -407,11 +418,7 @@ def case_reset(tabs):
     b.evaluate(SETTLED)
     enter(a, "222")
     hide(a)
-    start(b, "333")
-    hide(b)
-    show(b)
-    told(b)
-    answer(b, False)
+    start_after_other_save(b, "333")
     expect(value(b), "333", "the reset tab keeps its own calculator")
     leave(b)
     expect(value(tabs.open()), "222", "the next visit")
