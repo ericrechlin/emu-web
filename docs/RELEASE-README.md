@@ -220,10 +220,6 @@ the input line untouched.
 On the HP-71B, **Paste** waits for the blinking cursor. While a program or
 a command runs, the page says that the calculator is busy.
 
-If a saved HP-71B file ends partway through the Large Screen, the calculator
-opens with a blank Large Screen. The page offers the original file for
-download. You can also find it in **Settings** on the HP-71B.
-
 If the page ever hangs or crashes while it resumes a model's saved
 calculator, the next load asks whether to start a new calculator instead;
 the old one is set aside, not deleted, and can be downloaded from the

@@ -193,7 +193,9 @@ int serialPortClearBreak(int serialPortId) { (void) serialPortId; return 0; }
 // The page asks before Paste. The core presses ON when no cursor blinks, and ON
 // breaks off a running command, a COPY to a disk for example. So Paste may go
 // ahead with a calculator that is off, that has the cursor in a line, or that
-// shows a text until a key is pressed while no program runs.
+// shows a text until a key is pressed while no program runs. The mark for that
+// text also stays through the statements after DISP, so the ROM must rest where
+// it waits for the key and not in a WAIT or a COPY.
 EMSCRIPTEN_KEEPALIVE int emuPasteReady(void)
 {
 	const BYTE control = Chipset.dd[MASTER].IORam[DD1CTL & 0xFF];
@@ -201,7 +203,8 @@ EMSCRIPTEN_KEEPALIVE int emuPasteReady(void)
 
 	if (!(control & DON)) return 1;
 	if (control & WKE) return !(Read2(status + 4) & 0x04);	// CurOff
-	return !(Chipset.ST[3] & 0x2) && (Read2(status + 5) & 0x04);	// PgmRun, KeyWait
+	return !(Chipset.ST[3] & 0x2) && (Read2(status + 5) & 0x04) &&	// PgmRun, KeyWait
+		Chipset.Shutdn && Chipset.rstk[(Chipset.rstkp - 1) & 7] == 0x0214C;
 }
 
 // ---- lifecycle (from NativeLib_start / NativeLib_stop) -----------------

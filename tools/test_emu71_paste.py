@@ -128,6 +128,11 @@ def other_states(page):
     check(got["busy"] and NEXT not in got["shown"], f"a command runs: busy, and nothing is written into it: {got}")
     rest(page)
     command(page, "")
+    got = paste(page, 'DISP "HELLO" @ WAIT 4', 1500)
+    check(got["busy"] and NEXT not in got["shown"], f"a command runs behind a DISP: busy, and nothing is written into it: {got}")
+    rest(page)
+    page.wait_for_timeout(2500)
+    command(page, "")
     got = paste(page, "RUN LOOP", 1000)
     check(got["busy"] and got["held"] < 5000, f"a program runs without an end: busy, and the page goes on: {got}")
     page.evaluate("() => pressKeys([27])")
@@ -189,12 +194,12 @@ def main():
     parser.add_argument("--base")
     parser.add_argument("--lite", type=Path)
     parser.add_argument("--build", default="threads", choices=("threads", "coop"))
+    parser.add_argument("--browser", default="chromium", choices=("chromium", "firefox"))
     parser.add_argument("--large-screen", action="store_true", help="with the Large Screen face, for --base")
     args = parser.parse_args()
     if bool(args.base) == bool(args.lite):
         parser.error("give --base URL or --lite FILE")
-    args.browser = "chromium"
-    with sync_playwright() as playwright, playwright.chromium.launch() as browser:
+    with sync_playwright() as playwright, getattr(playwright, args.browser).launch() as browser:
         page = browser.new_context(viewport={"width": 1200, "height": 900}).new_page()
         page.on("dialog", lambda dialog: dialog.accept())
         page.goto(f"{args.base}/?build={args.build}&sessions=off#71b" if args.base else args.lite.resolve().as_uri() + "?sessions=off")

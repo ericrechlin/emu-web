@@ -170,8 +170,6 @@ CHECKS = [
     ("emu71-paste-large-screen", "browser", [PY, "tools/test_emu71_paste.py", "--base", BASE, "--large-screen"]),
     ("emu71-drive-write", "browser", [PY, "tools/test_emu71_drive_write.py", "--base", BASE]),
     ("emu71-drive-write-coop", "browser", [PY, "tools/test_emu71_drive_write.py", "--base", BASE, "--build", "coop"]),
-    ("emu71-cut-screen", "browser", [PY, "tools/test_emu71_cut_screen.py", BASE]),
-    ("emu71-cut-screen-coop", "browser", [PY, "tools/test_emu71_cut_screen.py", BASE, "--build", "coop"]),
     ("emu71-first-disk", "browser", [PY, "tools/test_emu71_first_disk.py", "--base", BASE]),
     ("emu71-missing-image", "browser", [PY, "tools/test_emu71_missing_image.py", "--base", BASE]),
     ("emu71-first-disk-coop", "browser", [PY, "tools/test_emu71_first_disk.py", "--base", BASE, "--build", "coop"]),
@@ -274,7 +272,7 @@ SECONDS = {"keyboard-symbols-graphing": 870, "keyboard-symbols-49": 275, "keyboa
            "emu71-first-start": 480, "lite-first-start": 120}
 
 MANUAL = {
-    "test_emu71_cut_disk.py / test_emu71_foreign_journal.py / test_nested_objects.py / test_own_rom.py":
+    "test_emu71_cut_disk.py / test_emu71_cut_screen.py / test_emu71_foreign_journal.py / test_nested_objects.py / test_own_rom.py":
         "these repairs are in the emulator cores after those of version 1.1: not run with the cores pinned here",
     "test_emu71_drive_from_1_0.py": "needs the packages of version 1.0 and of this one; a drive image that 1.0 wrote to",
     "test_hosting.py": "needs --package DIR (an unpacked release); each hosting path, Chromium and Firefox",

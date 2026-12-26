@@ -1,5 +1,5 @@
 // See snapshot.c. FALSE: the calculator could not be held (it does not run, or
-// the debugger is on); the caller stops it with SwitchToState() instead.
+// does not answer); the caller stops it with SwitchToState() instead.
 #pragma once
 BOOL SnapshotBegin(void);
 void SnapshotEnd(void);

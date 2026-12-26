@@ -26,7 +26,7 @@ extern VOID  __real_EvalOpcode(LPBYTE I);
 extern DWORD __real_WaitForSingleObject(HANDLE hHandle, DWORD dwMilliseconds);
 
 // Sequentially consistent: each side writes its own flag, then reads the other's.
-static int wanted, held, waiting;
+static int wanted, held, waiting, atStop;
 
 #define GET(v)		__atomic_load_n(&(v),__ATOMIC_SEQ_CST)
 #define SET(v,n)	__atomic_store_n(&(v),(n),__ATOMIC_SEQ_CST)
@@ -52,6 +52,13 @@ DWORD __wrap_WaitForSingleObject(HANDLE hHandle, DWORD dwMilliseconds)
 {
 	DWORD result;
 
+	if (hHandle == hEventDebug)				// a stop in Debugger()
+	{
+		SET(atStop,1);
+		result = __real_WaitForSingleObject(hHandle,dwMilliseconds);
+		SET(atStop,0);
+		return result;
+	}
 	// only the CPU thread waits for this event, in SM_RUN only in SHUTDN
 	if (hHandle != hEventShutdn || nState != SM_RUN)
 		return __real_WaitForSingleObject(hHandle,dwMilliseconds);
@@ -123,7 +130,7 @@ static BOOL readsClock(void)
 
 extern BOOL DebuggerStopped(void);			// emu-debug.c
 
-static BOOL active, staleSleep;
+static BOOL active, stopped, staleSleep;
 
 static void letGo(void)
 {
@@ -135,14 +142,21 @@ BOOL SnapshotBegin(void)
 {
 	const DWORD start = timeGetTime();
 
-	if (active || nState != SM_RUN || nNextState != SM_RUN ||
-		(nDbgState != DBG_OFF && nDbgState != DBG_RUN)) return FALSE;
+	if (active || nState != SM_RUN || nNextState != SM_RUN || nDbgState == DBG_SUSPEND) return FALSE;
+	stopped = FALSE;
 	do
 	{
 		SET(wanted,1);
 		while (!GET(held) && !GET(waiting))
 		{
-			if (DebuggerStopped() || timeGetTime() - start > SNAPSHOT_WAIT) { SET(wanted,0); return FALSE; }
+			// At a stop of the debugger the timers stand and only the page
+			// lets the CPU go on: the state is complete as it is.
+			if (GET(atStop) && DebuggerStopped())
+			{
+				SET(wanted,0);
+				return active = stopped = TRUE;
+			}
+			if (timeGetTime() - start > SNAPSHOT_WAIT) { SET(wanted,0); return FALSE; }
 			Sleep(0);
 		}
 		emuwebTimersHold();
@@ -169,8 +183,9 @@ BOOL SnapshotBegin(void)
 void SnapshotEnd(void)
 {
 	if (!active) return;
+	active = FALSE;
+	if (stopped) return;
 	if (staleSleep) Chipset.Shutdn = TRUE;
 	timersBack();
-	active = FALSE;
 	letGo();
 }
