@@ -178,8 +178,12 @@ EMSCRIPTEN_KEEPALIVE int emuLifExport(const char *path, const unsigned char *sel
         if (!chosen[i]) continue;
         SavedFile *file = &files[i];
         BYTE *directory = image+512+32*entry;
+        // MAIN stores SECURE and PRIVATE separately. On disk they occupy
+        // the low two type bits, except for FORTH (as in LOADPROG.C).
+        unsigned short type = file->header.type;
+        if (type != LIF71_TYPE_FORTH71) type |= file->header.flags & 3;
         unsigned blocks = lif71_dir_entry(directory, file->header.name,
-                file->header.type, block, file->length, 0, 0);
+                type, block, file->length, 0, 0);
         // Case-folding for LIF must not silently create duplicate names.
         for (unsigned j=0; j<entry; ++j)
             if (!memcmp(directory, image+512+32*j, 10)) goto done;
