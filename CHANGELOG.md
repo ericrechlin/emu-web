@@ -4,6 +4,7 @@
 
 - On the website, **Appearance** now offers **Grid lines between the LCD's dots** for dot-matrix displays. It starts off. Screen copies look the same with either setting.
 - The HP-28C, HP-28S, HP-42S and HP 48 and 49 families accept pasted calculator symbols such as π and ≤. An unsupported character becomes one `?`. For example, `12″` becomes `12?`. The HP-71B names an unsupported character before typing anything.
+- On the HP-28C, HP-28S, HP 48S/SX, HP 48G/G+/GX and HP 49G, a second **Paste** could damage the stack, even after saving and reopening the calculator.
 - The HP-22S, HP-32S and HP 32SII show which variables and sums have yet to be allocated. Both 32 models also show free memory.
 - Lite shows numbers and fractions as you enter them and reads the HP-14B payment and future value from the correct registers.
 - Opening a state file asks before it replaces a calculator. Each model has one saved calculator, and an opened state took its place without a word, also when it was the state of another model than the one on the screen. Now **Open state**, a dropped state file and **Resume state** ask, and **Save as a File** downloads the calculator that would be replaced first.
