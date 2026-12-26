@@ -4633,8 +4633,8 @@ function freeCardName(stem) {
 // that already holds it is reused; otherwise the card is kept as a separate
 // image, as port 2 is when an older state is opened.
 function adoptPort1(name, session) {
-  const { port1: { size, plugged }, port2 } = cardsInfo();
-  if (!size || !plugged) return "";
+  const { cards, port1: { size, plugged }, port2 } = cardsInfo();
+  if (cards !== 1 || !size || !plugged) return "";
   const path = saveCardFile(name || `port1-${size}k.bin`, exportPort1(), true, port2.file, session);
   if (cc("emuPort1Attach", "number", ["string"], [path]) !== 1)
     throw new Error("could not file the port 1 card in the library");
