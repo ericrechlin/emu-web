@@ -8346,8 +8346,20 @@ async function rest71(limit) {
 }
 // The number of each line that is not empty, and its text.
 const lines71 = (text) => text.split(/\r\n|\r|\n/).map((line, i) => ({ number: i + 1, line })).filter(({ line }) => /[^ \t]/.test(line));
-// END LINE, until the calculator wakes up on it. False if it did not come to rest again.
-async function endLine71() {
+// The line stands in the display as it was pasted, with the cursor behind it.
+const stands71 = (line) => cursor71() === Math.min(line.length + 1, DSPCHARS71 - 1) &&
+  read71(0x2F482, Math.min(line.length, DSPCHARS71 - 2)).every((code, i) => code === (line.charCodeAt(i) & 0xFF));
+// END LINE for a pasted line, as Load program presses it: again when the line still stands
+// there untouched. False if the calculator did not come to rest again.
+async function endLine71(line) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (!await tapEndLine71()) return false;
+    if (atPrompt71() || !stands71(line)) break;
+  }
+  return true;
+}
+// Pressed until the calculator wakes up on it.
+async function tapEndLine71() {
   for (let attempt = 0, woke = false; attempt < 4 && !woke; attempt++) {
     const cycles = Mod._emuCycles();
     C.keyDown(13);
@@ -8410,12 +8422,12 @@ async function paste71(text) {
       cc("emuSetPasteText", null, ["string"], [line]);
       cc("emuStackPaste", null, [], []);
       const written = await waitUntil(() => alerts !== told || cursor71() === cursor, 2000) && alerts === told;
-      const rested = written && await endLine71();
+      const rested = written && await endLine71(line);
       if (gen !== loadGen || !C.docAvail()) return false;
       if (rested && atPrompt71() && !programRuns71()) continue;
       const shown = shown71();
-      // the last line may leave its output in the display
-      if (last && rested && !shown.startsWith("ERR:") && !shown.startsWith(`>${line.trimEnd()}`)) break;
+      // the last line may leave its output in the display, or still run
+      if (last && written && !shown.startsWith("ERR:") && !shown.startsWith(`>${line.trimEnd()}`)) break;
       fault = `Pasting stopped at line ${number} of the text: the HP-71B shows "${shown}".${last ? "" : " The lines after it were not typed."}`;
       break;
     }

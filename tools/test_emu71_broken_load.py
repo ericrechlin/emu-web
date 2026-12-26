@@ -299,6 +299,15 @@ def wrong(browser):
     print("    " + said, flush=True)
 
 
+def last_runs(browser):
+    page = open_page(browser)
+    command(page, "EDIT PASTED")
+    command(page, "")
+    said = pasted(page, "10 GOTO 10\r\nRUN\r\n")
+    assert "stopped" not in said and "nothing" not in said.lower(), f"a last line that still runs is told: {said}"
+    assert not page.evaluate("Mod._emuIsAsleep()"), "VOID: the program does not run"
+
+
 def begun(browser):
     page = open_page(browser)
     command(page, "")
@@ -344,7 +353,7 @@ def paste_broken(how):
 CASES = {"killed": killed, "closed": closed, "hidden": hidden, "stopped": stopped, "refused": refused, "full": full, "lex": lex,
          "paste-three": several(THREE, "42"), "paste-lf": several(THREE.replace("\r\n", "\n"), "42"), "paste-cr": several(THREE.replace("\r\n", "\r"), "42"),
          "paste-empty-lines": several("\n \n" + THREE.replace("\r\n", "\n\n"), "42"), "paste-hundred": several(HUNDRED, "98"), "paste-box": several(THREE, "42", box=True),
-         "paste-one": one("DISP 6*7"), "paste-one-end": one("DISP 6*7\r\n"), "paste-long": too_long, "paste-wrong": wrong, "paste-begun": begun, "paste-cancel": paste_cancel,
+         "paste-one": one("DISP 6*7"), "paste-one-end": one("DISP 6*7\r\n"), "paste-long": too_long, "paste-wrong": wrong, "paste-last-runs": last_runs, "paste-begun": begun, "paste-cancel": paste_cancel,
          "paste-killed": paste_broken("killed"), "paste-closed": paste_broken("closed")}
 
 
