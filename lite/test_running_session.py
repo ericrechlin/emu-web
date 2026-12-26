@@ -171,6 +171,7 @@ def run(directory, models, actions, record):
                 held_key_resume(browser, directory, model)
         if "42s" in models and "reload" in actions and not record:
             no_database_resume(browser, directory)
+            database_returns(browser, directory)
             unreadable_saves(browser, directory)
 
 
@@ -245,6 +246,90 @@ def no_database_resume(browser, directory, model="42s"):
         open_panel(page)
         assert float(copy(page).replace(",", ".")) == 37, f"{model}: the checkpoint did not bring the calculator back"
     print(f"PASS {model} without IndexedDB: kept by the checkpoint, no failure reported", flush=True)
+
+
+def database_returns(browser, directory):
+    """A visit without IndexedDB must not cost either of two independent saves."""
+    for offset in (None, 0, -60000):
+        independent_saves(browser, directory, offset)
+
+
+def independent_saves(browser, directory, offset):
+    path = directory / "42s.html"
+    context, page, _, _ = page_from_file(browser, path)
+    with context:
+        check_first_start(page, "42s", None)
+        open_panel(page)
+        paste(page, "12")
+        assert page.evaluate("() => saveSession()")
+        stored = page.evaluate("""() => {
+          saveSession = async () => true;  // keep the exact time on close
+          return storedTime(sessionPath("42S"));
+        }""")
+        page.close()
+
+        middle = context.new_page()
+        middle.add_init_script(
+            "IDBFactory.prototype.open = () => { throw new DOMException('denied', 'SecurityError'); };")
+        middle.goto(path.as_uri())
+        check_first_start(middle, "42s", None)
+        open_panel(middle)
+        if offset is not None:
+            middle.evaluate("time => { Date.now = () => time; }", stored + offset)
+        paste(middle, "37")
+        assert middle.evaluate("() => !storageReady && checkpointKept")
+        if offset is not None:
+            assert middle.evaluate("emuWebLite.storedCheckpoint().timestamp") == stored + offset
+        middle.close()
+
+        page = context.new_page()
+        if offset == 0:
+            # The database opens but aborts every attempt to back up the
+            # independent copy on this visit. Try again on the next reload.
+            page.add_init_script("""if (!sessionStorage.retry) {
+              const put = IDBObjectStore.prototype.put;
+              IDBObjectStore.prototype.put = function(value, key) {
+                const result = put.apply(this, arguments);
+                if (String(key).includes(".set-aside-local-")) {
+                  this.transaction.abort();
+                  window.aborted = true;
+                }
+                return result;
+              };
+            }""")
+        page.goto(path.as_uri())
+        ready(page)
+        assert page.evaluate("() => storageReady")
+        link = page.locator("#set-aside-link")
+        if offset == 0:
+            assert link.is_visible(), "No download with an equal timestamp"
+            assert page.evaluate("""async () => {
+              await persistQueue;
+              await saveSession();
+              sessionStorage.retry = "1";
+              return window.aborted && !!emuWebLite.storedCheckpoint();
+            }"""), "The checkpoint was lost after an aborted backup"
+            page.reload()
+            ready(page)
+        assert link.is_visible(), f"No download for the other save: {page.locator('#status').inner_text()!r}"
+        with page.expect_download() as download:
+            link.click()
+        name, data = download.value.suggested_filename, download.value.path().read_bytes()
+        open_panel(page)
+        assert float(copy(page).replace(",", ".")) == 12
+        page.reload()
+        ready(page)
+        assert page.evaluate(STORED, f"/persist/sessions/{name}") == base64.b64encode(data).decode("ascii")
+        page.locator("#settings-link").click()
+        with page.expect_download() as again:
+            page.get_by_role("button", name="Download copy from").click()
+        assert again.value.path().read_bytes() == data
+    context, page, _, _ = page_from_file(browser, path)
+    with context:
+        load(page, name, data)
+        open_panel(page)
+        assert float(copy(page).replace(",", ".")) == 37
+    print(f"PASS 42s IndexedDB returned (clock offset {offset}): resumed 12, kept and reopened 37", flush=True)
 
 
 STORED = """path => Mod.FS.analyzePath(path).exists

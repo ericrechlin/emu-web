@@ -10,6 +10,7 @@ import time
 from playwright.sync_api import expect, sync_playwright
 
 from pack import MODELS
+from browser_helpers import upload_state
 
 
 def ready(page):
@@ -84,9 +85,7 @@ def save(page):
 
 
 def load(page, name, state):
-    page.locator("#f-state").set_input_files({
-        "name": name, "mimeType": "application/octet-stream", "buffer": state,
-    })
+    upload_state(page, name, state)
     expect(page.locator("#status")).to_have_text(f"opened {name}", timeout=10000)
     ready(page)
 

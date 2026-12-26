@@ -326,7 +326,9 @@
     catch { return null; }
   }
 
+  let otherSave;
   function checkpoint(data, timestamp, follows) {
+    if (otherSave?.pending) return;
     // The native IDBFS still holds the calculator and every peripheral. A
     // synchronous copy covers a reload before that transaction can finish.
     try {
@@ -339,6 +341,7 @@
   }
 
   function clearCheckpoint(saved) {
+    if (otherSave?.pending) return;
     try {
       if (saved === undefined || localStorage.getItem(checkpointKey) === saved)
         for (const key of [checkpointKey, followsKey(checkpointKey)]) localStorage.removeItem(key);
@@ -355,14 +358,36 @@
       const fs = Mod.FS;
       // A browser reload can expose an older copy of localStorage even
       // after IndexedDB has committed a newer session, this tab's or another's.
-      if (fs.analyzePath(path).exists && !followsStored(copy, +fs.stat(path).mtime))
-        return clearCheckpoint(saved);
+      if (fs.analyzePath(path).exists) {
+        const stored = +fs.stat(path).mtime;
+        if (!followsStored(copy, stored)) {
+          if (copy.follows?.[0] !== 0) return clearCheckpoint(saved);
+          // A visit without IndexedDB could not name the session it followed.
+          // Resume the database session and keep the independent copy, even if
+          // the browser still refuses writes or the page closes during backup.
+          // The clock can have moved back. Only identical bytes prove
+          // that this copy has already reached the database.
+          const data = bytes(copy.data), previous = fs.readFile(path);
+          if (data.length === previous.length && data.every((byte, i) => byte === previous[i]))
+            return clearCheckpoint(saved);
+          const prefix = path.slice(0, path.lastIndexOf(".")) + ".set-aside-local-" + copy.timestamp;
+          let file = prefix + "." + STATE_EXT;
+          for (let i = 2; fs.analyzePath(file).exists; ++i) file = prefix + "-" + i + "." + STATE_EXT;
+          const name = file.split("/").pop();
+          otherSave = { name, data, pending: true };
+          persistBytes("sessions/" + name, data, copy.timestamp).then(ok => {
+            if (!ok) return;
+            otherSave.pending = false;
+            clearCheckpoint(saved);
+          }).catch(error => console.warn("Could not back up the checkpoint", error));
+          return;
+        }
+      }
       fs.mkdirTree(path.slice(0, path.lastIndexOf("/")));
       fs.writeFile(path, bytes(copy.data));
       addOwnTimes(path, ...copy.follows || [], copy.timestamp);
       if (HAS_CARDS) keepCardNote(payload.model, path, copy);
     } catch (error) {
-      clearCheckpoint();
       console.warn("Could not restore the local checkpoint", error);
     }
   }
@@ -806,6 +831,21 @@
       if (!pane.hidden) updateDoslink();
     }, 400);
     if (/ running$|resumed/.test($("status").textContent)) status("");
+    if (otherSave)
+      offerDownload("Two saved calculators were found. The other copy was set aside", otherSave.data, otherSave.name);
+    // A message can be missed. The other copy is still available on later visits.
+    const dir = "/persist/sessions";
+    if (Mod.FS.analyzePath(dir).exists) {
+      for (const name of Mod.FS.readdir(dir)) {
+        if (!name.includes(".set-aside-local-")) continue;
+        const button = document.createElement("button");
+        button.type = "button";
+        const path = dir + "/" + name;
+        button.textContent = "Download copy from " + Mod.FS.stat(path).mtime.toLocaleString();
+        button.onclick = () => downloadState(Mod.FS.readFile(path), name);
+        settings.append(button);
+      }
+    }
     if (typeof history.state?.liteCompact === "boolean" &&
         history.state.liteCompact === (currentModel?.kml === payload.compactKml))
       void saveLayout(history.state.liteCompact);
