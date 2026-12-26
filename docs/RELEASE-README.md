@@ -199,7 +199,10 @@ On the HP 38G, 39G, 40G, 48, 49 and 50 series, version 1.0 could reset
 the calculator and clear its stack or history if it saved while the
 calculator was reading its clock. Version 1.1 saves without stopping the
 calculator. A file that version 1.0 saved at that very moment can still
-clear the stack when it is opened.
+clear the stack when it is opened. If the debugger has stopped one of these
+calculators in the middle of reading the clock, the page does not save it.
+It keeps the last save and says so. Let the calculator run on, or step a
+little further, and save again.
 
 On the HP-71B, saving during a `WAIT` no longer leaves the program waiting
 forever. If you close the page or save a file during a `WAIT`, the program
@@ -423,7 +426,7 @@ You can then print stack level 1 with `PR1`.
   download your work. When you close or reload the other tab, the website
   also tries to keep a separate copy under **Settings** → **Saved calculators**.
   A browser that runs out of space or stops suddenly may miss that last save.
-- If both tabs change the same card or disk, the website gives the second
+- If both tabs change the same card or disk, the page gives the second
   image its own name, such as `work-1.dat`. The message names both files.
   Select the copy in the card or drive settings to continue using it.
 
