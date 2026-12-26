@@ -427,7 +427,7 @@
   }
 
   function queueCheckpoint() {
-    if (!ready) return;
+    if (!ready || !SESSIONS) return;
     clearTimeout(saveTimer);
     const generation = loadGen;
     const now = performance.now();

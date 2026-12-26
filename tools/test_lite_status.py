@@ -5,6 +5,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
+from browser_helpers import open_page
 from lite_pages import lite_pages
 
 
@@ -82,6 +83,17 @@ def run(file):
             bad_state()
             page.keyboard.press("Escape")
             expect(notice).to_be_hidden()
+        # With sessions off, releasing a key must not replace a genuine notice
+        # with a warning that the browser could not save the calculator.
+        with browser.new_context(offline=True) as context:
+            page = open_page(context, file.resolve().as_uri() + "?sessions=off")
+            page.locator("#screen").focus()
+            page.keyboard.press("Escape", delay=150)
+            page.evaluate('() => status("The calculator is busy", true)')
+            page.wait_for_timeout(1500)  # beyond the one-second checkpoint deadline
+            expect(page.locator("#status")).to_have_text("The calculator is busy")
+            assert not page.errors, page.errors
+    print("PASS sessions off preserves the calculator notice")
     print("PASS silent speed, five-second notices, fifteen-second error cap, dismissal and live announcements")
 
 
