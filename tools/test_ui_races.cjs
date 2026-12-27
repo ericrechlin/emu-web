@@ -21,7 +21,11 @@ function fixture(globals = {}) {
     options: [], value: '', checked: false, hidden: false, title: '',
     classList: {add() {}, remove() {}, toggle() {}, contains: () => true}, querySelector: selector => selector === "form" ? node() : null,
     setAttribute() {}, toggleAttribute() {}, getAttribute: () => null, hasAttribute: () => false,
-    append(o) {this.options.push(o);}, prepend() {}, after() {}, closest: () => null, appendChild(o) {this.options.push(o);}, addEventListener() {}});
+    append(o) {this.options.push(o);}, prepend() {}, after() {}, closest: () => null, appendChild(o) {this.options.push(o);},
+    insertBefore(o, next) {
+      this.options = this.options.filter(x => x !== o);
+      this.options.splice(next ? this.options.indexOf(next) : this.options.length, 0, o);
+    }, addEventListener() {}});
   const printerTab = node();
   const document = {createElement: node, documentElement: node(), querySelector(selector) {
     if (selector === "main" || selector === "header") return node();
