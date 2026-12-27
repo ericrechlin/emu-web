@@ -3978,6 +3978,9 @@ function showQuestion(title, text, okLabel, cancelLabel, value, saveLabel) {
       // another open dialog, such as the Cards dialog, focus stays there.
       if (![...surface.document.querySelectorAll("dialog")].some((open) => open.open))
         canvas.focus({ preventScroll: true });
+      // BEGIN HOSTED ONLY
+      if (pendingReplacements.size) focusFrom = surface.document.activeElement;
+      // END HOSTED ONLY
       const ok = dlg.returnValue === "ok";
       resolve(typing ? (ok ? input.value : null) : saveLabel && dlg.returnValue === "save" ? "save" : ok);
     };
@@ -6813,13 +6816,19 @@ function nameHomeLink() {
 // debugger edit would belong to neither calculator. Keep questions
 // and the model picker usable. A newer choice can supersede this one.
 const pendingReplacements = new Set();
+// The button that began a replacement, or that a closing dialog gave the
+// focus back to. Any later move of the focus is the user's own.
+let focusFrom = null;
+onDocument("focusin", () => { focusFrom = null; }, true);
 function allowInput() {
   pendingReplacements.clear();
   canvas.closest("main").inert = false;
-  // The model list normally hands focus back on change. Its first
-  // attempt may have come while the calculator was still inert.
-  const active = surface.document.activeElement;
-  if (active === surface.document.body || active === $("calc"))
+  // The calculator could not take the focus while it was inert. Give it back
+  // now, whether it was replaced or not, unless a control or a dialog has it.
+  // A dialog that has just closed can still hold it for a moment.
+  const doc = surface.document, active = doc.activeElement;
+  const free = !active || active === doc.body || active === doc.documentElement || active.closest("dialog:not([open])");
+  if ((free || active === $("calc") || active === focusFrom) && !doc.querySelector("dialog[open]"))
     canvas.focus({ preventScroll: true });
 }
 async function replacingCalculator(action) {
@@ -6828,9 +6837,15 @@ async function replacingCalculator(action) {
   pendingReplacements.add(pending);
   releaseHeldKeys();
   releaseTerminalKeys();
+  const opener = surface.document.activeElement;
+  if (opener?.tagName === "BUTTON") focusFrom = opener;
   canvas.closest("main").inert = true;
   try { return await action(); }
-  finally { if (pendingReplacements.delete(pending) && !pendingReplacements.size) allowInput(); }
+  finally {
+    // A cold start allows input early. The focus may only be free by now.
+    pendingReplacements.delete(pending);
+    if (!pendingReplacements.size) allowInput();
+  }
 }
 
 // The previous calculator stayed usable while Try again was showing.

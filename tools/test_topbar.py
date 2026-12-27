@@ -766,7 +766,8 @@ def slow_replacement(browser, name):
                 check(page.evaluate("document.activeElement.id === 'screen'"),
                       f"{name}: focus returns from the model list to the calculator")
             else:
-                page.focus("#screen")
+                check(page.evaluate("document.activeElement.id === 'screen'"),
+                      f"{name} {action}: the focus returns to the calculator")
             page.keyboard.down("9")
             check(page.evaluate("heldKeys.size === 1"), f"{name} {action}: replacement accepts input")
             page.keyboard.up("9")
