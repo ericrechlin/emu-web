@@ -88,7 +88,13 @@ def run(file):
         # with a warning that the browser could not save the calculator.
         with browser.new_context(offline=True) as context:
             page = open_page(context, file.resolve().as_uri() + "?sessions=off")
-            page.locator("#screen").focus()
+            screen = page.locator("#screen")
+            page.locator("#about-link").press("Tab")
+            expect(screen).to_be_focused()
+            expect(screen).to_have_css("outline-style", "solid")
+            page.locator("#about-link").focus()
+            screen.focus()
+            expect(screen).to_have_css("outline-style", "none")
             page.keyboard.press("Escape", delay=150)
             page.evaluate('() => status("The calculator is busy", true)')
             page.wait_for_timeout(1500)  # beyond the one-second checkpoint deadline

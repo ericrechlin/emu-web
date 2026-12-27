@@ -34,7 +34,23 @@
   const screen = $("screen"), frame = $("face-frame");
   $("face-resize").remove();
   $("zoom").parentElement.remove();
-  screen.classList.add("pointer-focus");
+  // A browser may also report :focus-visible on returning to a tab or window.
+  function showTabFocus(face) {
+    let tab = false;
+    const clear = () => { tab = false; face.classList.remove("tab-focus"); };
+    body.addEventListener("keydown", e => {
+      clear();
+      tab = e.isTrusted && e.key === "Tab" && !e.altKey && !e.ctrlKey && !e.metaKey && e.target !== face;
+    }, true);
+    body.addEventListener("keyup", () => { tab = false; }, true);
+    body.addEventListener("pointerdown", clear, true);
+    body.addEventListener("focusin", e => {
+      if (e.target === face) face.classList.toggle("tab-focus", tab);
+      tab = false;
+    }, true);
+    face.addEventListener("blur", clear);
+  }
+  showTabFocus(screen);
   const shadow = $("face-shadow");
   const labels = document.createElement("div");
   labels.hidden = true;
@@ -943,7 +959,6 @@
   $("stack-close").onclick = event => {
     openPane(false);
     if (event.detail) {
-      screen.classList.add("pointer-focus");
       screen.focus({ preventScroll: true });
     } else stackLink.focus({ preventScroll: true });
   };
@@ -971,7 +986,6 @@
   // opened, typing goes to the calculator again: a focused button takes no keys.
   let pointerOpened = false;
   const focusCalculator = () => {
-    screen.classList.add("pointer-focus"); // no focus ring round the whole face
     screen.focus({ preventScroll: true });
   };
   for (const bar of [toolbar, expandHeader])
@@ -983,8 +997,6 @@
     dialog.addEventListener("close", () => {
       if (pointerOpened) focusCalculator();
     });
-  screen.addEventListener("pointerdown", () => screen.classList.add("pointer-focus"));
-  screen.addEventListener("blur", () => screen.classList.remove("pointer-focus"));
   screen.addEventListener("pointerup", queueCheckpoint);
   body.addEventListener("keyup", queueCheckpoint);
 
