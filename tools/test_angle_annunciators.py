@@ -66,7 +66,7 @@ def run(args, address):
             page = browser.new_page(viewport=dict(width=1000, height=1400))
             try:
                 page.goto(f"{address}/{model}.html" if args.lite else f"{address}/?sessions=off#{model}", wait_until="domcontentloaded")
-                wait_condition(page, "() => C.docAvail() && faceButtonRects().size > 20", timeout=90000)
+                wait_condition(page, "() => { try { return !!Mod && C.docAvail() && faceButtonRects().size > 20; } catch { return false; } }", timeout=90000)
                 page.wait_for_timeout(3000)
                 asleep(page)
                 check(page, model, mode, args.pictures)
