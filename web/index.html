@@ -2,7 +2,15 @@
 <html lang="en" class="web">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=contain">
+<link rel="manifest" href="app.webmanifest">
+<meta name="theme-color" content="#f6f1e8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="rgb(34, 34, 34)" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="emu-web">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <meta name="emu-web-build" content="">
 <title>emu-web — HP calculator emulators</title>
 <script>
@@ -736,6 +744,12 @@
   </form>
 </dialog>
 <script>
+// Keep the installed calculator open when following links, even after returning from On top.
+if (matchMedia("(display-mode: standalone)").matches) {
+  for (const link of document.querySelectorAll("a[href]"))
+    link.addEventListener("click", () => { link.target = "_blank"; });
+}
+
 // Cross-origin isolation (SharedArrayBuffer for the WASM pthreads). A server
 // may send COOP/COEP itself (tools/serve.py, serve.py in the release,
 // .htaccess, _headers, web.config). Otherwise coi-sw.js adds them, which

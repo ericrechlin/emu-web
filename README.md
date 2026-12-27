@@ -92,6 +92,8 @@ The browser tab uses the running calculator’s skin icon — the Icon line of i
 in the catalog and loaded with the skin's other files — or, for a skin
 without one, a small rendering of its faceplate. With no calculator running
 it is the icon of Eric's Real 48GX (Large Full), which `index.html` names.
+The [installed website](docs/RELEASE-README.md#installing-the-website) uses
+the same 48GX icon for its launcher.
 
 Each model opens in **Fit (Smart)** until you choose a zoom. On Adaptive faces,
 **1×** maps each square LCD dot to one physical display pixel at the current

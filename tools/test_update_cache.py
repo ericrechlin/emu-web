@@ -59,6 +59,7 @@ WEB = ROOT / "web"
 FAMILY, KML, FACE = "emu48", "real50g-adaptive.kml", "real50g-adaptive.face"
 OLD_FILL, NEW_FILL = ("path #37373a texture sheen 14 2 4201 M 109.33 58.48", "path #00c000 M 109.33 58.48")
 PAGE_FILES = ["index.html", "style.css", "app.js", "printer82240.js", "real82240b.png",
+              "app.webmanifest", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "icon-maskable.png",
               "real82240b-switch-off.png", "real82240b-light-off.png", "sha256.js", "coi-sw.js"]
 
 
@@ -102,6 +103,26 @@ def stage(root, build_id, new_face):
     (own / "assets.json").write_text(json.dumps(assets, indent=1))
     subprocess.run([sys.executable, "-I", str(ROOT / "tools/stamp-release.py"), str(root), build_id],
                    check=True, stdout=subprocess.DEVNULL)
+    page = (root / "index.html").read_text()
+    def stamped(name):
+        path, = root.glob("*-" + name)
+        assert path.name == hashlib.sha256(path.read_bytes()).hexdigest()[:16] + "-" + name
+        return path
+    manifest = stamped("app.webmanifest")
+    assert f'rel="manifest" href="{manifest.name}"' in page
+    apple = stamped("apple-touch-icon.png")
+    assert f'href="{apple.name}"' in page and Image.open(apple).size == (180, 180)
+    app = json.loads(manifest.read_bytes())
+    # An empty id uses the resolved start URL. "./" as an id would identify the origin root.
+    assert [app[k] for k in ("id", "start_url", "scope", "display")] == ["", "./", "./", "standalone"]
+    for tile, size, purpose in [("192", 192, "any"), ("512", 512, "any"), ("maskable", 512, "maskable")]:
+        path = stamped(f"icon-{tile}.png")
+        item, = (i for i in app["icons"] if i["src"] == path.name)
+        assert item.get("purpose", "any") == purpose and item["sizes"] == f"{size}x{size}"
+        with Image.open(path) as icon:
+            assert icon.size == (size, size) and icon.format == "PNG"
+            if purpose == "maskable":
+                assert icon.mode == "RGB"
     if copy:                             # release N has been up for 20 days
         old = time.time() - 20 * 86400
         for path in root.rglob("*"):
@@ -163,6 +184,7 @@ class Site:
                 pass
 
         Handler.extensions_map = {**Handler.extensions_map, ".wasm": "application/wasm",
+                                  ".webmanifest": "application/manifest+json",
                                   ".js": "text/javascript", ".kml": "text/plain", ".kmi": "text/plain"}
         self.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.port = self.httpd.server_address[1]

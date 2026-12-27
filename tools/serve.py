@@ -18,6 +18,7 @@ from urllib.parse import unquote
 from artifact_notices import hosted_files
 
 mimetypes.add_type("application/wasm", ".wasm")
+mimetypes.add_type("application/manifest+json", ".webmanifest")
 
 ROOT = Path(__file__).resolve().parent.parent
 

@@ -17,4 +17,5 @@ distributed under GPL-2.0-or-later (see README.md, Licensing).
 | TeX Gyre Heros derivatives "Nonpareil Heros" (B. Jackowski, J. M. Nowacki) | `web/calculators/*/*-heros-*.ttf` | GUST Font License (LPPL 1.3c) |
 | Jost derivatives "Bezel Sans", "Bezel Sans Italic" (The Jost Project Authors) | `web/calculators/emu48/` | SIL Open Font License 1.1 |
 | Faceplates and keyboard maps (Eric Rechlin and the credited KML authors) | `web/calculators/` | credits in each file and `ASSET-NOTES.txt` |
+| Website launcher icons, adapted from the Real 48GX icon | `web/calculators/emu48/48gx.ico` | same credits as the 48GX faceplate in `emu48/ASSET-NOTES.txt` |
 | HP ROM images | release packages, `bundled-roms/` | HP copyright, not covered by the GPL; see `docs/BUNDLED-ROMS.md` |

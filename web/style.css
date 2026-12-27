@@ -367,6 +367,14 @@ html:not(.web) #side-pane.printer-resized:not(.collapsed):has(#tab-printer.activ
 :root.web[data-theme="light"] { color-scheme: light; }
 :root.web[data-theme="dark"] { color-scheme: dark; }
 .web body { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; font: inherit; }
+@media (display-mode: standalone) {
+  .web body {
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    padding: var(--safe-top) env(safe-area-inset-right, 0px) var(--safe-bottom) env(safe-area-inset-left, 0px);
+  }
+  .web body #status-line { top: var(--safe-top); }
+}
 .web :is(button, a, input, select, textarea, summary):focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .web :is(button, select):hover { border-color: var(--border); }
 .web button:enabled:hover { background: var(--hover); }
@@ -505,7 +513,7 @@ html:not(.web) #side-pane.printer-resized:not(.collapsed):has(#tab-printer.activ
 @media (max-width: 719px) {
   .web body { height: auto; min-height: 100dvh; overflow: auto; }
   .web main { display: block; flex: none; }
-  .web #calc-pane { height: calc(100dvh - var(--header-height, 0px)); }
+  .web #calc-pane { height: calc(100dvh - var(--header-height, 0px) - var(--safe-top, 0px) - var(--safe-bottom, 0px)); }
   .web #side-pane { flex-direction: column; }
   .web .side-panel { width: 100% !important; border-left: 0; border-top: 1px solid var(--border); }
   .web .panel-grip { display: none; }

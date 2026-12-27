@@ -1,4 +1,6 @@
 # Netlify / Cloudflare Pages: cross-origin isolation headers for emu-web.
+/*.webmanifest
+  Content-Type: application/manifest+json
 /*
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: require-corp

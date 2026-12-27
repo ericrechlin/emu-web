@@ -2,6 +2,8 @@
 
 ## [1.1]
 
+- You can install the website and open emu-web in its own window without an address bar.
+
 ### Saving and opening calculators
 
 - The website and Lite start saving after about a quarter of a second of quiet. Repeated saves can take longer, especially with large cards. They also save periodically while a program runs. This includes input from key hints, the terminal keyboard and keyboard pastes. A crash can still cost you recent work. Use **Save state as** to keep a file.

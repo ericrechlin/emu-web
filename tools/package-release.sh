@@ -53,6 +53,7 @@ STAGE="$OUT/$NAME"
 [ ! -e "$STAGE" ] || { echo "$STAGE exists; refusing to overwrite" >&2; exit 1; }
 mkdir -p "$STAGE/build"
 cp web/index.html web/style.css web/app.js web/printer82240.js web/real82240b.png \
+	web/app.webmanifest web/apple-touch-icon.png web/icon-192.png web/icon-512.png web/icon-maskable.png \
 	web/real82240b-switch-off.png web/real82240b-light-off.png web/sha256.js web/coi-sw.js "$STAGE/"
 cp -r web/calculators "$STAGE/calculators"
 for t in $TARGETS; do
