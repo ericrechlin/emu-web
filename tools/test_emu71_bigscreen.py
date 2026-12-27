@@ -528,12 +528,15 @@ def run(args):
                 time.sleep(1.5)
                 status = page.text_content("#drive-status-0")
                 case.check("drive-mounts-sector1-volume", "LIFELEX.dat" in status and "LIF volume" in status, status)
+                previous = page.evaluate("driveStatus(1)")
                 with page.expect_file_chooser() as chooser:
                     page.click("#drive-upload-1")
                 chooser.value.set_files(str(life / "LIFEVID.dat"))
                 time.sleep(1.5)
                 msg = page.text_content("#drive-message")
-                case.check("drive-refuses-corrupt-volume", "corrupt LIF directory" in msg and "LIFEVID" not in (drive := page.text_content("#drive-status-1")) and ("No image attached" in drive or "no medium" in drive), msg)
+                current = page.evaluate("driveStatus(1)")
+                case.check("drive-refuses-corrupt-volume", "corrupt LIF directory" in msg and current == previous,
+                           f"{msg}, drive before {previous}, after {current}")
                 b.shot(case, "hpil-drive-mounted")
                 attach = page.evaluate("""() => { const b = document.getElementById('drive-attach-0');
                                                   return { text: b.textContent, disabled: b.disabled }; }""")

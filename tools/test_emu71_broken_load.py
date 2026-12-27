@@ -187,12 +187,9 @@ def regular(browser):
 
 
 def cancel_with_escape(page):
-    # After Cancel, another Esc acknowledges the report as soon as it appears.
-    for _ in range(3):
-        if not page.evaluate("$('load-ok').hidden"):
-            break
-        page.keyboard.press("Escape")
-        page.wait_for_timeout(30)
+    # A second Escape could acknowledge the report before we read it.
+    assert visible(page, "load-cancel")
+    page.keyboard.press("Escape")
 
 
 def escape(browser):
