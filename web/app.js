@@ -1319,7 +1319,7 @@ function sessionFileSystem(idbfs) {
       if (failed || doubt) return;
       baseline = local;
       for (const [path, saved] of writes) {
-        if (saved) savedImages.set(path, saved);
+        if (saved) savedImages.set(path, { sum: saved.sum ?? cardSum(saved.bytes), time: saved.time });
         else savedImages.delete(path);
       }
       for (const [path, copy] of renamed) {
@@ -1436,20 +1436,23 @@ function sessionFileSystem(idbfs) {
       const write = (dest, copy = false) => {
         for (const { path, suffix, entry, changed, sum } of parts) {
           if (!copy && !changed) continue;
-          writes.set(path, entry && { sum, time: +entry.timestamp });
           if (entry) idbfs.storeRemoteEntry(files, dest + suffix, entry, check);
           else if (!copy) idbfs.removeRemoteEntry(files, dest + suffix, check);
         }
+        // The checksum of a whole card takes time that a page on its way out may not have.
+        // The write is sent first; what was sent is kept, and summed up once it is stored.
+        for (const { path, entry, changed, sum } of parts) if (copy || changed)
+          writes.set(path, entry && { sum, bytes: sum === undefined ? entry.contents.slice() : null, time: +entry.timestamp });
       };
       for (const part of parts) {
         if (local[part.path] && (!quick || part.changed)) idbfs.loadLocalEntry(part.path, (err, entry) => {
           if (err) return fail(err);
           part.entry = quick ? entry : { ...entry, contents: entry.contents.slice() };
-          part.sum = part.changed ? cardSum(entry.contents) : savedImages.get(part.path)?.sum;
+          part.sum = !part.changed ? savedImages.get(part.path)?.sum : quick ? undefined : cardSum(entry.contents);
         });
       }
       if (failed) return;
-      if (parts.every(p => !p.changed || p.sum === savedImages.get(p.path)?.sum)) return;
+      if (!quick && parts.every(p => !p.changed || p.sum === savedImages.get(p.path)?.sum)) return;
       if (quick) {
         for (const { path, suffix } of parts) expectTime(target + suffix, savedImages.get(path)?.time);
         return write(target);
