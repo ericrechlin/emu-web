@@ -54,7 +54,12 @@
       box.append(text);
       button("Try again", () => location.reload());
       if (running) button("Dismiss", () => { dismissed = true; close(); });
-      document.body.append(box);
+      if (running) {
+        box.style.position = "static";
+        box.style.maxHeight = "25dvh";
+        box.style.overflow = "auto";
+        document.getElementById("notices").append(box);
+      } else document.body.append(box);
       if (ring && !goesOn) ring.style.display = "none";
     };
     setInterval(() => {
@@ -124,7 +129,6 @@
 </style>
 </head>
 <body>
-<div id="memory-recovery-toast" role="status"></div>
 <header id="topbar">
 <!-- BEGIN HOSTED ONLY -->
   <button id="b-collapse" class="tool" type="button" aria-label="Collapse header" title="Collapse header"></button>
@@ -171,7 +175,7 @@
     <button type="button" class="tool" id="on-top" aria-label="On top" title="On top" hidden disabled>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 6H5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-6M10 14 21 3m-7 0h7v7"/></svg>
     </button>
-    <button id="b-settings" class="tool" type="button" aria-label="Settings" title="Settings" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3h4l.6 2.5 1.7 1 2.5-.8 2 3.5-1.9 1.7v2.1l1.9 1.8-2 3.5-2.5-.8-1.7 1-.6 2.5h-4l-.6-2.5-1.7-1-2.5.8-2-3.5 1.9-1.8v-2.1L3.2 9.2l2-3.5 2.5.8 1.7-1z"/> <circle cx="12" cy="12" r="3"/></svg></button>
+    <button id="b-settings" class="tool" type="button" aria-label="Settings" title="Settings" data-tab="settings" aria-expanded="false" aria-controls="side-pane"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3h4l.6 2.5 1.7 1 2.5-.8 2 3.5-1.9 1.7v2.1l1.9 1.8-2 3.5-2.5-.8-1.7 1-.6 2.5h-4l-.6-2.5-1.7-1-2.5.8-2-3.5 1.9-1.8v-2.1L3.2 9.2l2-3.5 2.5.8 1.7-1z"/> <circle cx="12" cy="12" r="3"/></svg></button>
 <!-- END HOSTED ONLY -->
     <span class="menu-box">
 <!-- BEGIN HOSTED ONLY -->
@@ -187,6 +191,9 @@
 </header>
 <!-- BEGIN HOSTED ONLY -->
 <button id="b-expand" class="tool" type="button" aria-label="Restore header" title="Restore header" hidden></button>
+<div id="notices">
+  <div id="memory-recovery-toast" role="status"></div>
+</div>
 <!-- END HOSTED ONLY -->
 <main>
   <section id="calc-pane">
@@ -210,6 +217,10 @@
         // calculator that still runs can be gone back to with Dismiss.
         const failedFace = document.getElementById("face-frame");
         function faceFailed(message, retry, running) {
+          // BEGIN HOSTED ONLY
+          // The last error may still be in the notice row.
+          faceRecovered();
+          // END HOSTED ONLY
           const frame = failedFace, box = frame.querySelector("#face-failed");
           const [again, dismiss] = box.querySelectorAll("button");
           frame.querySelector("#face-loading").hidden = true;
@@ -219,11 +230,24 @@
           again.hidden = retry === null;
           dismiss.hidden = !running;
           const close = () => { faceRecovered(); frame.querySelector("#screen").focus(); };
+          // BEGIN HOSTED ONLY
+          if (running && retry) {
+            const action = retry;
+            retry = () => replacingCalculator(action);
+          }
+          // END HOSTED ONLY
           again.onclick = retry ? () => { close(); retry(); } : () => location.reload();
           dismiss.onclick = close;
+          // BEGIN HOSTED ONLY
+          if (running) frame.ownerDocument.getElementById("notices").append(box);
+          // END HOSTED ONLY
           box.hidden = false;
         }
         function faceRecovered() {
+          // BEGIN HOSTED ONLY
+          const notice = failedFace.ownerDocument.querySelector("#notices > #face-failed");
+          if (notice) failedFace.append(notice);
+          // END HOSTED ONLY
           failedFace.querySelector("#face-failed").hidden = true;
           failedFace.removeAttribute("data-failed");
         }
@@ -560,7 +584,6 @@
 <!-- END HOSTED ONLY -->
   <label class="check" id="lcd-delay-label" hidden
     title="Emu48's virtual LCD delay: pixels fade like a real LCD (grayscale display)"><input type="checkbox" id="lcd-delay"> Virtual LCD delay</label>
-  <label class="check" id="grid-label" hidden title="Show the LCD pixel borders"><input type="checkbox" id="lcd-grid"> Grid lines between the LCD's dots</label>
 <!-- BEGIN HOSTED ONLY -->
   <label class="check" id="snap-label" hidden title="Dragging the corner stops at the sizes where the display's pixels come out even; hold Ctrl to pass them"><input type="checkbox" id="snap-zoom" checked> Snap to preferred zoom levels</label>
   <fieldset id="large-screen-group" hidden><legend>Large Screen</legend></fieldset>
@@ -583,15 +606,14 @@
 <!-- BEGIN HOSTED ONLY -->
   </div>
 </dialog>
-<dialog id="settingsdlg" aria-labelledby="settings-web-title">
-  <div class="title"><h3 id="settings-web-title">Settings</h3><form method="dialog"><button>Close</button></form></div>
+<div id="tab-settings" class="tab">
   <label class="speed-control" for="speed-range">Speed
-    <input type="range" id="speed-range" min="0" max="3" step="1" value="0" title="Authentic runs at the real calculator's speed, 2× and 4× that many times as fast; Maximum runs as fast as this computer can">
-    <output id="speed-value" for="speed-range">Authentic</output></label>
+    <input type="range" id="speed-range" min="0" max="3" step="1" value="0" title="1× real time is the speed of the original calculator. Maximum runs as fast as this computer can.">
+    <output id="speed-value" for="speed-range">1× real time</output></label>
 <!-- END HOSTED ONLY -->
-  <label class="field speed-list">speed
-    <select id="speed" title="Authentic runs at the real calculator's speed, 2× and 4× that many times as fast; Maximum runs as fast as this computer can">
-      <option value="1">Authentic</option>
+  <label class="field speed-list">Speed
+    <select id="speed" title="1× real time is the speed of the original calculator. Maximum runs as fast as this computer can.">
+      <option value="1">1× real time</option>
 <!-- BEGIN HOSTED ONLY -->
       <option value="2">2×</option>
       <option value="4">4×</option>
@@ -599,9 +621,10 @@
       <option value="0">Maximum</option>
     </select>
   </label>
+  <label class="check" id="grid-label" hidden><input type="checkbox" id="lcd-grid"> LCD pixel borders</label>
 <!-- BEGIN HOSTED ONLY -->
   <label class="check" title="A press in the gap between two keys reaches the nearer one"><input type="checkbox" id="expand-keys" checked> Expand key hit areas</label>
-  <label class="check" id="beep-label" hidden><input type="checkbox" id="b-sound"> Allow beep</label>
+  <label class="check" id="beep-label" hidden><input type="checkbox" id="b-sound"> Play calculator beeps</label>
 <!-- END HOSTED ONLY -->
   <div class="row">
     <button id="b-save" disabled>Save state as</button>
@@ -615,7 +638,7 @@
     <p>These copies were set aside when another save was found. Download a copy here, then use Open state to see it.</p>
     <div id="closed-list"></div>
   </section>
-</dialog>
+</div>
 <!-- END HOSTED ONLY -->
 <dialog id="lifdlg">
   <h3 style="margin:4px 0 8px">Export MAIN files to LIF</h3>

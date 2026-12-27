@@ -15,6 +15,7 @@ from pathlib import Path
 import traceback
 
 from playwright.sync_api import sync_playwright
+from topbar_controls import open_panel
 
 from test_closing_save import FILES, read_card_notice
 from test_emu71_main_ram import prompt
@@ -325,7 +326,7 @@ def check(tabs, args, model, case, refuse):
             assert marker == mounted == watch_card and exact, "the resumed card is missing"
             if not kept or library.get(name) != ([SECOND] if mounted else []):
                 missing.append(repeat + 1)
-        page.locator("#b-settings").click()
+        open_panel(page, "settings")
         section = page.locator("#closed-saves")
         assert section.is_visible()
         with page.expect_download() as event:

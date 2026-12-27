@@ -89,8 +89,8 @@ def pane_item(browser, base, evidence):
     it.check("stays-collapsed-until-chosen", page.evaluate("window.__emuwebPane.collapsed()"))
 
     # Tab order per family; emu71 has no Printer tab.
-    for emu, want in (("emu42", ["stackfiles", "printer", "keyboard", "debugger"]),
-                      ("emu71", ["hpil", "modules", "stackfiles", "keyboard", "debugger"])):
+    for emu, want in (("emu42", ["stackfiles", "printer", "keyboard", "debugger", "settings"]),
+                      ("emu71", ["hpil", "modules", "stackfiles", "keyboard", "debugger", "settings"])):
         p = open_page(ctx, base + f"?emu={emu}&sessions=off")
         got = p.evaluate("[...document.querySelectorAll('#tabs button[data-tab]:not([hidden])')]"
                          ".map(b => b.dataset.tab)")
@@ -104,7 +104,8 @@ def pane_item(browser, base, evidence):
     page.click("#b-settings")
     for sel in ("#b-open", "#b-save", "#b-resume"):
         it.check(f"reachable-{sel}", page.locator(sel).is_visible())
-    page.keyboard.press("Escape")
+    page.locator("#speed-range").press("Escape")
+    it.check("escape-closes-settings", not page.is_visible("#tab-settings"))
     it.check("emu42-no-object-buttons", not page.locator("#b-obj-load").is_visible()
              and not page.locator("#b-obj-save").is_visible())
     it.check("emu71-lif-ports-hidden-here", page.locator("#b-ports").count() == 1

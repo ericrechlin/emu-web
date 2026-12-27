@@ -89,9 +89,20 @@ EVEN = """() => {
 }"""
 
 
+def check_zoom_title(page):
+    """At 1× the tooltip gives the size of the face on the actual display."""
+    page.evaluate("setZoom('1', false)")
+    wait_condition(page, """() => {
+        const size = $('screen').getBoundingClientRect();
+        const match = /^1× is ([0-9]+) × ([0-9]+) device pixels/.exec($('zoom').title);
+        return match && Math.abs(size.width * devicePixelRatio - match[1]) <= 1 &&
+            Math.abs(size.height * devicePixelRatio - match[2]) <= 1;
+    }""")
+
+
 def check_one_to_one(page):
     """At one device pixel per dot there is no room for a line. Keep the sharp overlay."""
-    page.evaluate("setZoom('1', false)")
+    check_zoom_title(page)
     page.wait_for_timeout(250)
     assert page.evaluate("""() => {
         drawSnappedLcd();
@@ -216,7 +227,7 @@ def check(browser, args, base, model, width, height, ratio):
         assert page.evaluate("currentModel.modelId.toLowerCase()") == model
         if page.evaluate("terminalFace"):
             assert page.evaluate("selectKml('real71b-adaptive-1x1.kml', {fresh:true})")
-        page.locator("#settings-link" if args.lite else "#b-appearance").click()
+        page.locator("#settings-link" if args.lite else "#b-settings").click()
         label = page.locator("#grid-label")
         if model in ("10b", "20s", "21s"):
             assert label.is_hidden() and page.evaluate("Mod._emuLcdGrid() === 0 && lcdCanvas.hidden")
@@ -226,14 +237,24 @@ def check(browser, args, base, model, width, height, ratio):
             return
         grid = page.locator("#lcd-grid")
         assert label.is_visible() and not grid.is_checked(), "the grid should start off"
+        assert label.inner_text().strip() == "LCD pixel borders"
+        assert label.evaluate("""e => e.previousElementSibling.contains(document.getElementById('speed'))
+            && e.firstElementChild.id === 'lcd-grid' && !e.firstChild.textContent.trim()""")
+        if args.lite:
+            assert page.locator("#lite-settings-controls input[type=checkbox]").evaluate_all(
+                "inputs => inputs.length >= 3 && inputs.every(e => e === e.parentNode.firstChild)")
+        else:
+            assert page.locator("#tab-settings input[type=checkbox]").evaluate_all(
+                "inputs => inputs.length >= 3 && inputs.every(e => e === e.parentNode.firstChild)")
         assert page.evaluate("!showGrid"), "new user has a gridded display"
         grid.check()
         wait_condition(page, "showGrid && !!gridLayout && readPref('grid') === '1'")
-        dialog = page.locator("#settings" if args.lite else "#appearancedlg")
+        dialog = page.locator("#settings" if args.lite else "[data-panel=settings]")
         if args.pictures:
             page.screenshot(path=args.pictures / f"{args.browser}-{model}-option.png")
         dialog.get_by_text("Close", exact=True).click()
         if not args.lite:
+            assert "1× is " in page.locator("#zoom").get_attribute("title")
             if model == "48gx":
                 check_one_to_one(page)
                 check_plain_zoom(page)
@@ -287,8 +308,9 @@ def check(browser, args, base, model, width, height, ratio):
         if model == "71b" and not args.lite:
             assert page.evaluate("selectKml('real71b-terminal.kml', {fresh:true})")
             wait_condition(page, "terminalFace && lcdCanvas.hidden && !gridLayout && !faceStarting()")
-            page.locator("#b-appearance").click()
+            page.locator("#b-settings").click()
             assert label.is_hidden()
+            check_zoom_title(page)
             if args.pictures:
                 page.screenshot(path=args.pictures / f"{name}-terminal.png")
         if model == "42s":

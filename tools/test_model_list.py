@@ -49,12 +49,13 @@ def model_list(page, name):
 
 def other_lists(page, name):
     found = page.evaluate(COVERED)
-    for button in ("#b-appearance", "#b-settings"):
-        page.click(button)
-        page.wait_for_timeout(300)
-        found += [f"{button}: {entry}" for entry in page.evaluate(
-            COVERED.replace("'select'", "'dialog[open] select'"))]
-        page.keyboard.press("Escape")
+    page.click("#b-appearance")
+    page.wait_for_timeout(300)
+    found += [f"Appearance: {entry}" for entry in page.evaluate(
+        COVERED.replace("'select'", "'dialog[open] select'"))]
+    page.keyboard.press("Escape")
+    # Settings now participates in the same check as the other panels.
+    assert page.locator("#tabs button[data-tab=settings]:visible").count() == 1
     for tab in page.locator("#tabs button[data-tab]:visible").all():
         tab.click()
         page.wait_for_timeout(200)

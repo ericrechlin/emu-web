@@ -164,7 +164,7 @@ def main():
             page.evaluate("window.__emuwebPane.show('largescreen')")
             page.check("#ls-dos")
             d = keyboard(page)
-            r.check("71b-dos-head", d["head"] == ["PC key", "HP-71B"], d["head"])
+            r.check("71b-dos-head", d["head"] == ["PC key", "Calculator"], d["head"])
             r.check("71b-dos-f1", d["map"].get("F1") == ["f"], d["map"].get("F1"))
             r.check("71b-dos-f3", d["map"].get("F3") == ["RUN"], d["map"].get("F3"))
             r.check("71b-dos-source", "Emu71/DOS" in d["source"], d["source"])

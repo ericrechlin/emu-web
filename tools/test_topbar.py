@@ -118,6 +118,28 @@ def feedback(page, where, phone):
     page.select_option("#zoom", "fit")
 
 
+def custom_zoom(page, where):
+    """A size between presets belongs between them, including on reload."""
+    def ordered(want):
+        values = page.locator("#zoom option").evaluate_all("opts => opts.map(o => o.value)")
+        levels = list(map(float, values[2:]))
+        selected = page.input_value("#zoom")
+        check(values[:2] == ["smart", "fit"] and levels == sorted(set(levels))
+              and selected in values and abs(float(selected) - want) < 1e-6,
+              f"{where}: {want}× in size order {values}")
+
+    page.select_option("#zoom", "1")
+    page.locator("#face-resize").press("ArrowLeft")
+    ordered(.9)
+    page.reload()
+    ready(page)
+    ordered(.9)
+    page.evaluate("setZoom('1.2', true)")
+    ordered(1.2)
+    page.select_option("#zoom", "fit")
+    check(not page.locator("#zoom option[data-custom]").count(), f"{where}: Fit removes the extra size")
+
+
 def key_labels(page, where):
     """Show keyboard mappings while the panel is open, and a table that shows
     only what differs."""
@@ -130,6 +152,10 @@ def key_labels(page, where):
     check(len(boxes) > 20 and all(inside for _, inside in boxes) and any(text.startswith("7") for text, _ in boxes),
           f"{where}: the keys carry their PC keys ({len(boxes)})")
     page.wait_for_selector("#kbd-table tr td")
+    headings = page.locator("#kbd-table tr").first.locator("th").all_text_contents()
+    check(headings[:2] == ["PC key", "Calculator"], f"{where}: Keyboard labels headings {headings}")
+    check(page.inner_text("#keymap-labels-label").strip() == "Show keyboard mappings on the keys",
+          f"{where}: keyboard mapping label")
     box = page.locator("#keymap-labels")
     check(box.is_checked() and box.is_enabled(), f"{where}: Show keyboard mappings starts checked")
     text = page.inner_text("#tab-keyboard")
@@ -153,6 +179,50 @@ def key_labels(page, where):
     check(page.locator(".key-label").count() == 0, f"{where}: closing the panel takes them off")
 
 
+def dismiss_menus(page, where):
+    """Escape that closes a menu must leave 56.00 on the HP 17BII."""
+    page.focus("#screen")
+    for key in ("F2", "Delete", "5", "6", "="):
+        page.keyboard.press(key, delay=120)
+    page.wait_for_function("Mod._emuIsAsleep()")
+    page.wait_for_selector("#memory-recovery-toast", state="hidden")
+
+    def lcd():
+        return page.evaluate("""async () => {
+          await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+          const {x, y, width, height} = lcdMatrix;
+          const out = document.createElement('canvas');
+          out.width = width;
+          out.height = height;
+          out.getContext('2d').drawImage(canvas, x, y, width, height, 0, 0, width, height);
+          return out.toDataURL();
+        }""")
+
+    for control in ("calc", "zoom", "b-appearance", "b-reset", "b-help"):
+        page.focus("#screen")
+        before = lcd()
+        if control in ("calc", "zoom"):
+            page.locator("#" + control).press("Alt+ArrowDown")
+        else:
+            page.click("#" + control)
+            page.wait_for_selector("#help-menu" if control == "b-help" else "dialog:modal")
+        page.keyboard.down("Escape")
+        reached = page.evaluate("heldKeys.size")
+        page.keyboard.up("Escape")
+        page.wait_for_function("!document.querySelector('dialog:modal') && $('help-menu').hidden")
+        page.wait_for_timeout(350)
+        check(not reached and lcd() == before, f"{where}: Escape closes {control} without changing the LCD")
+        if control == "b-help":
+            check(page.evaluate("document.activeElement.id === 'b-help'"), f"{where}: focus returns to Help")
+            if args.evidence:
+                page.screenshot(path=Path(args.evidence) / f"{where}-17bii-escape.png")
+    page.focus("#screen")
+    before = lcd()
+    page.keyboard.press("Escape", delay=140)
+    page.wait_for_timeout(350)
+    check(lcd() != before, f"{where}: a separate Escape on the calculator still clears the number")
+
+
 def help_menu(page, where):
     """Manuals for the model; KML log and About as dialogs."""
     page.click("#b-help")
@@ -163,9 +233,10 @@ def help_menu(page, where):
                                       "items => items.map(e => getComputedStyle(e).fontSize)")
     check(set(sizes) == {"14px"}, f"{where}: the menu has the page's font size {sizes}")
     inside = page.evaluate("""(() => { const r = document.getElementById('help-menu').getBoundingClientRect();
-      return r.left >= 0 && r.right <= innerWidth; })()""")
+      return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; })()""")
     check(inside, f"{where}: the menu is on screen")
     page.keyboard.press("Escape")
+    check(page.evaluate("document.activeElement.id === 'b-help'"), f"{where}: Escape returns to Help")
     for name, mark in (("kmllog", "#logtext"), ("about", "#about-model")):
         page.click("#b-help")
         page.click(f'#help-menu [data-dialog="{name}"]')
@@ -192,6 +263,12 @@ def second_feedback(browser, name):
     home = page.locator("#b-home")
     check(home.inner_text() == "some folder" and home.get_attribute("href") == "../",
           f"{name}: the folder's name links up a level")
+    page.focus("#b-collapse")
+    page.keyboard.press("Tab")
+    check(home.get_attribute("title") == "All emulators" and home.evaluate("e => e === document.activeElement"),
+          f"{name}: All emulators follows Collapse header")
+    page.keyboard.press("Tab")
+    check(page.evaluate("document.activeElement.id === 'calc'"), f"{name}: the model follows All emulators")
     page.close()
     page = context.new_page()
     page.goto(BASE + "?sessions=off#48gx")
@@ -228,7 +305,9 @@ def second_feedback(browser, name):
     def expand(on):
         page.click("#b-settings")
         page.set_checked("#expand-keys", on)
-        page.keyboard.press("Escape")
+        page.locator("#expand-keys").press("Escape")
+        page.wait_for_function("document.getElementById('tab-settings').offsetWidth === 0")
+        page.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
 
     check(page.is_checked("#expand-keys"), f"{name}: Expand key hit areas is on at first")
     near, middle = presses(gap["near"]), presses(gap["middle"])
@@ -294,6 +373,9 @@ def appearance(browser, name, size):
     face_is("real32sii-new-adaptive-compact.kml")
     page.check('#faceplate-radios input[value="Photo"]')
     face_is("real32sii-new-xxxl.kml")
+    page.wait_for_function("document.getElementById('zoom').title.includes('CSS pixels')")
+    check(page.evaluate("$('zoom').title.includes(canvas.width + ' × ' + canvas.height + ' CSS pixels')"),
+          f"{where}: 1× on a Photo face uses CSS pixels")
     check(not page.locator("#compact-label").is_visible() and not page.locator("#snap-label").is_visible(),
           f"{where}: a photo has no Compact and no Snap")
     page.check('#faceplate-radios input[value="Adaptive"]')
@@ -359,7 +441,9 @@ def appearance(browser, name, size):
     page.click('#tabs [data-tab="keyboard"]')
     page.select_option("#kbd-map", "1")
     page.wait_for_function("document.getElementById('ls-dos').checked && "
-                           "document.querySelector('#kbd-table').textContent.includes('HP-71B')")
+                           "document.getElementById('kbd-source').textContent.includes('Emu71/DOS') && "
+                           "[...document.querySelectorAll('#kbd-table tr:first-child th')].map(h => h.textContent)"
+                           ".join('|') === 'PC key|Calculator'")
     check(True, f"{where}: the keyboard map is chosen in Keyboard labels")
     table = page.text_content("#kbd-table")
     check("Ctrl+Z" not in table and "leaves" not in table, f"{where}: no quit command in the Emu71/DOS key table")
@@ -592,6 +676,102 @@ def panels(page, where, phone):
     check(not names(), f"{where}: all panels closed {names()}")
 
 
+def settings_with_tools(browser, name):
+    """Opening Settings, including on reload, leaves the slider and the face in reach."""
+    with browser.new_context(color_scheme="dark", has_touch=True) as context:
+        page = context.new_page()
+        for tool, w, h in (("printer", 390, 844), ("stackfiles", 640, 360)):
+            page.set_viewport_size({"width": w, "height": h})
+            page.goto(BASE + "?sessions=off#48gx")
+            ready(page)
+            page.tap(f'#tabs [data-tab="{tool}"]')
+            page.tap("#b-settings")
+            for step in ("open", "reload"):
+                if step == "reload":
+                    page.reload()
+                    ready(page)
+                page.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+                where = f"{name} {w}x{h} Settings with {tool} on {step}"
+                reached = page.evaluate("""() => ['speed-range', 'screen'].map(id => {
+                  const e = document.getElementById(id), r = e.getBoundingClientRect();
+                  return r.width > 0 && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight &&
+                    document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === e;
+                })""")
+                check(all(reached) and page.is_visible("#tab-" + tool), f"{where}: speed and face {reached}")
+                check(face_in_view(page), f"{where}: the whole keypad fits inside the calculator pane")
+                if args.evidence:
+                    page.screenshot(path=Path(args.evidence) / f"{name}-{tool}-{step}.png")
+            page.tap("#b-settings")
+            page.tap(f'#tabs [data-tab="{tool}"]')
+            check(not shown_panels(page), f"{name}: both panels close")
+
+
+def slow_replacement(browser, name):
+    """Hold the outgoing backup after confirmation. No late keys or edits can be accepted."""
+    with browser.new_context(viewport={"width": 1600, "height": 1000}) as context:
+        page = context.new_page()
+        page.goto(BASE + "#48gx")
+        ready(page)
+        page.click('[data-tab="debugger"]')
+        page.click("#b-settings")
+        with page.expect_download() as download:
+            page.click("#b-save")
+        state = download.value.path().read_bytes()
+        for action in ("Open state", "Resume state", "Factory reset", "Switch model"):
+            page.focus("#screen")
+            page.keyboard.down("7")
+            check(page.evaluate("heldKeys.size === 1"), f"{name} {action}: calculator accepts input before backup")
+            page.keyboard.up("7")
+            switch = action == "Switch model"
+            page.evaluate("""switching => {
+              const backup = switching ? 'saveBeforeSwitch' : 'preserveCards';
+              const save = window[backup];
+              window[backup] = async () => {
+                window[backup] = save;
+                const ok = await save();
+                await new Promise(resolve => { window.finishBackup = resolve; });
+                return ok;
+              };
+              window.oldIdentity = identityGen;
+            }""", switch)
+            if switch:
+                page.focus("#calc")
+                page.select_option("#calc", "emu48/48SX")
+            elif action == "Factory reset":
+                page.click("#b-reset")
+                page.click("#b-new")
+            else:
+                page.click("#b-settings")
+                if action == "Open state":
+                    with page.expect_file_chooser() as picker:
+                        page.click("#b-open")
+                    picker.value.set_files(dict(name="test.e48", mimeType="application/octet-stream", buffer=state))
+                else:
+                    page.click("#b-resume")
+            if not switch:
+                page.click("#confirm-ok")
+            page.wait_for_function("!!window.finishBackup && !$('confirmdlg').open")
+            page.keyboard.down("8")
+            check(page.evaluate("!heldKeys.size"), f"{name} {action}: a late key cannot reach the old calculator")
+            page.keyboard.up("8")
+            page.evaluate("$('mem-write-text').focus()")
+            before = page.input_value("#mem-write-text")
+            page.keyboard.insert_text("AB")
+            check(page.input_value("#mem-write-text") == before, f"{name} {action}: late edit blocked")
+            page.evaluate("finishBackup(); delete window.finishBackup")
+            page.wait_for_function("identityGen !== oldIdentity && !stackStartup && C.docAvail()")
+            page.wait_for_function("!$('screen').closest('[inert]')")
+            if switch:
+                check(page.evaluate("currentModel.modelId === '48SX'"), f"{name}: the new model is running")
+                check(page.evaluate("document.activeElement.id === 'screen'"),
+                      f"{name}: focus returns from the model list to the calculator")
+            else:
+                page.focus("#screen")
+            page.keyboard.down("9")
+            check(page.evaluate("heldKeys.size === 1"), f"{name} {action}: replacement accepts input")
+            page.keyboard.up("9")
+
+
 def desktop_and_phone(browser, name, size):
     phone = size[0] < 720
     context = browser.new_context(viewport={"width": size[0], "height": size[1]})
@@ -610,6 +790,12 @@ def desktop_and_phone(browser, name, size):
         check(page.get_by_role("button", name="On top", exact=True).get_attribute("title") == "On top",
               f"{where}: On top has a tooltip")
     check(names == want, f"{where}: controls and their order {names}")
+    page.focus("#b-collapse")
+    visited = []
+    for _ in want:
+        page.keyboard.press("Tab")
+        visited.append(page.evaluate("document.activeElement.getAttribute('aria-label')"))
+    check(visited == ["Calculator model"] + want[1:], f"{where}: Tab follows the controls {visited}")
     check(page.inner_text("#model-short") == "HP 48GX", f"{where}: the closed model menu reads the short number, spelled as in its full name")
     check("48GX RPL" in page.locator("#calc option:checked").inner_text(), f"{where}: its list reads full names")
     check(page.locator("header h1").count() == 0, f"{where}: no site name")
@@ -628,7 +814,7 @@ def desktop_and_phone(browser, name, size):
 
     # A panel button opens its panel; a second press and Close close it.
     for tab, title in (("stackfiles", "Stack and registers"), ("printer", "Printer"),
-                       ("keyboard", "Keyboard labels"), ("debugger", "Internal debugger")):
+                       ("keyboard", "Keyboard labels"), ("debugger", "Internal debugger"), ("settings", "Settings")):
         button = page.locator(f'#tabs [data-tab="{tab}"]')
         button.click()
         ok = (page.locator("#side-pane").is_visible() and page.inner_text(f"#panel-title-{tab}") == title
@@ -637,7 +823,7 @@ def desktop_and_phone(browser, name, size):
         if tab == "debugger":
             check(page.locator("#tab-memory").is_visible() and page.locator("#mem-read").is_visible(),
                   f"{where}: the debugger panel has Memory")
-        if not phone:
+        if not phone or tab == "settings":
             time.sleep(.5)
             check(all(no_scroll(page)) and face_in_view(page), f"{where}: {title} leaves room for the calculator")
         button.click()
@@ -662,15 +848,28 @@ def desktop_and_phone(browser, name, size):
     check(page.locator("#faceplate-radios input").count() >= 1 and page.locator("#faceplate-group").is_visible(),
           f"{where}: Appearance has the faceplate choices")
     page.keyboard.press("Escape")
-    page.click("#b-settings")
+    page.locator("#b-settings").press("Enter")
+    check(page.evaluate("document.activeElement.id === 'speed-range'"), f"{where}: Enter reaches Speed")
     for control in ("#speed-range", "#expand-keys", "#b-save", "#b-open", "#b-resume"):
-        check(page.locator("#settingsdlg " + control).is_visible(), f"{where}: Settings has {control}")
+        check(page.locator("[data-panel=settings] " + control).is_visible(), f"{where}: Settings has {control}")
+    check(not page.locator("dialog:modal").count(), f"{where}: Settings leaves the calculator usable")
+    page.focus("#screen")
+    page.keyboard.down("7")
+    check(page.evaluate("heldKeys.size === 1"), f"{where}: a calculator key works with Settings open")
+    page.keyboard.up("7")
+    page.keyboard.press("Escape")
+    check(page.is_visible("#tab-settings"), f"{where}: Escape on the calculator leaves Settings alone")
+    page.locator("#speed-range").press("ArrowRight")
+    check(page.evaluate("document.activeElement.id === 'speed-range'"), f"{where}: slider keeps keyboard focus")
+    page.keyboard.press("ArrowLeft")
     beep = page.locator("#b-sound")
-    check(beep.is_visible(), f"{where}: Allow beep on a model with a beeper")
+    check(beep.is_visible(), f"{where}: Play calculator beeps on a model with a beeper")
+    check(page.inner_text("#beep-label").strip() == "Play calculator beeps" and
+          page.inner_text("#speed-value") == "1× real time", f"{where}: sound and speed labels")
     with page.expect_download() as download:
         page.click("#b-save")
     check(download.value.suggested_filename.startswith("state."), f"{where}: Save state as downloads")
-    check(not page.locator("#settingsdlg").is_visible(), f"{where}: Settings closes on an action")
+    check(not page.locator("#tab-settings").is_visible(), f"{where}: Settings closes on an action")
 
     # Reset offers both kinds; each asks first, and Cancel keeps the calculator.
     for control, kind in (("#b-new", "Factory reset"), ("#b-soft-reset", "Reset")):
@@ -682,7 +881,7 @@ def desktop_and_phone(browser, name, size):
         page.keyboard.press("Escape")
         check(not page.locator("#confirmdlg").is_visible(), f"{where}: {kind} can be cancelled")
 
-    # A message pops up at the top and leaves; its text stays for readers.
+    # The message has a row below the tools. Its text remains after dismissal.
     page.click("#b-reset")
     page.click("#b-new")
     page.keyboard.press("Escape")
@@ -693,10 +892,30 @@ def desktop_and_phone(browser, name, size):
     check(page.text_content("#status") == message and page.locator(line).is_visible(),
           f"{where}: a message pops up")
     time.sleep(.4)
-    box = page.locator(line).bounding_box()
-    check(box["y"] <= 1, f"{where}: at the top ({box['y']})")
+    def clear_of_controls(selector):
+        return page.evaluate("""selector => {
+          const box = document.querySelector(selector).getBoundingClientRect();
+          return box.height > 0 && box.top >= document.querySelector('header').getBoundingClientRect().bottom - .5
+            && box.bottom <= document.querySelector('main').getBoundingClientRect().top + .5
+            && box.left >= 0 && box.right <= innerWidth;
+        }""", selector)
+    check(clear_of_controls(line), f"{where}: between toolbar and calculator")
     page.wait_for_selector(line, state="hidden", timeout=8000)
     check(page.text_content("#status") == message, f"{where}: and leaves")
+    page.click("#b-settings")
+    page.evaluate("status('A long notice while changing the speed. '.repeat(15), true)")
+    page.wait_for_selector(line + ".shown")
+    check(clear_of_controls(line) and page.is_visible("#tab-settings"), f"{where}: long warning leaves tools clear")
+    page.locator(line).get_by_text("Dismiss", exact=True).click()
+    check(not page.is_visible(line), f"{where}: warning dismissed")
+    page.evaluate("showStartupToast('Calculator reset. Press No to start a fresh calculator.')")
+    check(clear_of_controls("#memory-recovery-toast"), f"{where}: startup notice leaves keys and tools clear")
+    page.evaluate("showStartupToast()")
+    page.evaluate("faceFailed('Could not switch calculators', () => {}, true)")
+    check(clear_of_controls("#face-failed"), f"{where}: switch failure leaves running calculator clear")
+    page.locator("#face-failed").get_by_text("Dismiss", exact=True).click()
+    check(not page.is_visible("#face-failed"), f"{where}: switch failure dismissed")
+    page.click(close("settings"))
 
     # Theme: Auto, Light, Dark, remembered.
     def background():
@@ -747,7 +966,7 @@ def speed_and_reset(browser, name):
     def rate(page, value):
         page.click("#b-settings")
         page.locator("#speed-range").fill(str(["1", "2", "4", "0"].index(value)))
-        page.keyboard.press("Escape")
+        page.locator("#speed-range").press("Escape")
         # A key held down keeps the processor running while it is measured.
         page.click("#screen", position={"x": 3, "y": 3})
         page.keyboard.down("5")
@@ -780,9 +999,9 @@ def speed_and_reset(browser, name):
             if fits:
                 break
         check(fits, f"{name} {model}: 2x and 4x run {ratios[0]:.2f} and {ratios[1]:.2f} times authentic {figures}"
-              + ("" if throttled else ": unthrottled at Authentic in all four tries"))
+              + ("" if throttled else ": unthrottled at 1× real time in all four tries"))
         rate(page, "1")
-        check(page.evaluate("Mod._emuGetSpeed()") == 1, f"{name} {model}: back to Authentic")
+        check(page.evaluate("Mod._emuGetSpeed()") == 1, f"{name} {model}: back to 1× real time")
     # Reset keeps the memory; the stack survives it.
     page.close()
     page = context.new_page()
@@ -884,11 +1103,15 @@ def floating(browser, name):
         check(page.evaluate("heldKeys.size === 1"), f"{name}: floating keyboard")
         child.keyboard.up("7")
         child.click("#b-settings")
+        child.wait_for_selector("#tab-settings")
+        child.click("#b-appearance")
         page.get_by_role("button", name="Return calculator to this tab").click()
         page.wait_for_selector("dialog:modal")
         check(page.evaluate("Mod === engine && $('screen') === face && !heldKeys.size"),
               f"{name}: the same calculator and open dialog return")
         page.keyboard.press("Escape")
+        check(page.is_visible("#tab-settings"), f"{name}: Settings returns too")
+        page.click("#b-settings")
         check(page.is_visible("#on-top"), f"{name}: can float again")
 
 
@@ -907,10 +1130,17 @@ def per_model(browser, name):
         page.on("pageerror", lambda e: errors.append(str(e)[:200]))
         page.goto(BASE + "#" + model)
         ready(page)
+        if model == "17bii":
+            dismiss_menus(page, name)
+            custom_zoom(page, name)
         names = shown(page)
         check(stack in names, f"{name} {model}: panel button {stack} {names}")
         check(("Printer" in names) == printer, f"{name} {model}: Printer shown is {printer}")
         check(("Modules" in names) == modules, f"{name} {model}: Modules shown is {modules}")
+        common = [label for label in RIGHT if label != "Printer" or printer]
+        if "On top" in names:
+            common.insert(common.index("Settings"), "On top")
+        check(names[names.index(stack):] == [stack] + common, f"{name} {model}: common tools after {stack}")
         if modules:
             check(names.index("Modules") < names.index(stack), f"{name} {model}: Modules left of Files")
             page.click('#tabs [data-tab="modules"]')
@@ -919,15 +1149,15 @@ def per_model(browser, name):
             check(all(page.locator(i).is_visible() for i in ("#b-load", "#b-lif-out", "#b-copy")),
                   f"{name} {model}: Files has load, export and copy")
         page.click("#b-settings")
-        check(page.locator("#b-sound").is_visible() == beeper, f"{name} {model}: Allow beep shown is {beeper}")
+        check(page.locator("#b-sound").is_visible() == beeper, f"{name} {model}: Play calculator beeps shown is {beeper}")
         if beeper:
             page.locator("#b-sound").uncheck()
             page.reload()
             ready(page)
-            page.click("#b-settings")
-            check(not page.locator("#b-sound").is_checked(), f"{name} {model}: Allow beep is remembered")
+            check(page.is_visible("#tab-settings"), f"{name} {model}: Settings stays open after reload")
+            check(not page.locator("#b-sound").is_checked(), f"{name} {model}: Play calculator beeps is remembered")
             page.locator("#b-sound").check()
-        page.keyboard.press("Escape")
+        page.locator("#speed-range").press("Escape")
     check(not errors, f"{name}: no page errors {errors[:3]}")
     context.close()
 
@@ -943,6 +1173,8 @@ with sync_playwright() as p:
             except Exception as error:
                 check(False, f"{engine.name} {size}: {re.sub(chr(10), ' ', str(error))[:300]}")
         try:
+            settings_with_tools(browser, engine.name)
+            slow_replacement(browser, engine.name)
             floating(browser, engine.name)
             per_model(browser, engine.name)
             second_feedback(browser, engine.name)

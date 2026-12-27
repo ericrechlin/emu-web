@@ -7,6 +7,7 @@ from pathlib import Path
 import traceback
 
 from playwright.sync_api import sync_playwright
+from topbar_controls import open_panel
 
 from browser_helpers import button_point, click_key
 from test_closing_save import read_card_notice
@@ -139,7 +140,7 @@ def competing(tabs, card, warned, delayed=False, immediate=False, observe=True):
     assert value(page) == "2001", "A lost its stack"
     if card:
         assert [SECOND] in page.evaluate(CARDS, [SECOND]).values(), "B lost its card"
-    page.locator("#b-settings").click()
+    open_panel(page, "settings")
     copies = page.locator("#closed-saves")
     assert copies.is_visible(), "no copy of B's calculator offered"
     assert "48GX" in copies.inner_text()
@@ -157,7 +158,7 @@ def competing(tabs, card, warned, delayed=False, immediate=False, observe=True):
     # Downloading or cancelling deletion must not silently erase the copy.
     page = tabs.open("48gx")
     assert value(page) == "2001"
-    page.locator("#b-settings").click()
+    open_panel(page, "settings")
     copies = page.locator("#closed-saves")
     for answer in ("cancel", "ok"):
         copies.get_by_role("button", name="Delete").click()
@@ -166,7 +167,7 @@ def competing(tabs, card, warned, delayed=False, immediate=False, observe=True):
     page.close()
     page = tabs.open("48gx")
     assert value(page) == "2001"
-    page.locator("#b-settings").click()
+    open_panel(page, "settings")
     assert not page.locator("#closed-saves").is_visible()
 
 
@@ -214,7 +215,7 @@ def independent(tabs):
     for expected in (["333", "444"], ["444"]):
         page = tabs.open("48gx")
         assert value(page) == "2001"
-        page.locator("#b-settings").click()
+        open_panel(page, "settings")
         rows = page.locator("#closed-list p")
         assert rows.count() == len(expected), rows.count()
         seen, labels, filenames, questions = [], [], [], []
