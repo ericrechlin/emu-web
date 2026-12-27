@@ -195,7 +195,7 @@ def unopened(browser, base, build):
 
         def kept(where, saved, earlier):
             where.evaluate("persistQueue")
-            files, said = where.evaluate(STORED), where.locator("#status").inner_text()
+            files, said = where.evaluate(STORED), where.locator("#status").text_content()
             assert bytes(files.pop("state.e48")) == saved, "the new state is not stored"
             assert sorted(map(bytes, files.values())) == sorted(earlier), f"the earlier state is gone: {list(files)}"
             return files, said

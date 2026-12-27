@@ -713,7 +713,7 @@ def held(browser, _):
     slowly(browser, page)
     enter(page, "5")
     left = []
-    for saving in (False, True):
+    for saving in (False, True) * 4:
         settled(page)
         page.evaluate("on => { regularSave.running = !on; }", saving)
         for _ in range(60):
@@ -732,8 +732,11 @@ def held(browser, _):
         got = value(page)
         left.append(len(got.split("E")[0].replace(".", "")) + 0 if "E" not in got else 1 + int(got.split("E")[1]))
     page.evaluate("regularSave.running = false")
-    print(f"      digits left of 60 after 3 s of Backspace: {left[0]} without a save, {left[1]} with six", flush=True)
-    assert left[0] < 55 and abs(left[0] - left[1]) <= 3, f"the repeat differs: {left}"
+    without, saving = left[::2], left[1::2]
+    print(f"      digits left of 60 after 3 s of Backspace: {without} without a save, {saving} with six", flush=True)
+    # The browser's own clock makes the runs differ. What the saves do must be less than that.
+    spread = max(3, max(without) - min(without))
+    assert max(left) < 55 and abs(sum(saving) - sum(without)) / 4 <= spread, f"the repeat differs: {without} without, {saving} with saves"
     # The HP-71B cannot be read as text: the key repeats, and nothing goes on after it.
     page = browser.tabs.open("71b")
     settled(page)

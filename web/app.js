@@ -4813,8 +4813,9 @@ function misplacedTimes() {
   const file = Mod.FS.analyzePath(MISPLACED_FILE).exists ? Mod.FS.readFile(MISPLACED_FILE, { encoding: "utf8" }) : "";
   return [...new Set(`${readPref(MISPLACED_KEPT, "")},${file}`.split(",").filter(Boolean).map(Number))].sort((a, b) => a - b);
 }
-function noteMisplaced(time) {
-  if (EMU !== "emu28" || !misplacedKept) return;
+function misplacedRestored(from, time) { if (EMU === "emu28" && misplacedTimes().includes(from)) noteMisplaced(time, true); }
+function noteMisplaced(time, known = misplacedKept) {
+  if (EMU !== "emu28" || !known) return;
   const times = [...misplacedTimes().filter(t => t !== time), time].slice(-8).join(",");
   writePref(MISPLACED_KEPT, times);
   if (storageReady) Mod.FS.writeFile(MISPLACED_FILE, times);
