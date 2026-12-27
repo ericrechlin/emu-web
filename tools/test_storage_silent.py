@@ -66,6 +66,7 @@ FILES = """async () => { const out = {};
 def silent_start(page):
     """The message comes, no calculator runs, and what is stored stays as it is."""
     page.evaluate("localStorage.setItem('test-silent', '1')")
+    page.wait_for_timeout(1500)     # a page of a file, loaded at once in another process, may not see it yet
     page.reload(wait_until="domcontentloaded")
     assert page.evaluate("globalThis.silent"), "VOID: the storage is not silent"
     wait_condition(page, RINGS, timeout=10000)
@@ -87,6 +88,7 @@ def said(page, before):
 
 def again(page):
     page.evaluate("localStorage.removeItem('test-silent')")
+    page.wait_for_timeout(1500)     # a page of a file, loaded at once in another process, may not see it yet
     with page.expect_navigation(wait_until="domcontentloaded"):
         page.locator("#face-failed button", has_text="Try again").click(timeout=5000)
 
