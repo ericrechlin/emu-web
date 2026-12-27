@@ -1494,7 +1494,17 @@ function sessionFileSystem(idbfs) {
         if (isCard(path) && entry.contents) return storeCard(path, entry);
         if (path.startsWith(`${PERSIST}/states/`) && entry.contents) return storeState(path, entry);
         unlessTaken(path, () => {
-          if (isSession(path)) addOwnTimes(path, +entry.timestamp);
+          if (isSession(path)) {
+            addOwnTimes(path, +entry.timestamp);
+            // This transaction already checked the parent session. Keep the
+            // pre-load notice with it, outside the index mounted by IDBFS.
+            if (HAS_LIF) {
+              const mark = guardedLoad?.mark;
+              if (mark && mark.time === +entry.timestamp && path === sessionPath(guardedLoad.entry.modelId))
+                files.put(mark, noticeKey(path));
+              else files.delete(noticeKey(path));
+            }
+          }
           idbfs.storeRemoteEntry(files, path, entry, check);
         });
       });
@@ -2778,13 +2788,14 @@ async function startModel(entry) {
     if (gen !== loadGen) return false;
     if (staged !== true) return loadFailed(staged, () => startModel(entry));
     const restored = HAS_PORTS ? Mod.FS.readFile(path) : null;
+    const broken = HAS_LIF ? await brokenLoad(entry.modelId, path) : null;
+    if (gen !== loadGen) return false;
     writePref(RESUME_GUARD, JSON.stringify({ modelId: entry.modelId, t: Date.now() }));
     drainPrinter();
-    const broken = HAS_LIF ? brokenLoad(entry.modelId, path) : null;
     const session = HAS_CARDS ? sessionCardNote(path, saved) : null;
     const result = openDocument(path, saved, session);
     if (result === 1) {
-      if (broken) void askDialog(...broken, "OK", null).then(() => clearPref(loadMark(entry.modelId)));
+      if (broken) void showLoadNotice(entry.modelId, path, broken);
       armResumeGuard(entry.modelId);
       checkModulesSoon("resuming the saved session", restored);
       if (gen !== loadGen) return false;
@@ -3154,7 +3165,37 @@ const SESSIONS = new URLSearchParams(location.search).get("sessions") !== "off";
 // of the calculator it began from. The next start finds the mark: if the stored calculator
 // has that sum, the load was broken off, and a message says so until it is answered. After
 // a load that ended with a fault the mark holds the report, until it has been read.
-let guardedLoad = null;       // { entry, running }
+let guardedLoad = null;       // { entry, running, kind, name, mark }
+let readingNotice = false;
+const noticeKey = path => "emu-web:load-notice:" + path;
+// A notice belongs to one save. Acknowledging it must not remove a newer
+// notice written by a second tab while the question was on the screen.
+async function loadNotice(path, acknowledge) {
+  if (!storageReady) return null;
+  try {
+    return await new Promise((resolve, reject) => Mod.IDBFS.getDB(PERSIST, (error, db) => {
+      if (error) return reject(error);
+      const tx = db.transaction("FILE_DATA", acknowledge ? "readwrite" : "readonly");
+      const files = tx.objectStore("FILE_DATA"), key = noticeKey(path), read = files.get(key);
+      tx.onabort = () => reject(tx.error);
+      tx.oncomplete = () => resolve(read.result);
+      read.onsuccess = () => {
+        if (acknowledge && read.result?.time === acknowledge.time && read.result?.sum === acknowledge.sum)
+          files.delete(key);
+      };
+    }));
+  } catch (err) { console.warn("Could not check the load notice", err); return null; }
+}
+async function showLoadNotice(modelId, path, { question, mark }) {
+  readingNotice = true;
+  const key = loadMark(modelId), before = readPref(key);
+  try {
+    await askDialog(...question, "OK", null);
+  } finally { readingNotice = false; }
+  // The keyboard is back. Even a slow acknowledgment must not block a save.
+  if (readPref(key) === before) clearPref(key);
+  if (mark?.time) await loadNotice(path, mark);
+}
 let storedState = null;       // HP-71B: the state file as it was last stored
 const loadMark = (modelId) => `${EMU}:load:${modelId}`;
 function stateSum(bytes) {    // CRC-32
@@ -3169,7 +3210,7 @@ function stateSum(bytes) {    // CRC-32
 async function beginLoad(kind, name) {
   const entry = currentModel, gen = loadGen;
   if (!SESSIONS || !entry?.modelId || (!storageReady && !LITE)) return true;   // nothing is kept, and the page has said so
-  const guard = guardedLoad = { entry, running: false };
+  const guard = guardedLoad = { entry, running: false, kind, name };
   let saved = false;
   try {
     saved = await saveSession() || checkpointKept;
@@ -3182,7 +3223,7 @@ async function beginLoad(kind, name) {
     kind === "load" ? "Load" : "Paste") && gen === loadGen && C.docAvail();
   if (!go) { guardedLoad = null; return false; }
   guard.running = true;
-  if (saved && storedState) writePref(loadMark(entry.modelId), JSON.stringify({ kind, name, sum: stateSum(storedState) }));
+  if (saved && guard.mark) writePref(loadMark(entry.modelId), JSON.stringify(guard.mark));
   return true;
 }
 // The load is over: the calculator is saved as usual. report: what went wrong.
@@ -3201,21 +3242,22 @@ async function endLoad(kind, report = "") {
 // The report has been read.
 function loadReportRead() { if (currentModel?.modelId) clearPref(loadMark(currentModel.modelId)); }
 // What the mark has to say of the stored calculator that is about to open, null if nothing.
-function brokenLoad(modelId, path) {
-  let mark = null;
-  try { mark = JSON.parse(readPref(loadMark(modelId), "") || "null"); } catch (e) { /* not a mark */ }
+async function brokenLoad(modelId, path) {
+  let mark = await loadNotice(path);
+  if (!mark || mark.time !== +Mod.FS.stat(path).mtime) {
+    try { mark = JSON.parse(readPref(loadMark(modelId), "") || "null"); } catch (e) { return null; }
+  }
   if (!mark) return null;
   const paste = mark.kind === "paste";
   if (mark.sum) {
     if (mark.sum !== stateSum(Mod.FS.readFile(path))) { clearPref(loadMark(modelId)); return null; }   // saved since: the load had ended
-    // From now on the calculator is used and saved: the message no longer depends on its sum.
-    mark = { kind: mark.kind, broken: paste
+    const broken = paste
       ? "The page was closed while text was being pasted. The calculator is as it was before pasting."
-      : `The page was closed while ${mark.name} was being loaded. The calculator is as it was before loading.` };
-    writePref(loadMark(modelId), JSON.stringify(mark));
+      : `The page was closed while ${mark.name} was being loaded. The calculator is as it was before loading.`;
+    mark = { ...mark, broken };
   }
-  if (mark.broken) return [paste ? "Pasting was broken off" : "Loading was broken off", mark.broken];
-  return mark.report ? [paste ? "Paste" : "Load program", mark.report] : null;
+  if (mark.broken) return { mark, question: [paste ? "Pasting was broken off" : "Loading was broken off", mark.broken] };
+  return mark.report ? { mark, question: [paste ? "Paste" : "Load program", mark.report] } : null;
 }
 
 let persistenceChecked = false;
@@ -3237,7 +3279,7 @@ const notSaved = () => C.docAvail() && Mod._emuSaveRefused() ? SAVE_REFUSED :
   `The browser could not save this calculator. In Settings, choose Save state as to download a copy.`;
 async function saveSession(leaving = false, closing = null) {
   const entry = currentModel;
-  if (guardedLoad?.running) return false;                           // the calculator of before the load stays stored
+  if (guardedLoad?.running || readingNotice) return false;           // keep the pre-load save until the report is read
   if (!SESSIONS || !entry || !entry.modelId || !Mod || (!storageReady && !LITE) || !C.docAvail()) return false;
   const path = sessionPath(entry.modelId), copyKey = checkpointKey(EMU, entry.modelId);
   // BEGIN HOSTED ONLY
@@ -3265,6 +3307,10 @@ async function saveSession(leaving = false, closing = null) {
   if (resumeGuardTripped(entry.modelId)) clearPref(RESUME_GUARD);
   const previous = Mod.FS.analyzePath(path);
   const timestamp = Math.max(Date.now(), Number(previous.object?.mtime ?? 0) + 1);
+  if (guardedLoad?.entry === entry) {
+    const { kind, name } = guardedLoad;
+    guardedLoad.mark = { kind, name, sum: stateSum(bytes), time: timestamp };
+  }
   const follows = [storedTime(path), ...[...ownTimes.get(path) || []].slice(-6)].join(",") + (HAS_CARDS ? `:${cardNote()}` : "");
   addOwnTimes(path, timestamp);
   noteMisplaced(timestamp);
@@ -6401,7 +6447,7 @@ function wireUI() {
   let hiddenSaveFailed = false;
   let savedBeforeUnload = false, left = false;   // this visit to the page is ending
   const saveOnHide = (closing = false) => {
-    if (emulatorSwitchPending || guardedLoad?.running) return;
+    if (emulatorSwitchPending || guardedLoad?.running || readingNotice) return;
     if (LITE) releaseHeldKeys();
     const due = SESSIONS && !!currentModel?.modelId && (storageReady || !!LITE) && C.docAvail();
     const snapshot = !LITE && closing && due ? {} : null;

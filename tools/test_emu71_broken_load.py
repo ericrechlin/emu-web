@@ -20,6 +20,7 @@ lex                 the tab is closed at five moments of loading a LEX file: the
 paste-*             texts of one line and of several, a line too long, a wrong line, a text already begun, Cancel
 paste-killed, paste-closed  the same as with Load program, in the middle of 100 lines
 paste-killed-early  compare the whole save even if the browser has not flushed the notice yet
+after-ok            a slow acknowledgment cannot prevent saving new work after the warning closes
 during-wait, during-run    Paste and Load program leave WAIT alone. One line still answers INPUT.
 """
 import argparse
@@ -115,10 +116,9 @@ def message(page):
     return text
 
 
-def is_old(browser, size, words, expected=None, early=False):
+def is_old(browser, size, words, expected=None):
     """Opened twice without an answer, then once more after it."""
     page = open_page(browser, expected)
-    missing = early and OPTIONS.browser == "chromium" and page.evaluate("globalThis.markBeforeStartup === null")
     page.wait_for_timeout(1500)
     first = page.evaluate("$('confirmdlg').open && $('confirm-title').textContent")
     page.close(run_before_unload=True)
@@ -126,11 +126,7 @@ def is_old(browser, size, words, expected=None, early=False):
     told = message(page)
     got = run(page, "RUN BIG"), run(page, "CAT BIG")
     assert got == ("OLD 2", size), f"the old program is not whole: {got}, before {size!r}; told {told!r}"
-    if missing:
-        assert not first and not told, (first, told)
-        print("    Chromium did not retain the early Paste notice. All calculator bytes matched.", flush=True)
-    else:
-        assert words in told and first, f"told {first!r}, then {told!r}"
+    assert words in told and first, f"told {first!r}, then {told!r}"
     saved(page)
     page.close(run_before_unload=True)
     told = message(open_page(browser))
@@ -143,6 +139,35 @@ def is_new(browser, message_wanted=""):
     got = run(page, "RUN BIG")
     assert got == "NEW 298", f"the new program is not whole: {got!r}; told {told!r}"
     assert message_wanted in told if message_wanted else not told, f"told {told!r}"
+
+
+def after_ok(browser):
+    """Close after typing, while the request to remove the old notice is still pending."""
+    page = open_page(browser)
+    run(page, "A=12")
+    assert page.evaluate('beginLoad("paste", "")')
+    with page.expect_event("close"):
+        page.close(run_before_unload=True)
+    page = open_page(browser)
+    page.evaluate("""() => {
+        const remove = loadNotice;
+        globalThis.waitingForRemoval = false;
+        loadNotice = (path, mark) => {
+            if (!mark) return remove(path);
+            waitingForRemoval = true;
+            return new Promise(() => {});
+        };
+    }""")
+    assert "while text was being pasted" in message(page)
+    assert page.evaluate("waitingForRemoval"), "the acknowledgment was not delayed"
+    run(page, "A=37")
+    assert run(page, "DISP A") == "37", "the calculator did not accept A=37"
+    with page.expect_event("close"):
+        page.close(run_before_unload=True)
+    page = open_page(browser)
+    told = message(page)
+    got = run(page, "DISP A")
+    assert got == "37" and not told, f"after OK the calculator reopened with A={got}, notice {told!r}"
 
 
 def killed(browser):
@@ -532,12 +557,13 @@ def paste_broken(how, early=False):
         if how == "killed":
             key = page.evaluate("PREF + ':' + loadMark('71B')")
             browser.kill()
-            # Chromium can lose a recent localStorage write on a hard kill.
-            # Read it before the app can check the sum and update or clear it.
-            browser.ctx.add_init_script(f"if (location.protocol !== 'about:') globalThis.markBeforeStartup = localStorage.getItem({key!r});")
+            # Force Chromium's occasional loss of the localStorage notice
+            # before both visits. The notice must survive with the session.
+            if early:
+                browser.ctx.add_init_script(f"if (location.protocol !== 'about:') localStorage.removeItem({key!r});")
         else:
             page.close(run_before_unload=True)
-        is_old(browser, size, "while text was being pasted", state, early)
+        is_old(browser, size, "while text was being pasted", state)
     return case
 
 
@@ -546,7 +572,7 @@ CASES = {"killed": killed, "closed": closed, "regular": regular, "escape": escap
          "paste-empty-lines": several("\n \n" + THREE.replace("\r\n", "\n\n"), "42"), "paste-hundred": several(HUNDRED, "98"), "paste-box": several(THREE, "42", box=True),
          "paste-one": one("DISP 6*7"), "paste-one-end": one("DISP 6*7\r\n"), "paste-long": too_long, "paste-wrong": wrong, "paste-strange": strange, "paste-busy": busy, "paste-output": output, "paste-last-runs": last_runs, "paste-begun": begun, "paste-cancel": paste_cancel,
          "paste-killed": paste_broken("killed"), "paste-killed-early": paste_broken("killed", early=True),
-         "paste-closed": paste_broken("closed"),
+         "paste-closed": paste_broken("closed"), "after-ok": after_ok,
          "during-wait": during_wait, "during-run": during_run}
 
 

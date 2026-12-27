@@ -38,6 +38,8 @@
 
 ### HP-71B
 
+- If the browser closes during **Paste** or **Load program**, the warning stays with the saved calculator until you read it.
+
 - **Paste** enters multiple lines one at a time at an empty prompt, pressing END LINE after each. Each line can contain up to 95 characters. A single line goes at the cursor. The page identifies unsupported characters and lines the calculator refuses. A final `RUN` can start your program without a false warning.
 - **Paste** and **Load program** wait for the blinking cursor and report when the calculator is busy. Before loading a program or pasting several lines, the page tries to save the calculator. If it can’t, it asks whether to continue. After an interruption, check the program before trying again.
 - Automatic saves let a running program continue through `WAIT`. If you reopen a calculator saved during `WAIT`, the program can still stall. Press ON to stop it, then restart it.
