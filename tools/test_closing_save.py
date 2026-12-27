@@ -2,11 +2,15 @@
 """The save that is sent while the tab closes arrives in the browser's storage.
 GPL-2.0-or-later.
 
-    python3 tools/test_closing_save.py http://127.0.0.1:8000/ [--browser firefox] [--rounds 20] [--least 19] [--card 4096]
+    python3 tools/test_closing_save.py http://127.0.0.1:8000/ [--browser firefox] [--rounds 20] [--least N] [--card 4096]
 
 Each round types a number, waits, and closes the tab as a user does. The regular save is held back, so that only the
 closing one can bring the number. A page without the calculator then reads the time of the stored session, and the next
 visit shows the number, from the session or from the quick copy.
+
+A wrong or older number on the next visit is a failure in every round. Without a card a closing save that does not arrive
+in time is only counted, as long as some do: the quick copy has the calculator then (test_closing_miss.py checks all of
+it). With a card 19 of 20 must arrive.
 
 --tabs: tab B has a number (and with --card a text in the card of port 2) that it has not saved. Then tab A saves, and B
 closes at once. What A stored must stay as it is, session and card. The next visit must also find the text of every
@@ -124,11 +128,13 @@ def main():
     parser.add_argument("base")
     parser.add_argument("--browser", default="chromium", choices=("chromium", "firefox"))
     parser.add_argument("--rounds", type=int, default=20)
-    parser.add_argument("--least", type=int, default=19, help="so many saves of 20 must arrive")
+    parser.add_argument("--least", type=int, help="so many saves of 20 must arrive; 19 with a card, else 1")
     parser.add_argument("--card", type=int, default=0, help="KB in port 2 of the HP-48GX")
     parser.add_argument("--label", default="")
     parser.add_argument("--tabs", action="store_true")
     args = parser.parse_args()
+    if args.least is None:
+        args.least = 19 if args.card else 1
     arrived = lost = 0
     with sync_playwright() as playwright:
         browser = Browser(getattr(playwright, args.browser), args.base.rstrip("/") + "/")
