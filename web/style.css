@@ -507,7 +507,9 @@ html:not(.web) #side-pane.printer-resized:not(.collapsed):has(#tab-printer.activ
 .web dialog .title h3 { margin: 0; font-size: 1.2rem; }
 .web .field { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: .65rem 0;
   color: var(--text); font-size: inherit; }
-.web dialog label.check:not([hidden]) { display: flex; gap: .5rem; margin: .65rem 0; color: var(--text); font-size: inherit; }
+.web :is(dialog, #tab-settings) label.check:not([hidden]) { display: flex; gap: .5rem; margin: .65rem 0; color: var(--text); font-size: inherit; }
+.web #tab-settings { overflow-wrap: anywhere; }
+.web #tab-settings button { max-width: 100%; }
 .web .field select { min-width: 0; max-width: 100%; }
 
 @media (max-width: 719px) {
@@ -515,8 +517,19 @@ html:not(.web) #side-pane.printer-resized:not(.collapsed):has(#tab-printer.activ
   .web main { display: block; flex: none; }
   .web #calc-pane { height: calc(100dvh - var(--header-height, 0px) - var(--safe-top, 0px) - var(--safe-bottom, 0px)); }
   .web #side-pane { flex-direction: column; }
+  .web main:has(#tab-settings.active) { display: flex; flex-direction: column;
+    height: calc(100dvh - var(--header-height, 0px) - var(--safe-top, 0px) - var(--safe-bottom, 0px)); }
+  .web #side-pane:has(#tab-settings.active) { max-height: 55%; overflow: auto; }
+  .web #side-pane:has(#tab-settings.active) .side-panel { max-height: 100%; }
   .web .side-panel { width: 100% !important; border-left: 0; border-top: 1px solid var(--border); }
   .web .panel-grip { display: none; }
+}
+
+/* In a short phone window give the keypad the full height. */
+@media (min-width: 480px) and (max-width: 719px) and (orientation: landscape) {
+  .web main:has(#tab-settings.active) { flex-direction: row; }
+  .web #side-pane:has(#tab-settings.active) { width: min(55%, 24rem); max-height: 100%; }
+  .web #side-pane:has(#tab-settings.active) .side-panel { border-left: 1px solid var(--border); }
 }
 
 /* Appearance: the face and its variant as radios; own files low and quiet */

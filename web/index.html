@@ -171,7 +171,7 @@
     <button type="button" class="tool" id="on-top" aria-label="On top" title="On top" hidden disabled>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 6H5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-6M10 14 21 3m-7 0h7v7"/></svg>
     </button>
-    <button id="b-settings" class="tool" type="button" aria-label="Settings" title="Settings" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3h4l.6 2.5 1.7 1 2.5-.8 2 3.5-1.9 1.7v2.1l1.9 1.8-2 3.5-2.5-.8-1.7 1-.6 2.5h-4l-.6-2.5-1.7-1-2.5.8-2-3.5 1.9-1.8v-2.1L3.2 9.2l2-3.5 2.5.8 1.7-1z"/> <circle cx="12" cy="12" r="3"/></svg></button>
+    <button id="b-settings" class="tool" type="button" aria-label="Settings" title="Settings" data-tab="settings" aria-expanded="false" aria-controls="side-pane"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3h4l.6 2.5 1.7 1 2.5-.8 2 3.5-1.9 1.7v2.1l1.9 1.8-2 3.5-2.5-.8-1.7 1-.6 2.5h-4l-.6-2.5-1.7-1-2.5.8-2-3.5 1.9-1.8v-2.1L3.2 9.2l2-3.5 2.5.8 1.7-1z"/> <circle cx="12" cy="12" r="3"/></svg></button>
 <!-- END HOSTED ONLY -->
     <span class="menu-box">
 <!-- BEGIN HOSTED ONLY -->
@@ -583,8 +583,7 @@
 <!-- BEGIN HOSTED ONLY -->
   </div>
 </dialog>
-<dialog id="settingsdlg" aria-labelledby="settings-web-title">
-  <div class="title"><h3 id="settings-web-title">Settings</h3><form method="dialog"><button>Close</button></form></div>
+<div id="tab-settings" class="tab">
   <label class="speed-control" for="speed-range">Speed
     <input type="range" id="speed-range" min="0" max="3" step="1" value="0" title="Authentic runs at the real calculator's speed, 2× and 4× that many times as fast; Maximum runs as fast as this computer can">
     <output id="speed-value" for="speed-range">Authentic</output></label>
@@ -615,7 +614,7 @@
     <p>These copies were set aside when another save was found. Download a copy here, then use Open state to see it.</p>
     <div id="closed-list"></div>
   </section>
-</dialog>
+</div>
 <!-- END HOSTED ONLY -->
 <dialog id="lifdlg">
   <h3 style="margin:4px 0 8px">Export MAIN files to LIF</h3>

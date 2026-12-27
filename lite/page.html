@@ -88,6 +88,7 @@
   fieldset { min-inline-size: 0; margin: 0 0 .85rem; border: 1px solid var(--border) }
   .fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: .65rem }
   .fields label { display: flex; align-items: center; justify-content: space-between; gap: .75rem }
+  .fields label:has(> input[type=checkbox]) { justify-content: flex-start; gap: .5rem }
   .a11y-message { min-height: 1.4em; margin: .4em 0 }
   .title { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin-bottom: .9rem }
   .title h2 { margin: 0 }
@@ -222,8 +223,8 @@
   <div class="title"><h2 id="settings-title">Settings</h2><form method="dialog"><button>Close</button></form></div>
   <fieldset id="lite-settings-controls" class="fields">
     <legend>Calculator</legend>
-    <label id="compact-row">Compact <input type="checkbox" id="compact" disabled></label>
-    <label id="sound-label" hidden>Sound <input id="b-sound" type="checkbox"></label>
+    <label id="compact-row"><input type="checkbox" id="compact" disabled> Compact</label>
+    <label id="sound-label" hidden><input id="b-sound" type="checkbox"> Sound</label>
   </fieldset>
   <p id="settings-status" class="a11y-message" role="status"></p>
   <div class="actions">

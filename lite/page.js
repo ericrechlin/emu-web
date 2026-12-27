@@ -45,7 +45,6 @@
   const speed = $("speed").parentElement;
   speed.firstChild.textContent = "Speed ";
   controlBox.insertBefore(speed, $("compact-row"));
-  $("grid-label").append($("lcd-grid"));
   controlBox.append($("grid-label"));
   const tools = $("lite-tools");
   const sdModel = ["49g+", "50g"].includes(payload.model);

@@ -501,7 +501,9 @@ function loadFailed(message, retry) {
     }
     globalThis.__emuwebReady = true;
     if (LITE) LITE.ready();
-    else window.addEventListener("hashchange", followModelHash);
+    // BEGIN HOSTED ONLY
+    else window.addEventListener("hashchange", () => replacingCalculator(followModelHash));
+    // END HOSTED ONLY
     offerFloating();
   } catch (error) {
     console.warn("calculator startup failed", error);
@@ -3089,6 +3091,10 @@ async function newCalculator(entry, gen = ++loadGen, { manual = false } = {}) {
       cc("emuSetPort1", "number", ["number", "number", "string"], [0, 0, ""]);
     if (r === 1 && profile) {
       input = startupInput = { generation: gen, events: [], keys: new Set(), pointer: null };
+      // BEGIN HOSTED ONLY
+      // The new calculator can already queue keys during its cold start.
+      if (pendingReplacements.size) allowInput();
+      // END HOSTED ONLY
       screenImg = null;
       stackStartup = waitForColdScreen(gen, entry, profile);
       updateFaceGeometry(true, entry);
@@ -5248,7 +5254,7 @@ function offerOriginals() {
     // Settings stays openable after a switch to another family's file system.
     const bytes = fs.readFile(`${ORIGINALS}/${name}`);
     button.onclick = () => downloadState(bytes, name);
-    $(LITE ? "settings" : "settingsdlg").append(button);
+    $(LITE ? "settings" : "tab-settings").append(button);
   }
 }
 
@@ -5852,7 +5858,7 @@ if (LITE) setPanelOpen(readPref(PANEL_PREFERENCE) === "open", false);
 // ---- side panels (the web page; Lite keeps one pane) -----------------------
 // Each top-bar button has a panel of its own around its tab. Several stand
 // side by side while the calculator keeps room; the newest is at the right.
-const PANEL_REM = { stackfiles: 20, printer: 23, keyboard: 22, debugger: 40 };   // else 28
+const PANEL_REM = { stackfiles: 20, printer: 23, keyboard: 22, debugger: 40, settings: 20 };   // else 28
 const PANEL_MIN = 256, PANEL_STEP = 16;
 let keyboardNeed = 0;          // the width the keyboard table takes
 const panelBoxes = new Map();   // name -> its <section>
@@ -5958,7 +5964,9 @@ function renderPanels() {
     const button = panelButton(name), visible = shown.includes(name);
     const title = button.getAttribute("aria-label") || button.textContent;
     box.hidden = !visible;
-    box.style.order = String(openPanels.indexOf(name));
+    // On a phone Settings shares the screen with the keypad. It also
+    // needs to be visible when a saved group of panels reopens.
+    box.style.order = name === "settings" && narrowPage() ? "-1" : String(openPanels.indexOf(name));
     if (visible) box.style.width = `${panelWidth(name)}px`;
     box.querySelector("h2").textContent = title;
     box.querySelector(".panel-grip").setAttribute("aria-label", `Width of ${title}`);
@@ -6478,6 +6486,30 @@ function nameHomeLink() {
   $("b-home").hidden = !name;
 }
 
+// Between a backup and the replacement it authorizes, a key or a
+// debugger edit would belong to neither calculator. Keep questions
+// and the model picker usable. A newer choice can supersede this one.
+const pendingReplacements = new Set();
+function allowInput() {
+  pendingReplacements.clear();
+  canvas.closest("main").inert = false;
+  // The model list normally hands focus back on change. Its first
+  // attempt may have come while the calculator was still inert.
+  const active = surface.document.activeElement;
+  if (active === surface.document.body || active === $("calc"))
+    canvas.focus({ preventScroll: true });
+}
+async function replacingCalculator(action) {
+  if (stackStartup) await stackStartup;
+  const pending = {};
+  pendingReplacements.add(pending);
+  releaseHeldKeys();
+  releaseTerminalKeys();
+  canvas.closest("main").inert = true;
+  try { return await action(); }
+  finally { if (pendingReplacements.delete(pending) && !pendingReplacements.size) allowInput(); }
+}
+
 function wireTopBar() {
   if (!LITE) nameHomeLink();
   $("keymap-labels").onchange = () => {
@@ -6518,14 +6550,15 @@ function wireTopBar() {
   onDocument("keydown", (e) => {
     if ((e.target === canvas || e.target === surface.document.body) && !e.repeat) sayPaused();
   });
-  for (const [button, dialog] of [["b-appearance", "appearancedlg"], ["b-settings", "settingsdlg"]])
-    $(button).onclick = () => {
-      if (dialog === "appearancedlg") openAppearance();
-      else { releaseHeldKeys(); $(dialog).showModal(); }
-    };
+  $("b-appearance").onclick = () => openAppearance();
+  // Keyboard activation should reach the controls without tabbing through
+  // the calculator. A pointer click leaves typing with the calculator.
+  $("b-settings").addEventListener("click", (event) => {
+    if (!event.detail && paneVisible("settings")) $("speed-range").focus();
+  });
   // Settings' actions close it, so their messages and file dialogs are in view.
-  $("settingsdlg").addEventListener("click", (event) => {
-    if (event.target.closest(".row button")) $("settingsdlg").close();
+  $("tab-settings").addEventListener("click", (event) => {
+    if (event.target.closest(".row button")) dismissPanel("settings");
   });
   $("b-reset").onclick = () => { releaseHeldKeys(); $("resetdlg").showModal(); };
   $("resetdlg").addEventListener("click", (event) => {
@@ -6600,7 +6633,7 @@ function wireUI() {
     // The slider's stops are the list's entries, which keeps the value.
     $("speed-range").oninput = () => {
       $("speed").selectedIndex = Number($("speed-range").value);
-      $("speed").dispatchEvent(new Event("change"));
+      $("speed").onchange();   // leave keyboard focus on the slider
     };
     $("expand-keys").checked = readPref("expandKeys", "1") !== "0";
     $("expand-keys").onchange = () => writePref("expandKeys", $("expand-keys").checked ? "1" : "0");
@@ -6816,6 +6849,12 @@ function wireUI() {
       const generation = loadGen, identity = identityGen;
       const obj = HAS_OBJECTS && !st && files.length === 1 && await isHpObject(files[0]) ? files[0] : null;
       if (generation !== loadGen || identity !== identityGen || emulatorSwitchPending) return;
+      // BEGIN HOSTED ONLY
+      if (!LITE && (st || files.some(f => /\.kml$/i.test(f.name)))) {
+        await replacingCalculator(() => st ? uploadState(st) : importCustomKml(files));
+        return;
+      }
+      // END HOSTED ONLY
       if (st) await uploadState(st);
       else if (program) await loadPrograms(program);
       else if (obj) await loadObject(obj);
@@ -6929,6 +6968,10 @@ function wireUI() {
   const keyEditable = (t) => ["SELECT", "INPUT", "TEXTAREA", "BUTTON"].includes(t?.tagName);
   const modalOpen = () => [...surface.document.querySelectorAll("dialog")].some(d => d.open);
   onView("keydown", (e) => {
+    // BEGIN HOSTED ONLY
+    // Keyboard events on the window can bypass an inert calculator.
+    if (pendingReplacements.size) return;
+    // END HOSTED ONLY
     if (emulatorSwitchPending && !startupInput) return;
     if (keyEditable(e.target) || e.target?.isContentEditable || modalOpen() || e.metaKey) return;
     if (e.target?.closest?.(LITE ? "#face-failed" : "header, #side-pane, #face-failed")) return;
@@ -6993,6 +7036,13 @@ function wireUI() {
     b.addEventListener("mousedown", (e) => { if (e.button === 0) e.preventDefault(); });
 
   if (!LITE) {
+    // BEGIN HOSTED ONLY
+    // Start at file selection. Save state as
+    // and downloading a copy never replace the running calculator.
+    const protect = handler => event => replacingCalculator(() => handler(event));
+    for (const id of ["f-state", "f-skin", "calc", "skin"]) $(id).onchange = protect($(id).onchange);
+    for (const id of ["b-resume", "b-new", "b-rom-included"]) $(id).onclick = protect($(id).onclick);
+    // END HOSTED ONLY
     wirePrinter();
     wireDebugger();
     wireMemory();

@@ -5,12 +5,15 @@ the Large Screen and HP-IL groups; speed,
 sound and the state buttons are in Settings; Factory reset is in Reset; KML
 Log and About are dialogs of Help's menu.
 """
-_DIALOGS = {"appearancedlg": "#b-appearance", "settingsdlg": "#b-settings", "resetdlg": "#b-reset",
+_DIALOGS = {"appearancedlg": "#b-appearance", "resetdlg": "#b-reset",
             "settings": "#settings-link"}  # Lite
 _HELP = ("kmllog", "about")
 
 
 def _open(page, selector):
+    if page.locator("#tab-settings " + selector).count():
+        open_panel(page, "settings")
+        return "tab-settings"
     dialog = page.evaluate("s => document.querySelector(s).closest('dialog').id", selector)
     if not page.evaluate("id => document.getElementById(id).open", dialog):
         page.click(_DIALOGS[dialog])
@@ -18,6 +21,10 @@ def _open(page, selector):
 
 
 def _close(page, dialog):
+    if dialog == "tab-settings":
+        if page.is_visible("#tab-settings"):
+            page.click("#b-settings")
+        return
     page.evaluate("id => document.getElementById(id).close()", dialog)
 
 
