@@ -3755,7 +3755,7 @@ function markFitted() {
     followsWindow() && face.width <= area.width + .5 && face.height <= area.height + .5);
 }
 
-let showGrid = readPref("grid", "1") === "1";
+let showGrid = readPref("grid", "0") === "1";
 let gridLayout = null, gridTimer;
 
 // Only the visible LCD overlay changes. The face bitmap remains the source

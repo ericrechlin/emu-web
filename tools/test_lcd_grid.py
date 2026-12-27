@@ -162,7 +162,11 @@ def check(browser, args, base, model, width, height, ratio):
                 page.screenshot(path=args.pictures / f"{args.browser}-{model}-segment.png")
             print("PASS", model, "segment artwork has no grid", flush=True)
             return
-        assert label.is_visible() and page.locator("#lcd-grid").is_checked(), "new user should see a checked grid option"
+        grid = page.locator("#lcd-grid")
+        assert label.is_visible() and not grid.is_checked(), "the grid should start off"
+        assert page.evaluate("!showGrid && !gridLayout"), "new user has a gridded display"
+        grid.check()
+        wait_condition(page, "showGrid && !!gridLayout && readPref('grid') === '1'")
         dialog = page.locator("#settings" if args.lite else "#appearancedlg")
         if args.pictures:
             page.screenshot(path=args.pictures / f"{args.browser}-{model}-option.png")

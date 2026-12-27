@@ -135,9 +135,9 @@ where an axis can stay at a whole-pixel pitch. The HP-10B, HP-20S, and HP-21S
 offer quarter-step zoom levels. Adaptive dot-matrix faces snap near preferred
 scales as you drag the resize handle. Hold Ctrl to drag to any proportions.
 
-Dot-matrix screens show fine lines between dots by default. The gaps scale
-with the dots. To hide them, clear **Grid lines between the LCD's dots**
-in **Appearance**. This browser remembers your choice. Saved calculators and
+On dot-matrix screens, **Grid lines between the LCD's dots** are off by
+default. Turn them on in **Appearance** to see fine gaps that scale with
+the dots. This browser remembers your choice. Saved calculators and
 screen copies are unchanged. The HP-10B, HP-20S and HP-21S
 have segment displays and the HP-71B Large Screen uses a separate terminal,
 so the option is hidden there.
