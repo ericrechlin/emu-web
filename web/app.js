@@ -4051,17 +4051,17 @@ const followsWindow = () => zoomPref === "fit" || zoomPref === "smart";
 
 // The room for the face: the calculator area beside (or, in a narrow window,
 // above) the open panel, inset a little for the shadow.
-function areaSize() {
+function areaSize(minimum = 100) {
   const area = $("calc-pane").getBoundingClientRect();
   const inset = Math.min(surface.innerWidth, surface.innerHeight) * 0.007;
-  return { width: Math.max(100, area.width - 2 * inset), height: Math.max(100, area.height - 2 * inset) };
+  return { width: Math.max(minimum, area.width - 2 * inset), height: Math.max(minimum, area.height - 2 * inset) };
 }
 
-function fitScale(useFloor = true) {
+function fitScale() {
   if (!canvas.width || !canvas.height) return 1;
-  const { width, height } = areaSize();
-  return Math.max(useFloor ? zoomFloor : 0,
-    Math.min(width / canvas.width, height / (canvas.height * faceStretch)));
+  // A small On top window can be shorter than the smallest manual zoom.
+  const { width, height } = areaSize(1);
+  return Math.min(width / canvas.width, height / (canvas.height * faceStretch));
 }
 
 // ---- Fit (Smart) ----------------------------------------------------------
@@ -4114,6 +4114,7 @@ function applyZoom() {
   // pixels are not doubled unevenly.
   canvas.classList.toggle("smooth", adaptiveFace || Math.abs(s - Math.round(s)) > 1e-6);
   const handle = $("face-resize");
+  handle.setAttribute("aria-valuemin", faceScaleToZoom(Math.min(s, zoomFloor)).toFixed(2));
   handle.setAttribute("aria-valuenow", faceScaleToZoom(s).toFixed(2));
   handle.setAttribute("aria-valuetext", !followsWindow() ? `${pct} %`
     : smartTooSmall(s) ? `window too small for whole pixels; fit to window (${pct} %)`
@@ -4519,12 +4520,10 @@ function updateZoomMenu(factors = photoZoomFactors) {
   $("zoom").innerHTML = '<option value="smart">Fit (Smart)</option><option value="fit">Fit</option>' + levels.map((level) =>
     `<option value="${level.value}">${level.label}</option>`).join("");
   zoomMenu = new Set(levels.map((level) => String(level.value)));
-  // The smallest reduced scale is also where Fit and the resize handle stop.
+  // The smallest reduced scale is where the resize handle stops.
   zoomFloor = adaptiveFace ? Math.min(Math.max(0.1, 64 / Math.min(canvas.width, canvas.height)) / dpr(),
     zoomToFaceScale(levels[0]?.value ?? 1))
     : Math.min(ZOOM_STEP_MIN, ...levels.map((level) => level.value));
-  $("face-resize").setAttribute("aria-valuemin", faceScaleToZoom(zoomFloor));
-  // The canvas is already sized for the new skin; a selected Fit follows the new floor.
   applyZoom();
   syncZoomSelect();
 }
@@ -6575,12 +6574,18 @@ function placeExpandButton() {
   button.style.top = `${y}px`;
 }
 
+function measureHeader() {
+  const doc = surface.document;
+  doc.documentElement.style.setProperty("--header-height", `${doc.querySelector("header").offsetHeight}px`);
+}
+
 function collapseHeader(collapsed, remember = true) {
   for (const root of new Set([document.documentElement, surface.document.documentElement])) {
     if (collapsed) root.dataset.header = "hidden";
     else delete root.dataset.header;
   }
   $("b-expand").hidden = !collapsed;
+  measureHeader();
   if (remember) {
     writePref("hideHeader", collapsed ? "1" : "0");
     $(collapsed ? "b-expand" : "b-collapse").focus({ preventScroll: true });
@@ -6659,8 +6664,7 @@ function wireTopBar() {
   $("b-collapse").onclick = () => collapseHeader(true);
   $("b-expand").onclick = () => collapseHeader(false);
   if (surface.document.documentElement.dataset.header === "hidden") collapseHeader(true, false);
-  const bar = surface.document.querySelector("header");
-  observeSize(() => surface.document.documentElement.style.setProperty("--header-height", `${bar.offsetHeight}px`), bar);
+  observeSize(measureHeader, surface.document.querySelector("header"));
   observeSize(() => { placeExpandButton(); drawFaceShadow(); }, $("face-frame"));
 
   wireAppearance();
