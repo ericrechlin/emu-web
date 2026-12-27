@@ -1,5 +1,5 @@
 diff --git a/real71b-adaptive.face b/real71b-adaptive.face
-index 0fcf54c..328e5c4 100644
+index 31038c2..f92044d 100644
 --- a/real71b-adaptive.face
 +++ b/real71b-adaptive.face
 @@ -158,10 +158,10 @@ rect 0 1205 2391 7 gradient #00000030 #00000000 vertical texture grain 22 6 5917

@@ -117,7 +117,7 @@
  "real71b-adaptive-full.face": {
   "bytes": 97242,
   "path": "real71b-adaptive-full.face",
-  "sha256": "5f85a9ce15cbe0d2cfd10261ec75b9632b607c8c7428b73e7ff39cefd340c4f8"
+  "sha256": "43c6c1b317156e88bc051ffad499b9b923c14b79fa2aecdc2b14ad6f94570883"
  },
  "real71b-adaptive-global.kmi": {
   "bytes": 170,
@@ -157,7 +157,7 @@
  "real71b-adaptive.face": {
   "bytes": 98377,
   "path": "real71b-adaptive.face",
-  "sha256": "3aaf4660755ac6c04d87fd20a7a64e22bcbcb88ab348cfb5ecf5139ef60b7802"
+  "sha256": "3fcc83fbc21dc29877e94d65141c38c5a336542114977618d7c2c71fb942f53d"
  },
  "real71b-adaptive.kml": {
   "bytes": 251,
