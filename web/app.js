@@ -9589,6 +9589,7 @@ function renderDrives() {
     };
     const attach = button("drive-attach", "Attach", async () => {
       if (!pick.value) throw new Error("There is no saved image: upload or create one.");
+      await drivesAtRest();
       await attachDrive(drive, pick.value, roBox.checked);
     });
     // Attach is done once the chosen image is in this drive: the button says
@@ -9601,6 +9602,7 @@ function renderDrives() {
     pick.onchange = roBox.onchange = showAttached;
     showAttached();
     const detach = button("drive-detach", "Detach", async () => {
+      await drivesAtRest();
       cc("emuDriveDetach", null, ["number"], [drive]);
       await rememberDrive("");
     });
@@ -9617,6 +9619,7 @@ function renderDrives() {
       const clean = validImageName(name);
       const path = `${HPIL_DIR}/${clean}`;
       if (Mod.FS.analyzePath(path).exists) throw new Error("An image already has that name.");
+      await drivesAtRest();
       Mod.FS.mkdirTree(HPIL_DIR);
       if (!cc("emuDriveCreate", "number", ["number", "string", "number"], [drive, path, size]))
         throw new Error(driveError());
@@ -9647,6 +9650,7 @@ function renderDrives() {
       if (!path) throw new Error("There is no saved image.");
       const ok = await confirmDialog("Question", `Delete ${imageName(path)} from this browser?`, "Delete");
       if (!ok || generation !== identityGen) return;
+      if (imageOwner(path)?.drive === drive) await drivesAtRest();
       const owner = imageOwner(path);
       if (owner && owner.drive !== drive)
         throw new Error(`Detach ${imageName(path)} from HDRIVE${owner.drive + 1} before deleting it.`);
@@ -9728,6 +9732,28 @@ function imageOwner(path) {
     if (s.attached && s.path === path) return { drive, readOnly: s.readOnly };
   }
   return null;
+}
+
+// The HP-71B does not notice that a disk was changed. In the middle of a command it goes on
+// with the old one's directory, and its next block can land on the first sector of the new
+// disk. So the disks change only while the processor sleeps and nothing more is written.
+// Nothing may be awaited between this and the change.
+const DRIVE_QUIET = 300, DRIVE_PATIENCE = 3000;
+async function drivesAtRest() {
+  if (!C.docAvail()) return;
+  const engine = Mod, generation = identityGen;
+  const journals = [0, 1].map(drive => driveStatus(drive).path).filter(Boolean).map(path => `${path}.journal`);
+  const written = () => journals.map(path => engine.FS.analyzePath(path).exists ? engine.FS.stat(path).size : 0).join();
+  const begun = performance.now();
+  for (let since = begun, last = null; ;) {
+    const now = performance.now(), size = written();
+    if (engine._emuIsAsleep() !== 1 || size !== last) since = now;
+    last = size;
+    if (now - since >= DRIVE_QUIET) return;
+    if (now - begun >= DRIVE_PATIENCE) throw new Error("The calculator is busy. Try again when it has finished or stop the program first.");
+    await new Promise(resolve => setTimeout(resolve, 5));
+    if (generation !== identityGen) throw new Error("The calculator was changed. Try again.");
+  }
 }
 
 function removeImageFiles(path) {
@@ -9876,6 +9902,7 @@ function wireHpil() {
         const ok = await confirmDialog("Question", `${imageName(path)} is already saved in this browser. Replace it?`, "Replace");
         if (!ok || generation !== identityGen) return;
       }
+      await drivesAtRest();
       await replaceDriveImage(target, path, bytes);
     });
   };
@@ -9931,6 +9958,7 @@ async function keepLoadedDisks(root, before) {
       }
       Mod.FS.mkdirTree(HPIL_DIR);
       if (!Mod.FS.analyzePath(path).exists) Mod.FS.writeFile(path, bytes);
+      await drivesAtRest();
       if (!await attachDrive(drive, path, true)) throw new Error("the browser could not save the disk");
       lines.push(`The disk is kept in this browser as ${name}: see HDRIVE${drive + 1} under HP-IL drives.`);
     } catch (err) {

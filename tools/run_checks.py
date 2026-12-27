@@ -177,6 +177,9 @@ CHECKS = [
     ("emu71-missing-image", "browser", [PY, "tools/test_emu71_missing_image.py", "--base", BASE]),
     ("emu71-first-disk-coop", "browser", [PY, "tools/test_emu71_first_disk.py", "--base", BASE, "--build", "coop"]),
     ("emu71-missing-image-coop", "browser", [PY, "tools/test_emu71_missing_image.py", "--base", BASE, "--build", "coop"]),
+    ("emu71-drive-swap", "browser", [PY, "tools/test_emu71_drive_swap.py", "--base", BASE]),
+    ("emu71-drive-swap-coop", "browser", [PY, "tools/test_emu71_drive_swap.py", "--base", BASE, "--build", "coop"]),
+    ("emu71-drive-swap-firefox", "browser", [PY, "tools/test_emu71_drive_swap.py", "--base", BASE, "--browser", "firefox"]),
     ("emu71-drive-close", "browser", [PY, "tools/test_emu71_drive_close.py", "--base", BASE]),
     ("emu71-drive-close-coop", "browser", [PY, "tools/test_emu71_drive_close.py", "--base", BASE, "--build", "coop"]),
     ("emu71-bracket-keys", "browser", [PY, "tools/test_emu71_bracket_rollover.py", BASE]),
@@ -265,6 +268,7 @@ CHECKS = [
     ("lite-drive-write", "lite", [PY, "tools/test_emu71_drive_write.py", "--lite", "{lite-package}/71b.html"]),
     ("lite-first-disk", "lite", [PY, "tools/test_emu71_first_disk.py", "--lite", "{lite-package}/71b.html"]),
     ("lite-missing-image", "lite", [PY, "tools/test_emu71_missing_image.py", "--lite", "{lite-package}/71b.html"]),
+    ("lite-drive-swap", "lite", [PY, "tools/test_emu71_drive_swap.py", "--lite", "{lite-package}/71b.html"]),
     ("lite-drive-close", "lite", [PY, "tools/test_emu71_drive_close.py", "--lite", "{lite-package}/71b.html"]),
     ("lite-angle-annunciators", "lite", [PY, "tools/test_angle_annunciators.py", "--lite", "{lite-package}"]),
     ("lite-paste-symbols", "lite", [PY, "tools/test_paste_symbols.py", "--lite", "{lite-package}"]),
@@ -297,7 +301,7 @@ SECONDS = {"keyboard-symbols-graphing": 870, "keyboard-symbols-49": 275, "keyboa
            "emu71-paste": 240, "emu71-paste-large-screen": 300, "emu71-paste-coop": 240, "lite-paste": 240,
            "emu71-drive-write": 180, "emu71-drive-write-coop": 180, "lite-drive-write": 180,
            "emu71-first-disk": 240, "emu71-missing-image": 300, "emu71-missing-image-coop": 300, "lite-missing-image": 240, "emu71-first-disk-coop": 240, "lite-first-disk": 60,
-           "emu71-drive-close": 240, "emu71-drive-close-coop": 240, "lite-drive-close": 240,
+           "emu71-drive-close": 240, "emu71-drive-close-coop": 240, "lite-drive-close": 240, "emu71-drive-swap": 500, "emu71-drive-swap-coop": 500, "emu71-drive-swap-firefox": 700, "lite-drive-swap": 500,
            "emu71-first-start": 480, "lite-first-start": 120}
 
 MANUAL = {
