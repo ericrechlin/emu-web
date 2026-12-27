@@ -39,10 +39,19 @@ def asked(page, model):
     return text
 
 
+def check_download(page):
+    assert question(page, "Check that the file is in your downloads"), "no chance to check the download"
+    expect(page.locator("#confirm-ok").text_content(), "Open the Other File", "explicit open")
+    expect(page.evaluate("document.activeElement.id"), "confirm-cancel", "the default after saving")
+
+
 def save_as_file(page):
     with page.expect_download() as download:
         page.locator("#confirm-save").click()
-    return Path(download.value.path()).read_bytes()
+    data = Path(download.value.path()).read_bytes()
+    check_download(page)
+    answer(page, True)
+    return data
 
 
 def donor(tabs, number, model="42s"):
@@ -90,6 +99,32 @@ def case_same(tabs):
     expect(value(page), "223", "the file of the replaced calculator")
     leave(page)
     expect(value(tabs.open()), "223", "the next visit")
+
+
+def case_refused_download(tabs):
+    """Starting a download that the browser refuses never authorizes Open."""
+    state = donor(tabs, "321")
+    refused = Tabs(tabs.ctx.browser, tabs.base, tabs.lite, downloads=False)
+    try:
+        page = refused.open()
+        start(page, "223")
+        give(page, state)
+        asked(page, "42S")
+        with page.expect_download():
+            page.locator("#confirm-save").click()
+        page.wait_for_timeout(1500)
+        before = value(page)
+        waiting = page.locator("#confirmdlg").is_visible()
+        if waiting:
+            check_download(page)
+            page.keyboard.press("Enter")
+            page.locator("#confirmdlg").wait_for(state="hidden")
+        leave(page)
+        expect([before, value(refused.open())], ["223", "223"], "refused download and next visit")
+        assert waiting, "no decision after the refused download"
+        assert not refused.errors, refused.errors
+    finally:
+        refused.ctx.close()
 
 
 def case_untouched(tabs):
@@ -178,6 +213,20 @@ def case_closed(tabs):
     expect(value(tabs.open()), "222", "the next visit")
 
 
+def case_closed_after_save(tabs):
+    """Closing the tab while checking a download leaves the original saved."""
+    state = donor(tabs, "321")
+    page = tabs.open()
+    start(page, "223")
+    give(page, state)
+    asked(page, "42S")
+    with page.expect_download():
+        page.locator("#confirm-save").click()
+    check_download(page)
+    leave(page)
+    expect(value(tabs.open()), "223", "closed after Save as a File")
+
+
 def case_small(tabs):
     """360 px wide, with the keyboard alone."""
     state = donor(tabs, "321")
@@ -198,6 +247,11 @@ def case_small(tabs):
     expect(page.evaluate("document.activeElement.id"), "confirm-save", "two back")
     with page.expect_download():
         page.keyboard.press("Enter")
+    check_download(page)
+    expect(value(page), "222", "while checking the file")
+    page.keyboard.press("Tab")
+    expect(page.evaluate("document.activeElement.id"), "confirm-ok", "the next button")
+    page.keyboard.press("Enter")
     opened(page)
     expect(value(page), "321", "the opened state")
 
@@ -339,8 +393,10 @@ def case_two_tabs_other(tabs):
     expect(value(page), "222", "the file")
 
 
-BOTH = {"same": case_same, "untouched": case_untouched, "one-key": case_one_key, "drop": case_drop, "refused": case_refused, "no-memory": case_no_memory,
-        "closed": case_closed, "small": case_small, "storage-full": case_storage_full, "two-tabs": case_two_tabs}
+BOTH = {"same": case_same, "refused-download": case_refused_download,
+        "untouched": case_untouched, "one-key": case_one_key, "drop": case_drop, "refused": case_refused, "no-memory": case_no_memory,
+        "closed": case_closed, "closed-after-save": case_closed_after_save, "small": case_small,
+        "storage-full": case_storage_full, "two-tabs": case_two_tabs}
 HOSTED = {"resume": case_resume, "other-model": case_other_model, "other-model-new": case_other_model_new,
           "two-tabs-other": case_two_tabs_other}
 

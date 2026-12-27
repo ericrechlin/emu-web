@@ -4366,15 +4366,16 @@ async function mayReplace(entry, displayName, gen) {
   if (gen !== loadGen) return false;
   if (!kept && !(same && calculatorUsed)) return true;
   const name = entry.modelName || entry.title;
+  const unchanged = `“${displayName}” was not opened; the ${name} is as it was`;
   const answer = await askDialog(same ? `Replace this ${name}?` : `Replace the saved ${name}?`,
     (same ? `“${displayName}” takes the place of the ${name} that is running, and everything in that one is lost. `
       : `“${displayName}” is the state of another model: it takes the place of the ${name} that is saved here, and everything ` +
         `in that one is lost.${running ? ` The ${running.modelName || running.title} on the screen stays saved.` : ""} `) +
-    `Save as a File starts a download of the ${name} first. The page can't see whether the download arrives.`,
+    `Save as a File starts a download of the ${name} first.`,
     "Open Without Saving", "Cancel", undefined, "Save as a File");
   if (gen !== loadGen) return false;
   if (answer !== "save") {
-    if (!answer) status(`“${displayName}” was not opened; the ${name} is as it was`);
+    if (!answer) status(unchanged);
     return answer;
   }
   let bytes = null;
@@ -4387,7 +4388,13 @@ async function mayReplace(entry, displayName, gen) {
   if (gen !== loadGen) return false;
   if (!bytes) { status(`The ${name} could not be saved as a file, so “${displayName}” was not opened.`, true); return false; }
   downloadState(bytes, `${entry.modelId}-replaced.${STATE_EXT}`);
-  return true;
+  // A download request can be refused or canceled without telling the page.
+  const open = await confirmDialog("Open State",
+    "Check that the file is in your downloads before replacing " + (same ? "this calculator." : `the saved ${name}.`),
+    "Open the Other File");
+  if (gen !== loadGen) return false;
+  if (!open) status(unchanged);
+  return open;
 }
 
 // ask: the user opens a file, or resumes one, over what is saved.

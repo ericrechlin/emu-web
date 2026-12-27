@@ -29,8 +29,8 @@ SETTLED = """async () => {
 class Tabs:
     """Pages of one browser profile."""
 
-    def __init__(self, browser, base, lite=False):
-        self.ctx = browser.new_context(viewport=dict(width=1100, height=800), accept_downloads=True)
+    def __init__(self, browser, base, lite=False, *, downloads=True):
+        self.ctx = browser.new_context(viewport=dict(width=1100, height=800), accept_downloads=downloads)
         self.base, self.lite, self.errors = base, lite, []
 
     def open(self, model="42s", query=""):
