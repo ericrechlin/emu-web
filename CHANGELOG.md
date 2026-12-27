@@ -15,7 +15,8 @@
 
 ### Faceplates, keyboard and display
 
-- **Grid lines between the LCD's dots** are on by default on dot-matrix displays. Turn them off in **Appearance** on the website or **Settings** in Lite. The browser remembers your choice. Screen copies are unchanged.
+- **Grid lines between the LCD's dots** are off by default on dot-matrix displays. Turn them on in **Appearance** on the website or **Settings** in Lite. The browser remembers your choice. Screen copies are unchanged.
+- At fractional zooms, strokes on the LCD keep an even weight with or without grid lines. Whole-pixel zooms stay sharp.
 - On the website, the HP-27S Photo faceplate fits its picture.
 - On the HP-22S, HP-32S and HP 32SII Adaptive faceplates, GRAD mode now shows GRAD instead of RAD. Flag 1 matches the other flags. The HP 48G, 48G+ and 48GX have a centered DEL label. Rounded faceplate corners no longer have a light rim.
 - Type a double quote on the HP-28C or HP-28S to start a string. On the HP-20S, type A through F in hexadecimal mode.

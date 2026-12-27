@@ -11,7 +11,7 @@ The website and [emu-web Lite](lite/README.md) use the same Windows emulators as
 
 ## Getting started
 
-Choose a model, then open **Appearance → Faceplate** to switch from Adaptive to Photo. The website downloads each photo when you select it and remembers your choice for that model. Lite uses Adaptive faceplates. On dot-matrix displays, turn **Grid lines between the LCD's dots** on or off in **Appearance** on the website or **Settings** in Lite. The lines start out on and don’t affect screen copies.
+Choose a model, then open **Appearance → Faceplate** to switch from Adaptive to Photo. The website downloads each photo when you select it and remembers your choice for that model. Lite uses Adaptive faceplates. On dot-matrix displays, turn on **Grid lines between the LCD's dots** in **Appearance** on the website or **Settings** in Lite. The lines are off by default and don’t affect screen copies.
 
 ## Keeping your work
 
