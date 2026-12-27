@@ -21,7 +21,8 @@ import threading
 import webbrowser
 from pathlib import Path
 
-for ext, mime in ((".wasm", "application/wasm"), (".js", "text/javascript"), (".kml", "text/plain"),
+for ext, mime in ((".webmanifest", "application/manifest+json"), (".wasm", "application/wasm"),
+                  (".js", "text/javascript"), (".kml", "text/plain"),
                   (".kmi", "text/plain"), (".md", "text/plain")):
     mimetypes.add_type(mime, ext)
 ROOT = Path(__file__).resolve().parent

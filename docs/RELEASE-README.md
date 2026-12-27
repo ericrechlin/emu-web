@@ -21,6 +21,21 @@ To use a ROM of your own, start the model and choose **Load ROM…** in **Appear
 
 The browser stores your ROM locally. Models that look for the same filename share your override. **Use included ROM** beside **Load ROM…** removes that override and reloads the page. Your saved calculators stay in the browser. Keep the original ROM with any state that needs it. With a custom Flash ROM on an HP 49G, 49g+ or 50g, reopening the calculator can clear the stack. Store important results in variables first.
 
+## Installing the website
+
+On HTTPS or localhost, use **Install** in Chrome for a window without an
+address bar. On iPhone use Safari's **Share → Add to Home Screen** and turn
+on **Open as Web App** if offered. Keep the server available. It should send
+`.webmanifest` files as `application/manifest+json`.
+
+In Chrome the app and a tab at the same site in the same profile share saves.
+The first window to save keeps the main copy. Close one before you continue
+in the other. An iPhone Home Screen app starts with its own storage.
+Use **Save state as** in Safari and **Open state** in the app for each
+calculator. Keep those files until you have checked your work. Where
+**On top** is available, its small window keeps the browser's title bar
+with the site name.
+
 ## Running it
 
 **Easiest, on your own computer:** unzip, then

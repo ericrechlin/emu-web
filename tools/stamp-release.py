@@ -47,12 +47,22 @@ def main():
                 "assets.json", "catalog.json", "index.json", "48gx.ico"}:
             resources[rel.as_posix()] = prefix
 
+    # Give the manifest its own content address after it names the stamped icons.
+    manifest = stage / "app.webmanifest"
+    app = json.loads(manifest.read_bytes())
+    for icon in app["icons"]:
+        icon["src"] = names[icon["src"]]
+    manifest.write_text(json.dumps(app, indent=2) + "\n")
+    names[manifest.name] = digest(manifest)[:16] + "-" + manifest.name
+    manifest.rename(stage / names[manifest.name])
+
     table = escape(json.dumps(resources, separators=(",", ":")))
     substitutions = [
         ('<meta name="emu-web-build" content="">',
          f'<meta name="emu-web-build" content="{build}">\n<meta name="emu-web-files" content="{table}">'),
     ]
-    for name in ("style.css", "calculators/emu48/48gx.ico", "sha256.js", "printer82240.js", "app.js", "coi-sw.js"):
+    for name in ("style.css", "calculators/emu48/48gx.ico", "sha256.js", "printer82240.js", "app.js", "coi-sw.js",
+                 "apple-touch-icon.png", "app.webmanifest"):
         substitutions.append((f'"{name}"', f'"{names[name]}"'))
     if len(sys.argv) == 4:
         version = escape(sys.argv[3])

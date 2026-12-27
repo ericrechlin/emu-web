@@ -7,6 +7,7 @@ $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Split-Path -Parent $MyInvocation.MyCommand.Path))
 $rootPrefix = $root.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
 $types = @{
+  '.webmanifest' = 'application/manifest+json'
   '.html' = 'text/html; charset=utf-8'; '.js' = 'text/javascript; charset=utf-8'
   '.wasm' = 'application/wasm'; '.json' = 'application/json'; '.css' = 'text/css'
   '.png' = 'image/png'; '.bmp' = 'image/bmp'; '.ico' = 'image/x-icon'

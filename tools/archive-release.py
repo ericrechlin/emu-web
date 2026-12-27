@@ -24,6 +24,9 @@ def site_time(times, rel):
         return times.head   # all three depend on the commit
     if rel.name == "BUNDLED-ROMS.txt":
         return times.newest([ROMS, "tools/package-release.sh", "tools/stamp-release.py"])
+    if rel.name == "app.webmanifest":
+        return times.newest(["tools/stamp-release.py", "web/app.webmanifest",
+                             "web/icon-192.png", "web/icon-512.png", "web/icon-maskable.png"])
     if rel.name == "ROM-MANIFEST.txt":
         patches = [p for p in times.paths if p.parts[:2] == ("web", "calculators") and
                    (p.suffix.lower() in {".gpatch", ".pat"} or p.name.lower().startswith("patch."))]
