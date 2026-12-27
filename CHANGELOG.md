@@ -4,7 +4,7 @@
 
 ### Saving and opening calculators
 
-- The website and Lite save soon after you use the calculator and periodically while a program runs. This includes input from key hints, the terminal keyboard and keyboard pastes. A crash can still cost you recent work. Use **Save state as** to keep a file.
+- The website and Lite start saving after about a quarter of a second of quiet. Repeated saves can take longer, especially with large cards. They also save periodically while a program runs. This includes input from key hints, the terminal keyboard and keyboard pastes. A crash can still cost you recent work. Use **Save state as** to keep a file.
 - When you open or drop a state file, the page asks before replacing a calculator you’ve used or saved. **Resume state** on the website asks too. The question names the model, even if a different one is on the screen. Choose **Save as a File**, check your downloads, then choose **Open the Other File**.
 - Opening a Windows state with a rotated faceplate no longer risks saving it under the previous model if you leave the page while it loads. The page waits for the new calculator before accepting input when you switch families.
 - If another tab has saved the same calculator, this tab stops saving over it. Choose **Stay here**, then **Save state as** to keep your work. On the website, the browser also tries to keep a separate copy when you close or reload the tab.
