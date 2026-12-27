@@ -10,6 +10,7 @@ is closed in the middle must open again with the calculator of before the load, 
 
 killed, closed      a text program of 300 lines replaces one of the same name; at line 100 the browser is
                     killed, or the tab closed: the old program is whole, one message until it is answered
+another-tab         a second tab warns before taking input and can save a separate file
 hidden              the page is hidden during the load, which ends; the tab is closed: the new program is whole
 regular             a regular save falls due during the load, then the browser is killed (page only); with --unguarded
                     the page's protection is switched off, and this must fail
@@ -168,6 +169,52 @@ def after_ok(browser):
     told = message(page)
     got = run(page, "DISP A")
     assert got == "37" and not told, f"after OK the calculator reopened with A={got}, notice {told!r}"
+
+
+def another_tab(browser):
+    from browser_helpers import upload_state
+
+    page, size = with_old(browser)
+    begin(page, line=5)
+    state = read(page, page.evaluate("sessionPath('71B')"))
+    second = open_page(browser)
+    assert page.evaluate("guardedLoad?.running"), "load ended before the second tab started"
+    warning = message(second)
+    assert "broken off" not in warning, warning
+    assert second.evaluate("keptElsewhere()"), "second tab could replace the save during a load"
+    # Paste using the mouse alone. A key-up would start a save and issue
+    # a later warning that a click on the Paste button never triggers.
+    if not second.locator("#b-paste").is_visible():
+        if OPTIONS.lite:
+            second.locator("#stack-link").click()
+        else:
+            second.evaluate("__emuwebPane.show('stackfiles')")
+    second.evaluate("""text => {
+        Object.defineProperty(navigator, "clipboard", { value: { readText: async () => text }, configurable: true });
+        const paste = $("b-paste").onclick;
+        $("b-paste").onclick = () => { globalThis.pasted = paste(); };
+    }""", "A=37\nDISP A")
+    second.locator("#b-paste").click()
+    if not second.evaluate("DIRECT_PASTE"):
+        second.locator("#paste-text").fill("A=37\nDISP A")
+        second.locator("#paste-ok").click()
+    second.evaluate("pasted")
+    assert display(second).endswith("37"), "the second tab did not paste 37"
+    assert "not saved" in warning and "Save state as" in warning, f"accepted 37 without warning: {warning!r}"
+    assert "not saved" in second.locator("#status").text_content(), "Paste did not say the change was unsaved"
+    with second.expect_download() as download:
+        second.evaluate("$('b-save').click()")
+    other = download.value.path().read_bytes()
+    with second.expect_event("close"):
+        second.close(run_before_unload=True)
+    assert page.evaluate("guardedLoad?.running && !!readPref(loadMark('71B'))"), "the load notice was cleared"
+    with page.expect_event("close"):
+        page.close(run_before_unload=True)
+    is_old(browser, size, "while BIG.txt was being loaded", state)
+    reopened = browser.ctx.pages[-1]
+    upload_state(reopened, "second.e71", other)
+    until(reopened, "$('status').textContent.startsWith('opened ')", 30, "opening the separate save")
+    assert run(reopened, "DISP A") == "37", "the second tab's file did not keep 37"
 
 
 def killed(browser):
@@ -571,6 +618,9 @@ CASES = {"killed": killed, "closed": closed, "regular": regular, "escape": escap
          "paste-killed": paste_broken("killed"), "paste-killed-early": paste_broken("killed", early=True),
          "paste-closed": paste_broken("closed"), "after-ok": after_ok,
          "during-wait": during_wait, "during-run": during_run}
+
+
+CASES["another-tab"] = another_tab
 
 
 def main():
