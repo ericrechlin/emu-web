@@ -736,7 +736,7 @@ async function activateEngine(engine, modelId) {
   Mod.__assetManifest = Object.keys(assetIndex);
   storageReady = false;
   if (engine.mounted) Mod.FS.unmount(PERSIST);
-  engine.mounted = await rehydratePersisted();
+  engine.mounted = await untilStorageAnswers(rehydratePersisted());
   if (storageReady) offerOriginals();
   if (LITE) LITE.restoreCheckpoint();
   else restoreCheckpoints();
@@ -1724,6 +1724,32 @@ function sessionFileSystem(idbfs) {
         ownTimes.set(path, new Set([+stored.timestamp]));
       });
     } };
+}
+
+// The browser may not answer when its storage is opened, for example after it was killed
+// during a save. The calculator then does not start: without its saved memory it would be a
+// new one, and the next save would replace the old one. The page says so and goes on waiting.
+const STORAGE_PATIENCE = 20000;
+async function untilStorageAnswers(work) {
+  const main = canvas.closest("main");
+  let locked = null;
+  const timer = setTimeout(() => {
+    locked = main.inert;
+    main.inert = false;      // Try again must take a click during a change of model too
+    faceFailed("The browser's storage does not answer. The calculator has not started, so that nothing replaces your saved one. If Try again does not help, close all windows of this browser and open it again.");
+    if (!LITE) status("the browser's storage does not answer", true);
+  }, STORAGE_PATIENCE);
+  try { return await work; }
+  finally {
+    clearTimeout(timer);
+    if (locked !== null) {   // it answered after all
+      main.inert = locked;
+      faceRecovered();
+      faceFrame.setAttribute("data-loading", "");
+      faceLoading.hidden = false;
+      if (!LITE) status("loading\u2026");
+    }
+  }
 }
 
 async function rehydratePersisted() {
