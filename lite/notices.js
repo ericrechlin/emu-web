@@ -15,7 +15,7 @@
           "Open this page in a current version of Chrome, Edge, Firefox or Safari.";
         return;
       }
-      files ??= JSON.parse(document.getElementById("payload").textContent).files;
+      files ??= JSON.parse(section.ownerDocument.getElementById("payload").textContent).files;
       const packed = Uint8Array.from(atob(files["notices/" + section.dataset.stored]), c => c.charCodeAt(0));
       const data = new Uint8Array(await new Response(
         new Blob([packed]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());

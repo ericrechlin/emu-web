@@ -605,6 +605,10 @@ def desktop_and_phone(browser, name, size):
     names = shown(page)
     rotate = ["Rotate"] if "Rotate" in names else []
     want = LEFT[:2] + rotate + ["Zoom", "Stack and cards"] + RIGHT
+    if page.evaluate("!!window.documentPictureInPicture?.requestWindow"):
+        want.insert(want.index("Settings"), "On top")
+        check(page.get_by_role("button", name="On top", exact=True).get_attribute("title") == "On top",
+              f"{where}: On top has a tooltip")
     check(names == want, f"{where}: controls and their order {names}")
     check(page.inner_text("#model-short") == "HP 48GX", f"{where}: the closed model menu reads the short number, spelled as in its full name")
     check("48GX RPL" in page.locator("#calc option:checked").inner_text(), f"{where}: its list reads full names")
@@ -855,6 +859,36 @@ def resize_and_rotate(browser, name):
     context.close()
 
 
+def floating(browser, name):
+    # A normal same-origin window stands in for browser chrome in headless runs.
+    with browser.new_context() as context:
+        page = context.new_page()
+        page.add_init_script("""Object.defineProperty(window, 'documentPictureInPicture', {value: {
+          requestWindow: async () => window.open()
+        }})""")
+        page.goto(BASE + "#42s")
+        ready(page)
+        page.evaluate("() => { window.engine = Mod; window.face = canvas; }")
+        with page.expect_popup() as popup:
+            page.click("#on-top")
+        child = popup.value
+        child.set_viewport_size({"width": 390, "height": 690})
+        child.wait_for_function("document.getElementById('screen')?.offsetWidth > 100")
+        check(not child.is_visible("#on-top") and not page.is_visible("#screen") and face_in_view(child),
+              f"{name}: one calculator in the small window")
+        child.focus("#screen")
+        child.keyboard.down("7")
+        check(page.evaluate("heldKeys.size === 1"), f"{name}: floating keyboard")
+        child.keyboard.up("7")
+        child.click("#b-settings")
+        page.get_by_role("button", name="Return calculator to this tab").click()
+        page.wait_for_selector("dialog:modal")
+        check(page.evaluate("Mod === engine && $('screen') === face && !heldKeys.size"),
+              f"{name}: the same calculator and open dialog return")
+        page.keyboard.press("Escape")
+        check(page.is_visible("#on-top"), f"{name}: can float again")
+
+
 def per_model(browser, name):
     context = browser.new_context(viewport={"width": 1280, "height": 800})
     context.set_default_timeout(120000)
@@ -906,6 +940,7 @@ with sync_playwright() as p:
             except Exception as error:
                 check(False, f"{engine.name} {size}: {re.sub(chr(10), ' ', str(error))[:300]}")
         try:
+            floating(browser, engine.name)
             per_model(browser, engine.name)
             second_feedback(browser, engine.name)
             for size in ({"width": 1280, "height": 800}, {"width": 390, "height": 844}):
