@@ -148,7 +148,7 @@ EMSCRIPTEN_KEEPALIVE const char *emuDriveNews(int drive)
 	if (stat(full, &info) != 0) return news;
 	strcpy(told[drive], path);
 	name = strrchr(path, '/');
-	snprintf(news, sizeof(news), "Disk image %s could not be opened. The file is kept as it is.", name ? name + 1 : path);
+	snprintf(news, sizeof(news), "Disk image %s could not be opened. The file is kept. Pending writes may have been applied.", name ? name + 1 : path);
 	return news;
 }
 
