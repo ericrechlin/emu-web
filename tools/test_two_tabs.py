@@ -283,6 +283,36 @@ def case_own_saves(tabs):
     expect(value(tabs.open()), "333", "the next visit")
 
 
+def case_clock_back(tabs):
+    """Two changes with only the quick copy available, setting the clock back between them."""
+    a = tabs.open()
+    a.evaluate("() => { const now = Date.now; Date.now = () => now() + 3600000; }")
+    start(a, "12")
+    hide(a)
+    show(a)
+    refuse = """() => {
+        const put = IDBObjectStore.prototype.put;
+        IDBObjectStore.prototype.put = function (value, key) {
+            const request = put.apply(this, arguments);
+            if (String(key).includes("/sessions/"))
+                request.addEventListener("success", () => this.transaction.abort());
+            return request;
+        };
+    }"""
+    a.evaluate(refuse)
+    a.add_init_script(f"({refuse})()")
+    enter(a, "37")
+    hide(a)
+    a.reload()
+    tabs.wait(a)
+    expect(value(a), "37", "the first copy after correcting the clock")
+    enter(a, "38")
+    hide(a)
+    a.reload()
+    tabs.wait(a)
+    expect(value(a), "38", "the second copy after correcting the clock")
+
+
 def failing(page):
     """One tab; storage takes no session for four saves. The page must not blame another tab."""
     start(page, "111")
@@ -443,7 +473,7 @@ def case_reset_here(tabs):
 
 BOTH = {"stay": case_stay, "reload": case_reload, "untold": case_untold, "both-new": case_both_new,
         "same-moment": case_same_moment, "rightful": case_rightful, "own-saves": case_own_saves, "killed": case_killed,
-        "storage-fails": case_storage_fails, "storage-fails-killed": case_storage_fails_killed}
+        "clock-back": case_clock_back, "storage-fails": case_storage_fails, "storage-fails-killed": case_storage_fails_killed}
 HOSTED = {"old-copy": case_old_copy, "switch": case_switch, "leave-model": case_leave_model, "leave-family": case_leave_family,
           "other-files": case_other_files, "reset": case_reset, "reset-here": case_reset_here}
 

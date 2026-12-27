@@ -9,6 +9,7 @@
 - Opening a Windows state with a rotated faceplate no longer risks saving it under the previous model if you leave the page while it loads. The page waits for the new calculator before accepting input when you switch families.
 - If another tab has saved the same calculator, this tab stops saving over it. Choose **Stay here**, then **Save state as** to keep your work. On the website, the browser also tries to keep a separate copy when you close or reload the tab.
 - If 1.0 left two different saves for one calculator, one opens and you can download the other in **Settings**. On the website, you can also delete individual copies.
+- Lite keeps your latest changes when the browser database can’t save and the clock is set back between visits.
 - On the website, **Save state as** keeps the previous **Resume state** copy if this tab hasn’t opened or saved it during this visit, or if **Resume state** couldn’t open it. You can download it in **Settings**, even if it needs a different ROM.
 - Where supported, the page asks the browser to protect saved calculators when storage runs low. The browser can decline. The page skips this request in Firefox to avoid a prompt.
 - Following a link to the website’s diagnostic test can no longer replace your saved calculator.

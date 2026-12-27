@@ -409,6 +409,8 @@
       }
       fs.mkdirTree(path.slice(0, path.lastIndexOf("/")));
       fs.writeFile(path, bytes(copy.data));
+      // The next save must follow this copy even if the clock went back.
+      fs.utime(path, copy.timestamp, copy.timestamp);
       misplacedRestored(copy.timestamp, +fs.stat(path).mtime);
       addOwnTimes(path, ...copy.follows || [], copy.timestamp);
       if (HAS_CARDS) keepCardNote(payload.model, path, copy);
