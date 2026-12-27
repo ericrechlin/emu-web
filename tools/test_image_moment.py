@@ -47,9 +47,10 @@ def main():
                         const tell = () => { if (!told) { told = true; try { new BroadcastChannel('moment').postMessage(0); } catch {} } };
                         IDBIndex.prototype.openKeyCursor = function (...x) { tell(); return index.apply(this, x); };
                         IDBObjectStore.prototype.openCursor = function (...x) { tell(); return get.apply(this, x); }; })()""")
-                    a.evaluate("""([write, delay]) => { globalThis.went = new Promise(done => {
-                        const go = () => setTimeout(() => done(eval(write)([2, true])), delay);
-                        try { new BroadcastChannel('moment').onmessage = go; } catch {} setTimeout(go, 15000); }); }""", [WRITE, 4 * number])
+                    a.evaluate(f"() => {{ globalThis.writeCard = {WRITE}; }}")     # Lite forbids eval
+                    a.evaluate("""delay => { globalThis.went = new Promise(done => {
+                        const go = () => setTimeout(() => done(writeCard([2, true])), delay);
+                        try { new BroadcastChannel('moment').onmessage = go; } catch {} setTimeout(go, 15000); }); }""", 4 * number)
                     start(b, address)
                     if number % 2:
                         a.evaluate("went")
