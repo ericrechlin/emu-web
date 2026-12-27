@@ -16,6 +16,7 @@
 
 ### Faceplates, keyboard and display
 
+- On the website and in Lite, choose **On top** to keep the calculator above other windows in browsers that support it. Close the small window to return to the tab. Closing the tab closes the calculator too.
 - **Grid lines between the LCD's dots** are off by default on dot-matrix displays. Turn them on in **Appearance** on the website or **Settings** in Lite. The browser remembers your choice. Screen copies are unchanged.
 - At fractional zooms, strokes on the LCD keep an even weight with or without grid lines. Whole-pixel zooms stay sharp.
 - On the website, the HP-27S Photo faceplate fits its picture.

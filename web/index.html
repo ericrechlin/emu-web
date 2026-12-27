@@ -160,6 +160,9 @@
 <!-- END HOSTED ONLY -->
     <button data-tab="debugger" class="tool" type="button" aria-label="Internal debugger" title="Internal debugger" aria-expanded="false" aria-controls="side-pane"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9h8v6a4 4 0 0 1-8 0Zm1 0a3 3 0 0 1 6 0M12 12v7M3 13h5m8 0h5M4 8l4 3m12-3-4 3M5 20l4-3m10 3-4-3"/></svg></button>
 <!-- BEGIN HOSTED ONLY -->
+    <button type="button" class="tool" id="on-top" aria-label="On top" title="On top" hidden disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 6H5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-6M10 14 21 3m-7 0h7v7"/></svg>
+    </button>
     <button id="b-settings" class="tool" type="button" aria-label="Settings" title="Settings" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3h4l.6 2.5 1.7 1 2.5-.8 2 3.5-1.9 1.7v2.1l1.9 1.8-2 3.5-2.5-.8-1.7 1-.6 2.5h-4l-.6-2.5-1.7-1-2.5.8-2-3.5 1.9-1.8v-2.1L3.2 9.2l2-3.5 2.5.8 1.7-1z"/> <circle cx="12" cy="12" r="3"/></svg></button>
 <!-- END HOSTED ONLY -->
     <span class="menu-box">
@@ -197,23 +200,24 @@
         // A failed download is reported where the ring turned. Without a retry
         // of its own, Try again loads the page again; null offers no retry. A
         // calculator that still runs can be gone back to with Dismiss.
+        const failedFace = document.getElementById("face-frame");
         function faceFailed(message, retry, running) {
-          const frame = document.getElementById("face-frame"), box = document.getElementById("face-failed");
+          const frame = failedFace, box = frame.querySelector("#face-failed");
           const [again, dismiss] = box.querySelectorAll("button");
-          document.getElementById("face-loading").hidden = true;
+          frame.querySelector("#face-loading").hidden = true;
           frame.removeAttribute("data-loading");
           frame.toggleAttribute("data-failed", !running);
           box.querySelector("p").textContent = message;
           again.hidden = retry === null;
           dismiss.hidden = !running;
-          const close = () => { faceRecovered(); document.getElementById("screen").focus(); };
+          const close = () => { faceRecovered(); frame.querySelector("#screen").focus(); };
           again.onclick = retry ? () => { close(); retry(); } : () => location.reload();
           dismiss.onclick = close;
           box.hidden = false;
         }
         function faceRecovered() {
-          document.getElementById("face-failed").hidden = true;
-          document.getElementById("face-frame").removeAttribute("data-failed");
+          failedFace.querySelector("#face-failed").hidden = true;
+          failedFace.removeAttribute("data-failed");
         }
         // The connection can break in the middle of the page itself. Firefox then ends the
         // page; Chromium says nothing at all, so 20 seconds in which nothing arrives count

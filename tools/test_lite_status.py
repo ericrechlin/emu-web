@@ -26,6 +26,7 @@ def run(file):
             page = context.new_page()
             page.goto(file.resolve().as_uri())
             page.locator("#stack-link").wait_for(timeout=20000)
+            assert page.is_visible("#on-top") == page.evaluate("!!window.documentPictureInPicture?.requestWindow")
             page.evaluate('() => status("")')
             notice = page.locator("#status")
             page.locator("#settings-link").click()
