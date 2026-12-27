@@ -898,7 +898,7 @@ def review_views(page, model, color, output):
     settings = page.locator("#settings")
     expect(settings.get_by_role("combobox", name="Speed", exact=True)).to_have_value("1")
     expect(settings.get_by_role("checkbox", name="Compact", exact=True)).not_to_be_checked()
-    sound = settings.get_by_role("checkbox", name="Sound", exact=True)
+    sound = settings.get_by_role("checkbox", name="Play calculator beeps", exact=True)
     if model in {"10b", "14b", "20s", "21s", "22s", "32s", "32sii"}:
         expect(sound).to_be_hidden()
     else:
