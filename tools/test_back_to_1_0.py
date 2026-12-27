@@ -4,6 +4,7 @@ GPL-2.0-or-later.
 
     python3 tools/test_back_to_1_0.py --old OLD --new NEW [--browser firefox] [--models emu42/42S ...]
     python3 tools/test_back_to_1_0.py --lite --old OLD --new NEW [--browser firefox] [--models 42s ...]
+    Add --large-card to test a refused 2 MB HP 48GX save across a visit to version 1.0.
 
 OLD and NEW are unpacked packages, or folders with the Lite pages. Each calculator goes the way twice. In the first way
 every page is closed as usual. In the second the browser refuses the last save in IndexedDB, as when a page is
@@ -22,7 +23,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from test_saved_by_1_0 import FILES, PREFS, Site, add_things, choose, displays, ready, use
+from test_saved_by_1_0 import FILES, PREFS, Site, add_things, choose, displays, open_state, ready, use
 from test_two_tabs import hide
 
 WEB = "emu42/42S emu42/17BII emu28/28C emu48/48GX emu48/50g emu71/71B".split()
@@ -162,6 +163,76 @@ class Lite:
         shutil.rmtree(self.folder, ignore_errors=True)
 
 
+def large_card(kind, place, lite, change):
+    """1.0 must leave the large copy intact, even if it makes another save of its own."""
+    from test_regular_save import card
+    from test_two_tabs import enter, value
+    from test_two_tabs_card import Tabs, hold
+
+    with tempfile.TemporaryDirectory() as profile:
+        with kind.launch_persistent_context(profile, viewport=dict(width=1500, height=1050)) as ctx:
+            page = place.show("new", ctx, False)
+            build = page.evaluate(BUILD)
+            Tabs(ctx, "").ready(page)
+            card(page, 2048)
+            enter(page, "111")
+            assert page.evaluate("saveSession()")
+            hold(page)
+            page.evaluate(REFUSE)
+            enter(page, "333")
+            assert value(page) == "333"
+            hide(page)
+            copies = """() => Object.keys(localStorage)
+                .filter(k => /:(checkpoint|packed-card)(:48GX)?$/.test(k))
+                .map(k => [k, localStorage.getItem(k)])"""
+            assert len(page.evaluate(copies)) == 1, "no quick copy before visiting 1.0"
+            page.evaluate("localStorage.setItem('visit-marker', 'present')")
+            page.close()
+            if not lite and not change:
+                place.value = "emu48/50g"  # the 1.0 family scan also visits the 48GX
+            page = place.show("old", ctx, False)
+            assert page.evaluate(BUILD) != build, "did not start 1.0"
+            # Let the file page be the first to open its own storage.
+            # Closing may have made a newer snapshot than hiding.
+            assert page.evaluate("localStorage.getItem('visit-marker') === 'present'"), "missing storage in 1.0"
+            found = page.evaluate(copies)
+            assert len(found) == 1, "1.0 erased 333"
+            before = found[0]
+            if change:
+                enter(page, "777")
+                assert value(page) == "777" and page.evaluate("saveSession()")
+            elif lite:
+                page.evaluate(REFUSE)  # visit the same file, leave its database unchanged
+            assert page.evaluate("([k,v]) => localStorage.getItem(k) === v", before), "1.0 erased 333"
+            with page.expect_event("close"):
+                page.close(run_before_unload=True)
+            place.value = "emu48/48GX"
+            page = place.show("new", ctx, False)
+            assert page.evaluate(BUILD) == build
+            assert page.evaluate("localStorage.getItem('visit-marker') === 'present'"), "missing storage on return"
+            got = value(page)
+            assert got == ("777" if change else "333"), f"returned with {got!r}"
+            if change:
+                # Compare every byte of the other calculator with the refused save.
+                assert page.evaluate("""async saved => {
+                    await persistQueue;
+                    const expected = checkpointBytes(saved);
+                    const same = data => data.length === expected.length && data.every((v,i) => expected[i] === v);
+                    const db = await new Promise(done => Mod.IDBFS.getDB(PERSIST, (_, db) => done(db)));
+                    const start = LITE ? sessionPath("48GX").split(".e48")[0] + ".set-aside-local-" : CLOSED_STATE;
+                    const read = db.transaction("FILE_DATA").objectStore("FILE_DATA")
+                        .getAll(IDBKeyRange.bound(start, start + "\\uffff"));
+                    const rows = await new Promise(done => { read.onsuccess = () => done(read.result); });
+                    return rows.some(row => same(LITE ? row.contents : row.state));
+                }""", before[1].split(":")[-1]), "333 missing from the other saved calculators"
+                area = "#settings" if lite else "#closed-list"
+                button = page.locator(f"{area} button").filter(has_text="Download copy")
+                with page.expect_download() as download:
+                    button.first.evaluate("element => element.click()")
+                open_state(page, download.value.path().read_bytes())
+                assert value(page) == "333", "the downloaded copy did not contain 333"
+
+
 def main():
     parser = argparse.ArgumentParser(description="See the head of this file.")
     parser.add_argument("--old", type=Path, required=True)
@@ -171,6 +242,7 @@ def main():
     parser.add_argument("--port", type=int, default=8500)
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--lite", action="store_true")
+    parser.add_argument("--large-card", action="store_true")
     args = parser.parse_args()
     results, void = [], []
 
@@ -185,7 +257,11 @@ def main():
             for left in (2, 1, 0):
                 try:
                     with sync_playwright() as playwright:
-                        way(getattr(playwright, args.browser), place, value, refused, report)
+                        if args.large_card:
+                            large_card(getattr(playwright, args.browser), place, args.lite, refused)
+                            report(True, f"large card returned after 1.0, changed in 1.0 = {refused}")
+                        else:
+                            way(getattr(playwright, args.browser), place, value, refused, report)
                     break
                 except Void as error:
                     print(f"VOID {value}, {'only the copy' if refused else 'saved'}: {error}{', tried again' if left else ''}", flush=True)
@@ -199,6 +275,8 @@ def main():
 
     args.old, args.new = args.old.resolve(), args.new.resolve()
     ways = [(value, refused) for value in args.models or (LITE if args.lite else WEB) for refused in (False, True)]
+    if args.large_card:
+        ways = [("48gx" if args.lite else "emu48/48GX", change) for change in (False, True)]
     with ThreadPoolExecutor(args.jobs) as pool:
         list(pool.map(job, enumerate(ways)))
     print(f"{sum(results)} passed, {len(results) - sum(results)} failed, {len(void)} void, {args.browser}{', Lite' if args.lite else ''}")

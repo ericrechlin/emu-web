@@ -1163,23 +1163,36 @@ function recoverLegacy(files, committed, done) {
   let keys;
   try { keys = SESSIONS && Object.keys(localStorage); } catch { return done(); }
   const prefix = `${PREF}:${checkpointKey(EMU, "")}`;
+  const packedPrefix = packedKey(prefix);
   const finish = () => {
     if (!pending) done();
   };
   let pending = 0;
   for (const full of keys || []) {
-    if (!full.startsWith(prefix)) continue;
-    const key = full.slice(PREF.length + 1), copy = storedCheckpoint(key);
-    if (!copy || copy.follows) continue;
-    const model = full.slice(prefix.length), path = sessionPath(model);
+    const packed = full.startsWith(packedPrefix);
+    if (!packed && !full.startsWith(prefix)) continue;
+    const key = full.slice(PREF.length + 1), copy = readCopy(key);
+    if (!copy || (!packed && copy.follows)) continue;
+    const model = full.slice((packed ? packedPrefix : prefix).length), path = sessionPath(model);
     let bytes;
-    try { bytes = Uint8Array.from(atob(copy.data), c => c.charCodeAt(0)); }
+    try { bytes = checkpointBytes(copy.data); }
     catch { continue; }
     ++pending;
     const read = files.get(path);
     read.onsuccess = () => {
       const saved = read.result;
-      if (saved) {
+      // A trip through 1.0 can leave independent work in the database
+      // or in the old slot. Preserve that version's choice of session.
+      if (packed) {
+        const other = readPref(checkpointKey(EMU, model)) !== null;
+        if (other || (saved && (!copy.follows || !followsStored(copy, +saved.timestamp)))) {
+          if (!sameBytes(saved?.contents, bytes)) {
+            const id = crypto.getRandomValues(new Uint32Array(4)).join("-");
+            storeClosedState(files, `${copy.timestamp}:${id}`, model, STATE_EXT, bytes);
+          }
+          committed.push([key, copy]);
+        }
+      } else if (saved) {
         if (!sameBytes(saved.contents, bytes)) {
           const newer = copy.timestamp > +saved.timestamp;
           const time = newer ? +saved.timestamp : copy.timestamp;
@@ -1207,8 +1220,8 @@ function restoreClosingCards() {
     tx.onabort = () => reject(tx.error);
     tx.oncomplete = () => {
       for (const [key, copy] of committed) {
-        const current = storedCheckpoint(key);
-        if (current && !current.follows && current.timestamp === copy.timestamp && current.data === copy.data)
+        const current = readCopy(key);
+        if (current && current.timestamp === copy.timestamp && current.data === copy.data)
           dropCheckpoint(key);
       }
       showClosedStates(db, copies.result);
@@ -1234,7 +1247,7 @@ function restoreClosingCards() {
         let follows = false;
         const baseline = +(saved.result?.timestamp ?? 0);
         if (quick && quick.timestamp === stamp && stamp > baseline && quick.follows?.[0] === baseline) {
-          try { follows = sameBytes(state, Uint8Array.from(atob(quick.data), c => c.charCodeAt(0))); }
+          try { follows = sameBytes(state, checkpointBytes(quick.data)); }
           catch { /* keep the complete file below */ }
         }
         if (follows) {
@@ -3173,6 +3186,11 @@ function romStatus(entry, text, started = false) {
     return;
   }
   // END HOSTED ONLY
+  const damaged = damagedCopies.get(sessionPath(entry.modelId));
+  if (damaged) {
+    offerDownload("The quick copy could not be opened. The original text was kept", damaged.data, damaged.name);
+    return;
+  }
   const unkept = started && !LITE && SESSIONS && !storageReady;
   status(unkept ? `${text} — ${NO_STORAGE}` : text, unkept);
   // BEGIN HOSTED ONLY
@@ -3214,14 +3232,102 @@ const sessionPath = (modelId) =>
   `${PERSIST}/sessions/${EMU}-${String(modelId).replace(/[^A-Za-z0-9]/g, "_")}.${STATE_EXT}`;
 
 const checkpointKey = (family, modelId) => `${family}:checkpoint:${modelId}`;
-const followsKey = (key) => key.replace(":checkpoint", ":checkpoint-follows");
-// A copy of the calculator outside IndexedDB: its time and the state file, in the
-// form that version 1.0 reads too. The times of the sessions it follows, the stored
+// Version 1.0 scans and removes undecodable entries under :checkpoint:.
+// Keep both the packed state and its parent note outside that namespace.
+const packedKey = key => key.replace(/:checkpoint(?=:[^:]*$|$)/, ":packed-card");
+const followsKey = key => key.replace(/:(checkpoint|packed-card)(?=:[^:]*$|$)/, "$&-follows");
+// A 2 MB RAM card alone takes over five million base64 characters. The
+// calculator stores one nibble per byte. Pack pairs and skip blank blocks,
+// but leave the header and any other non-nibble data intact. Closing a
+// page cannot wait for a compression stream or depend on a second file.
+const BLOCK = 4096;
+function checkpointData(bytes) {
+  let prefix = "";
+  if (bytes.length > 3840 * 1024 && bytes.length <= 16 * 1024 * 1024 && isCardModel()) {
+    const packed = new Uint8Array(bytes.length + Math.ceil(bytes.length / BLOCK));
+    let n = 0;
+    for (let at = 0; at < bytes.length; at += BLOCK) {
+      const end = Math.min(at + BLOCK, bytes.length);
+      let bits = 0;
+      for (let i = at; i < end; i++) bits |= bytes[i];
+      if (!bits) packed[n++] = 0;
+      else if (bits < 16 && end - at === BLOCK) {
+        packed[n++] = 1;
+        for (let i = at; i < end; i += 2) packed[n++] = bytes[i] | bytes[i + 1] << 4;
+      } else {
+        packed[n++] = 2;
+        packed.set(bytes.subarray(at, end), n);
+        n += end - at;
+      }
+    }
+    if (n < bytes.length) {
+      prefix = "!" + cardSum(bytes) + "!";
+      bytes = packed.subarray(0, n);
+    }
+  }
+  if (bytes.toBase64) return prefix + bytes.toBase64();
+  let text = "";
+  for (let at = 0; at < bytes.length; at += 8192)
+    text += String.fromCharCode(...bytes.subarray(at, at + 8192));
+  return prefix + btoa(text);
+}
+function checkpointBytes(data) {
+  const end = data.startsWith("!") ? data.indexOf("!", 1) : -1;
+  const text = data.slice(end + 1);
+  const bytes = Uint8Array.fromBase64 ? Uint8Array.fromBase64(text) : Uint8Array.from(atob(text), c => c.charCodeAt(0));
+  if (end < 0) return bytes;
+  const sum = data.slice(1, end), size = parseInt(sum, 36);
+  if (!(size > 0 && size <= 16 * 1024 * 1024)) throw new Error("Invalid quick copy size");
+  const result = new Uint8Array(size);
+  let n = 0;
+  for (let at = 0; at < size; at += BLOCK) {
+    const length = Math.min(size - at, BLOCK), tag = bytes[n++];
+    if (tag === 0) continue;
+    if (tag === 1 && length === BLOCK) {
+      for (let i = at; i < at + BLOCK; i += 2) {
+        result[i] = bytes[n] & 15;
+        result[i + 1] = bytes[n++] >> 4;
+      }
+    } else if (tag === 2) {
+      result.set(bytes.subarray(n, n + length), at);
+      n += length;
+    } else throw new Error("Invalid quick copy block");
+  }
+  if (n !== bytes.length || cardSum(result) !== sum) throw new Error("Damaged quick copy");
+  return result;
+}
+function saveQuickCopy(checkpointKey, data, timestamp, follows) {
+  try {
+    const text = checkpointData(data), saved = `${timestamp}:${text}`;
+    if (text.startsWith("!")) checkpointKey = packedKey(checkpointKey);
+    if (protectedCopies.has(checkpointKey)) return;
+    const key = followsKey(checkpointKey), previous = localStorage.getItem(key);
+    const note = `${timestamp}:${follows}`;
+    localStorage.setItem(key, note);
+    try {
+      localStorage.setItem(checkpointKey, saved);
+    } catch (error) {
+      // A failed setItem leaves the previous data intact. Put its note
+      // back too, unless a different writer has already replaced ours.
+      if (localStorage.getItem(key) === note) {
+        if (previous === null) localStorage.removeItem(key);
+        else localStorage.setItem(key, previous);
+      }
+      throw error;
+    }
+    return saved;
+  } catch { /* the save can still reach IndexedDB */ }
+}
+
+// A copy of the calculator outside IndexedDB: its time and the state file, normally in
+// the form that version 1.0 reads too. The times of the sessions it follows, the stored
 // one first, stand beside it with the copy's own time (version 1.0 writes none;
 // an earlier build wrote them into the copy, between the time and the state file).
-function readCheckpoint(text, beside) {
+function readCheckpoint(text, beside, key) {
+  if (protectedCopies.get(key) === text) return null;
   const parts = (text || "").split(":"), timestamp = Number(parts[0]), [of, times, cards] = (beside || "").split(":");
-  if (parts.length < 2 || !(timestamp > 0)) return null;
+  if (parts.length < 2 || !(timestamp > 0) || !parts.at(-1)) return null;
+  if (/:packed-card(:|$)/.test(key) && !parts.at(-1).startsWith("!")) return null;
   const follows = parts.length > 2 ? parts[1] : of === parts[0] ? times : "";
   return { timestamp, follows: follows ? follows.split(",").map(Number) : null, data: parts.at(-1), cards: of === parts[0] && cards || "" };
 }
@@ -3246,8 +3352,48 @@ function sessionCardNote(path, entry) {
   const sums = new Map(cards && Number(time) === Mod.FS.stat(path).mtime.getTime() ? cards.split(",").map((card) => card.split("=")) : []);
   return { sums, model: entry.modelName || entry.title, changed: false, copies: [] };
 }
-const storedCheckpoint = (key) => readCheckpoint(readPref(key, ""), readPref(followsKey(key), ""));
-function dropCheckpoint(key) { clearPref(key); clearPref(followsKey(key)); }
+// A damaged copy is neither a second calculator nor evidence of another
+// writer. Keep its exact text in Settings before reusing the quick save.
+const protectedCopies = new Map(), damagedCopies = new Map();
+function openQuickCopy(key, text, modelId) {
+  if (text === null || protectedCopies.get(key) === text) return null;
+  const beside = followsKey(key), note = readPref(beside.slice(PREF.length + 1));
+  const copy = readCheckpoint(text, note, key);
+  try {
+    if (!copy) throw new Error("Invalid quick copy");
+    return { ...copy, bytes: checkpointBytes(copy.data) };
+  } catch (error) {
+    console.warn("Could not open the quick copy", error);
+    protectedCopies.set(key, text);
+    const data = new TextEncoder().encode(text);
+    const name = `checkpoint-${crypto.getRandomValues(new Uint32Array(3)).join("-")}.txt`;
+    damagedCopies.set(sessionPath(modelId), { name, data });
+    if (storageReady) keepQuickText(key, text, note, name, data).catch(err => console.warn("Could not keep the quick copy", err));
+    return null;
+  }
+}
+async function keepQuickText(key, text, note, name, data) {
+  const fs = Mod.FS, file = `${ORIGINALS}/${name}`;
+  fs.mkdirTree(ORIGINALS);
+  if (fs.analyzePath(file).exists) return;
+  fs.writeFile(file, data);
+  offerOriginals();
+  if (!await syncPersist()) { fs.unlink(file); return; }
+  if (protectedCopies.get(key) !== text) return;
+  if (localStorage.getItem(key) === text) {
+    localStorage.removeItem(key);
+    const beside = followsKey(key);
+    if (localStorage.getItem(beside) === note) localStorage.removeItem(beside);
+  }
+  protectedCopies.delete(key);
+}
+const readCopy = key => readCheckpoint(readPref(key, ""), readPref(followsKey(key), ""), `${PREF}:${key}`);
+const storedCheckpoint = key => readCopy(key) || readCopy(packedKey(key));
+function dropCheckpoint(key) {
+  if (protectedCopies.has(`${PREF}:${key}`)) return;
+  clearPref(key);
+  clearPref(followsKey(key));
+}
 // The time of the session in IndexedDB as this tab knows it; 0 if there is none.
 const storedTime = (path) => Mod.sessionFiles?.timeOf(path) || 0;
 // Is another tab saving this calculator? Its copy says so, unless that tab
@@ -3265,19 +3411,19 @@ const followsStored = (copy, stored) => copy.timestamp > stored && (!copy.follow
 // as IndexedDB has the calculator, and the next start uses it only when it is
 // newer than the session stored there. It also names the times of the sessions
 // it follows: if another tab has stored one since, the copy is not used. A
-// calculator with a large card can be more than localStorage takes; then there
-// is no copy.
+// very full card can still be more than localStorage takes.
 function writeCheckpoint(key, bytes, timestamp, follows) {
-  let text = "";
-  for (let at = 0; at < bytes.length; at += 8192)
-    text += String.fromCharCode(...bytes.subarray(at, at + 8192));
-  writePref(followsKey(key), `${timestamp}:${follows}`);
-  writePref(key, `${timestamp}:${btoa(text)}`);
+  saveQuickCopy(`${PREF}:${key}`, bytes, timestamp, follows);
 }
 // Removes a model's copy, or only one that is not newer than timestamp.
 function clearCheckpoint(key, timestamp = Infinity) {
-  if (unmerged.has(sessionPath(key.slice(checkpointKey(EMU, "").length)))) return;
-  if (!(parseInt(readPref(key, ""), 10) > timestamp)) dropCheckpoint(key);
+  const path = sessionPath(key.slice(checkpointKey(EMU, "").length));
+  if (unmerged.has(path)) return;
+  for (const slot of [key, packedKey(key)]) {
+    const copy = readCopy(slot);
+    if (copy && copy.timestamp <= timestamp && (slot === key || isOwnTime(path, copy.timestamp)))
+      dropCheckpoint(slot);
+  }
 }
 function restoreCheckpoints(modelId = "") {
   if (!SESSIONS || !storageReady) return;
@@ -3286,13 +3432,17 @@ function restoreCheckpoints(modelId = "") {
   let keys = [];
   try { keys = Object.keys(localStorage); } catch (e) { return; }
   for (const full of keys) {
-    if (!full.startsWith(`${PREF}:${start}`)) continue;
-    const key = full.slice(PREF.length + 1), path = sessionPath(key.slice(start.length));
+    const packed = full.startsWith(`${PREF}:${packedKey(start)}`);
+    if (!packed && !full.startsWith(`${PREF}:${start}`)) continue;
+    const slot = full.slice(PREF.length + 1);
+    const key = packed ? start + slot.slice(packedKey(start).length) : slot;
+    const path = sessionPath(key.slice(start.length));
     if (modelId && key !== start + modelId) continue;
+    const copy = openQuickCopy(full, readPref(slot), key.slice(start.length));
+    if (!copy) continue;
+    const { timestamp, bytes } = copy;
     try {
-      const copy = storedCheckpoint(key);
-      if (!copy) throw new Error("not a saved calculator");
-      const { timestamp } = copy;
+      if (packed && readPref(key) !== null) { unmerged.set(path, bytes); continue; }
       // Activation may already have restored this copy into memory, while
       // writing it back to IndexedDB failed. Only a durable save replaces it.
       if (fs.analyzePath(path).exists) {
@@ -3300,12 +3450,14 @@ function restoreCheckpoints(modelId = "") {
         if (local >= timestamp && storedTime(path) < timestamp) continue;
         // A failed upgrade must leave both originals where they were.
         if (!copy.follows) {
-          const bytes = Uint8Array.from(atob(copy.data), c => c.charCodeAt(0));
           if (!sameBytes(bytes, fs.readFile(path))) { unmerged.set(path, bytes); continue; }
         }
-        if (!followsStored(copy, local)) { dropCheckpoint(key); continue; }
+        if (!followsStored(copy, local)) {
+          if (packed) unmerged.set(path, bytes);
+          else dropCheckpoint(key);
+          continue;
+        }
       }
-      const bytes = Uint8Array.from(atob(copy.data), (c) => c.charCodeAt(0));
       fs.mkdirTree(path.slice(0, path.lastIndexOf("/")));
       fs.writeFile(path, bytes);
       fs.utime(path, timestamp, timestamp);
@@ -3314,7 +3466,7 @@ function restoreCheckpoints(modelId = "") {
       restored.push([key, timestamp]);
     } catch (error) {
       console.warn("could not restore the copy of a calculator", error);
-      dropCheckpoint(key);
+      unmerged.set(path, bytes);
     }
   }
   if (restored.length) void syncPersist().then((ok) => {
@@ -4582,7 +4734,7 @@ async function savedCalculator(modelId) {
     if (other) { bytes = other.contents; time = +other.timestamp; }
   }
   const copy = LITE ? LITE.storedCheckpoint() : storedCheckpoint(checkpointKey(EMU, modelId));
-  if (copy && (!bytes || followsStored(copy, time))) bytes = Uint8Array.from(atob(copy.data), (c) => c.charCodeAt(0));
+  if (copy && (!bytes || followsStored(copy, time))) bytes = checkpointBytes(copy.data);
   return bytes;
 }
 
@@ -5248,7 +5400,8 @@ function offerOriginals() {
   const fs = Mod.FS;
   if (!fs.analyzePath(ORIGINALS).exists) return;
   for (const name of fs.readdir(ORIGINALS)) {
-    if (!/^((28C|71B)-original|state-earlier)-/.test(name) || !name.endsWith(`.${STATE_EXT}`) || $(name)) continue;
+    const original = /^((28C|71B)-original|state-earlier)-/.test(name) && name.endsWith(`.${STATE_EXT}`);
+    if ((!original && !/^checkpoint-[0-9-]+\.txt$/.test(name)) || $(name)) continue;
     const button = document.createElement("button");
     button.type = "button";
     button.id = name;

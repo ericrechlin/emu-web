@@ -147,6 +147,7 @@ def main():
             typed = str(1001 + number)
             enter(page, typed)
             page.wait_for_timeout(2500)
+            assert value(page) == typed, f"VOID: {typed} was missing before the close"
             closing = time.time() * 1000
             close_tab(page)
             time.sleep(2)
@@ -157,7 +158,7 @@ def main():
             page = browser.tabs.open("48gx")
             lost += value(page) != typed
         browser.end()
-    good = arrived * 20 >= args.least * args.rounds
+    good = not lost and arrived * 20 >= args.least * args.rounds
     print(f"{'PASS' if good else 'FAIL'} {args.label} {args.browser}, card {args.card} KB: the closing save arrived in {arrived} of "
           f"{args.rounds} rounds; the number was lost in {lost}", flush=True)
     return not good

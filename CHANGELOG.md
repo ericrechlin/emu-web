@@ -41,6 +41,7 @@
 - **HP 38G, 39, 40, 48, 49 and 50 series.** Saving during a clock read could clear the stack or history. The page lets the read finish before updating the clock, even when reopening a state saved at that point in 1.0. A later save made after a reset can’t restore lost entries. If the debugger stops during the read, the page warns you and keeps the last save. Run or step ahead and save again.
 - These models also reject state files that lack main memory. If the damaged state is already in the browser, you can download it.
 - **HP 48SX and 48GX.** **Apply** asks before a RAM card change restarts the calculator and clears the stack. **Cancel** leaves both ports alone. Renaming a card no longer restarts the calculator. Closing the page during a save no longer creates a duplicate RAM card.
+- On the HP 48GX, the quick copy made when you leave uses less space for large RAM cards. If that copy is damaged, you can download the original text and keep saving the calculator. A very full card can still exceed the browser’s limit. Use **Save state as** to keep a file.
 - Repeatedly changing Port 2 cards no longer uses up memory. Long SD card image names survive a transfer. Download the SD card image separately from the calculator state.
 - The card test now lets the HP 48GX finish restarting after repeated saves before checking the last stack entry.
 - On the HP 49g+ and 50g, the browser starts saving a changed SD card as soon as the calculator is idle. Closing the page right after storing a value can still lose it.
