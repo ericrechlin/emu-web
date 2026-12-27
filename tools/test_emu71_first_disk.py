@@ -9,7 +9,7 @@ Every face the page offers, each for a new user with nothing saved: the first st
 and the second one show no question or message, and the first keys arrive. A Large
 Screen face turns the drives on, with the default images HDRIVE1.DAT and HDRIVE2.DAT,
 which do not exist. Control on such a face: a foreign file and a disk with a file cut
-off under these names do bring the message. The Lite page has no Large Screen.
+off under these names do bring the message, and that disk stays as it was. The Lite page has no Large Screen.
 """
 import argparse
 import base64
@@ -25,7 +25,7 @@ from test_emu71_drive_write import check, watch
 from test_keys_after_pause import VALUE
 
 READY = "() => { try { return EMU === 'emu71' && Boolean(LITE || globalThis.__emuwebReady) && Boolean(C.docAvail()); } catch (e) { return false; } }"
-FOREIGN = "Disk image HDRIVE%d.DAT could not be opened: it does not hold an HP-71B disk. The file is kept as it is."
+FOREIGN = "Disk image HDRIVE%d.DAT could not be opened. The file is kept as it is."
 
 
 def boxes(page, seconds, close=False):
@@ -100,7 +100,8 @@ def one_face(page, address, face, name):
         put(page, [["HDRIVE1.DAT", image], ["HDRIVE1.DAT.journal", left]])
         load(page, address)
         said = boxes(page, 6, close=True)
-        check(said == [cut.CUT.replace("OLD.dat", "HDRIVE1.DAT"), FOREIGN % 2], f"{name}: control, a file cut off is told of {said}")
+        check(said == [FOREIGN % 1, FOREIGN % 2], f"{name}: control, a disk with a file cut off is refused and told of {said}")
+        check(cut.stored(page, "HDRIVE1.DAT") == bytes(image), f"{name}: control, and that disk is kept as it was")
     return on
 
 

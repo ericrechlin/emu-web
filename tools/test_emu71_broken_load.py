@@ -534,7 +534,7 @@ def paste_broken(how, early=False):
             browser.kill()
             # Chromium can lose a recent localStorage write on a hard kill.
             # Read it before the app can check the sum and update or clear it.
-            browser.ctx.add_init_script(f"globalThis.markBeforeStartup = localStorage.getItem({key!r});")
+            browser.ctx.add_init_script(f"if (location.protocol !== 'about:') globalThis.markBeforeStartup = localStorage.getItem({key!r});")
         else:
             page.close(run_before_unload=True)
         is_old(browser, size, "while text was being pasted", state, early)
