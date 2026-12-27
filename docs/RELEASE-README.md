@@ -134,14 +134,19 @@ The **Reset** button offers **Reset**, which presses the calculator’s reset bu
 - The HP-42S keeps its memory, including the stack.
 - The HP-14B keeps stored numbers and settings. The HP-17B, 17BII, 19BII, 22S and 27S also keep equations.
 
-The top bar starts with the name of the folder (a link to the page above it;
-absent at the root of a server), the model, **Appearance** (faceplate,
-**Lock orientation**, **Virtual LCD delay** for Emu48) and **Rotate** on the
-left; on the right **zoom**, the panels (several can be open; drag a panel's
-left edge to resize it), the theme (Auto, Light, Dark), **Reset**, **Settings**
-(speed: Authentic, the real calculator's speed, 2×, 4× or Maximum; **Allow
-Beep**; saving and opening states) and **Help**. The small triangle hides the
-bar. Each model starts in **Fit (Smart)** and remembers the zoom you
+The small triangle hides or restores the toolbar. If you opened the site
+in a folder, its name links to the page above it. Choose a model, then
+**Appearance** for the faceplate, **Lock orientation** or **Virtual LCD delay**
+on Emu48. **Rotate**, **Zoom** and the model’s tools follow. Several panels
+can be open at once. Drag the left edge of a panel to resize it.
+The last group includes **Theme**, **Keyboard labels**, **Reset**,
+**Internal debugger**, **On top** where supported, **Settings** and **Help**.
+
+In **Settings**, you can use the calculator as you adjust **Speed**
+(1× real time, 2×, 4× or Maximum) and **Play calculator beeps**. You can
+also save and open states here.
+
+Each model starts in **Fit** and remembers the zoom you
 choose for Adaptive, Photo and the HP-71B Large Screen separately. On Adaptive faces, 1× maps
 one square LCD dot to one device pixel, including on high-DPI displays.
 An LCD with rectangular dots uses its smallest whole-pixel aspect ratio at
@@ -150,14 +155,14 @@ where an axis can stay at a whole-pixel pitch. The HP-10B, HP-20S, and HP-21S
 offer quarter-step zoom levels. Adaptive dot-matrix faces snap near preferred
 scales as you drag the resize handle. Hold Ctrl to drag to any proportions.
 
-On dot-matrix screens, **Grid lines between the LCD's dots** are off by
-default. Turn them on in **Appearance** to see fine gaps that scale with
+On dot-matrix screens, **LCD pixel borders** are off by
+default. Turn them on in **Settings** to see fine gaps that scale with
 the dots. This browser remembers your choice. Saved calculators and
 screen copies are unchanged. The HP-10B, HP-20S and HP-21S
 have segment displays and the HP-71B Large Screen uses a separate terminal,
 so the option is hidden there.
 Double-click the handle to return to **Fit (Smart)**,
-the default, which uses the largest preferred zoom that fits. The menu
+which uses the largest preferred zoom that fits. The menu
 includes preferred sizes up to twice the window dimensions for dot-matrix
 faces. Seven-segment preferred sizes fit within the window. Drag the resize
 handle to enlarge the face further and scroll to reach the rest. Photo zoom

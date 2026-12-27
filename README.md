@@ -11,7 +11,7 @@ The website and [emu-web Lite](lite/README.md) use the same Windows emulators as
 
 ## Getting started
 
-Choose a model, then open **Appearance → Faceplate** to switch from Adaptive to Photo. The website downloads each photo when you select it and remembers your choice for that model. Lite uses Adaptive faceplates. On dot-matrix displays, turn on **Grid lines between the LCD's dots** in **Appearance** on the website or **Settings** in Lite. The lines are off by default and don’t affect screen copies.
+Choose a model, then open **Appearance → Faceplate** to switch from Adaptive to Photo. The website downloads each photo when you select it and remembers your choice for that model. Lite uses Adaptive faceplates. On dot-matrix displays, turn on **LCD pixel borders** in **Settings** on the website and in Lite. The lines are off by default and don’t affect screen copies.
 
 ## Keeping your work
 
@@ -162,8 +162,8 @@ gitlinks), and content re-verifiable via `tools/vendor-sources.sh` against
   + WASM guards), `emu-web-bridge.c` (WASM replacement for `emu-jni.c`).
 - `web/` — front-end (`index.html`, `style.css`, `app.js`): Emulator / Model /
   KML menus from the parsed catalogs, per-model sessions, a top bar with
-  Appearance, Reset and Settings dialogs, and side panels (several at once, resizable)
-  with Stack (state and stack operations as applicable per model),
+  Appearance and Reset dialogs, and resizable side panels
+  with Settings, Stack (state and stack operations as applicable per model),
   Printer (82240B paper on IR models), Debugger and Memory (the cores' own
   Emu48-lineage engine: registers, breakpoints, step into/over/out,
   disassembly, memory-map views), Keyboard (the PC keys the KML maps, read

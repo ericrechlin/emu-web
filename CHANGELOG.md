@@ -22,9 +22,10 @@
 
 ### Faceplates, keyboard and display
 
+- You can keep using the calculator while you change its speed or sound in the website’s **Settings** panel. Messages appear below the toolbar, clear of the keys and open tools.
 - On the website and in Lite, choose **On top** to keep the calculator above other windows in browsers that support it. Close the small window to return to the tab. Closing the tab closes the calculator too.
 - In Lite the calculator shows a focus outline only when you reach it with Tab or Shift+Tab. Switching back to the window leaves the outline off.
-- **Grid lines between the LCD's dots** are off by default on dot-matrix displays. Turn them on in **Appearance** on the website or **Settings** in Lite. The browser remembers your choice. Screen copies are unchanged.
+- **LCD pixel borders** are off by default on dot-matrix displays. Turn them on in **Settings** on the website and in Lite. The browser remembers your choice. Screen copies are unchanged.
 - On the website, Fit keeps the whole calculator in a small window when you hide or show the toolbar.
 - At fractional zooms, strokes on the LCD keep an even weight with or without grid lines. Whole-pixel zooms stay sharp.
 - On narrow screens the hint about pressing **No** on the HP 48GX appears below the toolbar.

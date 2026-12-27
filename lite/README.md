@@ -51,7 +51,7 @@ If another tab saved this calculator, choose **Stay here**, then **Save state as
 The calculator fits the window as it resizes. The keyboard toolbar button
 shows the mapped host keys on the face. In Settings, Compact switches to the
 calculator's built-in compact face and remembers the choice for this HTML file.
-On dot-matrix displays, **Grid lines between the LCD's dots** are off by
+On dot-matrix displays, **LCD pixel borders** are off by
 default. Turn them on in **Settings**. Lite remembers your choice for
 this file and leaves screen copies unchanged.
 
@@ -74,10 +74,10 @@ Use `--model` with the packer or the Chromium replay to select a calculator.
 Both commands list the model IDs in `--help`. The finished pages and the replay both work without a server.
 
 A new calculator runs its bundled firmware from reset, using Maximum
-until the native first screen and then Authentic. The calculator handles its
+until the native first screen and then **1× real time**. The calculator handles its
 own recovery, memory-clear and language screens. The emulator's native clock
 uses the host date and time. New Calculator uses the same reset flow at the
-selected speed, with a brief Maximum-speed run when the selection is Authentic.
+selected speed, with a brief Maximum-speed run when the selection is **1× real time**.
 
 When moving a calculator, keep the matching module files, HP-IL disk images and SD card images. The calculator state names its SD card. Download the
 image separately to move it to another browser or computer.
