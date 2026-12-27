@@ -27,7 +27,7 @@ HOOK = """(() => {
   const open = IDBFactory.prototype.open, held = [];
   globalThis.heldOpens = held;
   globalThis.realOpen = name => open.call(indexedDB, name);
-  try { globalThis.silent = sessionStorage.getItem("silent") === "1"; } catch { globalThis.silent = false; }
+  try { globalThis.silent = localStorage.getItem("test-silent") === "1"; } catch { globalThis.silent = false; }
   globalThis.answer = () => { globalThis.silent = false; held.splice(0).forEach(go => go()); };
   IDBFactory.prototype.open = function (...args) {
     if (!globalThis.silent || !String(args[0]).endsWith("/persist")) return open.apply(this, args);
@@ -65,8 +65,9 @@ FILES = """async () => { const out = {};
 
 def silent_start(page):
     """The message comes, no calculator runs, and what is stored stays as it is."""
-    page.evaluate("sessionStorage.setItem('silent', '1')")
+    page.evaluate("localStorage.setItem('test-silent', '1')")
     page.reload(wait_until="domcontentloaded")
+    assert page.evaluate("globalThis.silent"), "VOID: the storage is not silent"
     wait_condition(page, RINGS, timeout=10000)
     before = page.evaluate(FILES)
     assert before, "VOID: nothing is stored"
@@ -85,7 +86,7 @@ def said(page, before):
 
 
 def again(page):
-    page.evaluate("sessionStorage.removeItem('silent')")
+    page.evaluate("localStorage.removeItem('test-silent')")
     with page.expect_navigation(wait_until="domcontentloaded"):
         page.locator("#face-failed button", has_text="Try again").click(timeout=5000)
 
@@ -126,7 +127,7 @@ def run(browser, address, case):
         if case == "never":
             again(page)
         else:
-            page.evaluate("() => { sessionStorage.removeItem('silent'); answer(); }")
+            page.evaluate("() => { localStorage.removeItem('test-silent'); answer(); }")
     back(page, "123")
     assert not errors, f"page errors: {errors}"
     ctx.close()
