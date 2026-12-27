@@ -427,9 +427,10 @@ html:not(.web) #side-pane.printer-resized:not(.collapsed):has(#tab-printer.activ
 .web #help-menu .docs-sub { margin-left: 12px; }
 .web #help-menu hr { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
 .web label.speed-list { display: none; }
-.web .speed-control { display: grid; grid-template-columns: auto 1fr 5.5em; align-items: center; gap: .75rem;
+.web .speed-control { display: grid; grid-template-columns: auto minmax(3rem, 1fr) 6.5em; align-items: center; gap: .5rem;
   margin: .65rem 0; color: var(--text); font-size: inherit; }
 .web .speed-control input { min-width: 0; }
+.web .speed-control output { text-align: right; }
 .web dialog .tab { padding: 0; }
 .web #b-home[hidden] { display: none; }
 .web #b-home { max-width: 12em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

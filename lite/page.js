@@ -43,7 +43,6 @@
   frame.append(labels);
   const controlBox = $("lite-settings-controls");
   const speed = $("speed").parentElement;
-  speed.firstChild.textContent = "Speed ";
   controlBox.insertBefore(speed, $("compact-row"));
   controlBox.append($("grid-label"));
   const tools = $("lite-tools");

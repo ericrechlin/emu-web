@@ -6643,7 +6643,7 @@ function wireUI() {
     const v = speedChoice($("speed").value);
     cc("emuSetSpeed", null, ["number"], [v]);
     writePref("speed", v);
-    if (!LITE) status(v > 1 ? `${v}× calculator speed` : v ? "authentic calculator speed" : "maximum speed");
+    if (!LITE) status("Speed: " + $("speed-value").textContent);
   };
   $("lcd-delay").onchange = () => {
     writePref("lcdDelay", $("lcd-delay").checked ? "1" : "0");

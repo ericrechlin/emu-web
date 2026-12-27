@@ -585,12 +585,12 @@
 </dialog>
 <div id="tab-settings" class="tab">
   <label class="speed-control" for="speed-range">Speed
-    <input type="range" id="speed-range" min="0" max="3" step="1" value="0" title="Authentic runs at the real calculator's speed, 2× and 4× that many times as fast; Maximum runs as fast as this computer can">
-    <output id="speed-value" for="speed-range">Authentic</output></label>
+    <input type="range" id="speed-range" min="0" max="3" step="1" value="0" title="1× real time is the speed of the original calculator. Maximum runs as fast as this computer can.">
+    <output id="speed-value" for="speed-range">1× real time</output></label>
 <!-- END HOSTED ONLY -->
-  <label class="field speed-list">speed
-    <select id="speed" title="Authentic runs at the real calculator's speed, 2× and 4× that many times as fast; Maximum runs as fast as this computer can">
-      <option value="1">Authentic</option>
+  <label class="field speed-list">Speed
+    <select id="speed" title="1× real time is the speed of the original calculator. Maximum runs as fast as this computer can.">
+      <option value="1">1× real time</option>
 <!-- BEGIN HOSTED ONLY -->
       <option value="2">2×</option>
       <option value="4">4×</option>
@@ -600,7 +600,7 @@
   </label>
 <!-- BEGIN HOSTED ONLY -->
   <label class="check" title="A press in the gap between two keys reaches the nearer one"><input type="checkbox" id="expand-keys" checked> Expand key hit areas</label>
-  <label class="check" id="beep-label" hidden><input type="checkbox" id="b-sound"> Allow beep</label>
+  <label class="check" id="beep-label" hidden><input type="checkbox" id="b-sound"> Play calculator beeps</label>
 <!-- END HOSTED ONLY -->
   <div class="row">
     <button id="b-save" disabled>Save state as</button>

@@ -775,7 +775,9 @@ def desktop_and_phone(browser, name, size):
     check(page.evaluate("document.activeElement.id === 'speed-range'"), f"{where}: slider keeps keyboard focus")
     page.keyboard.press("ArrowLeft")
     beep = page.locator("#b-sound")
-    check(beep.is_visible(), f"{where}: Allow beep on a model with a beeper")
+    check(beep.is_visible(), f"{where}: Play calculator beeps on a model with a beeper")
+    check(page.inner_text("#beep-label").strip() == "Play calculator beeps" and
+          page.inner_text("#speed-value") == "1× real time", f"{where}: sound and speed labels")
     with page.expect_download() as download:
         page.click("#b-save")
     check(download.value.suggested_filename.startswith("state."), f"{where}: Save state as downloads")
@@ -886,9 +888,9 @@ def speed_and_reset(browser, name):
             if fits:
                 break
         check(fits, f"{name} {model}: 2x and 4x run {ratios[0]:.2f} and {ratios[1]:.2f} times authentic {figures}"
-              + ("" if throttled else ": unthrottled at Authentic in all four tries"))
+              + ("" if throttled else ": unthrottled at 1× real time in all four tries"))
         rate(page, "1")
-        check(page.evaluate("Mod._emuGetSpeed()") == 1, f"{name} {model}: back to Authentic")
+        check(page.evaluate("Mod._emuGetSpeed()") == 1, f"{name} {model}: back to 1× real time")
     # Reset keeps the memory; the stack survives it.
     page.close()
     page = context.new_page()
@@ -1029,13 +1031,13 @@ def per_model(browser, name):
             check(all(page.locator(i).is_visible() for i in ("#b-load", "#b-lif-out", "#b-copy")),
                   f"{name} {model}: Files has load, export and copy")
         page.click("#b-settings")
-        check(page.locator("#b-sound").is_visible() == beeper, f"{name} {model}: Allow beep shown is {beeper}")
+        check(page.locator("#b-sound").is_visible() == beeper, f"{name} {model}: Play calculator beeps shown is {beeper}")
         if beeper:
             page.locator("#b-sound").uncheck()
             page.reload()
             ready(page)
             check(page.is_visible("#tab-settings"), f"{name} {model}: Settings stays open after reload")
-            check(not page.locator("#b-sound").is_checked(), f"{name} {model}: Allow beep is remembered")
+            check(not page.locator("#b-sound").is_checked(), f"{name} {model}: Play calculator beeps is remembered")
             page.locator("#b-sound").check()
         page.locator("#speed-range").press("Escape")
     check(not errors, f"{name}: no page errors {errors[:3]}")
