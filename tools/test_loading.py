@@ -292,6 +292,67 @@ def slow_pages(browser, folder):
         page.context.close()
 
 
+def retry_input(browser, folder, pictures):
+    """Retry must save the calculator as it stands when Try again is pressed."""
+    server = SlowServer(folder, 5000000)
+    page = fresh(browser)
+    page.goto(server.base + "#17BII")
+    page.wait_for_function(READY)
+
+    def display():
+        page.wait_for_function("Mod._emuIsAsleep()")
+        return page.evaluate("""async () => {
+          await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+          const {x, y, width, height} = lcdMatrix;
+          const image = document.createElement("canvas");
+          image.width = width;
+          image.height = height;
+          image.getContext("2d").drawImage(canvas, x, y, width, height, 0, 0, width, height);
+          return image.toDataURL();
+        }""")
+
+    # Keep the idle save out of the way. Only a switch can save the number.
+    page.wait_for_function("!regularSave.running")
+    page.evaluate("regularSave.running = true")
+    page.focus("#screen")
+    for key in ("F2", "Delete", "5", "="):
+        page.keyboard.press(key, delay=120)
+    first = display()
+    server.refuse = r"real27s.*\.face"
+    page.select_option("#calc", "emu42/27S")
+    check_failure(page, "retry-27s", r"\.face could not be loaded \(HTTP 503\)", BOTH, pictures)
+    server.refuse = None
+    page.focus("#screen")
+    for key in ("Delete", "7", "="):
+        page.keyboard.press(key, delay=120)
+    saved = display()
+    check("17BII accepts 7 while the failure is visible", saved != first)
+    picture(page, pictures, "retry-7")
+
+    held = []
+    page.route(re.compile(r"real27s.*\.face"), lambda route: held.append(route))
+    page.locator("#face-failed button").first.click()
+    page.wait_for_function(RING)
+    deadline = time.monotonic() + 30
+    while not held and time.monotonic() < deadline and not page.errors:
+        page.wait_for_timeout(50)
+    assert held and page.evaluate(running("17BII")), "the retry did not reach the 27S download"
+    page.keyboard.down("8")
+    accepted = page.evaluate("heldKeys.size")
+    page.keyboard.up("8")
+    for route in held:
+        route.continue_()
+    page.wait_for_function("() => " + running("27S"))
+    page.select_option("#calc", "emu42/17BII")
+    page.wait_for_function("() => " + running("17BII"))
+    returned = display()
+    picture(page, pictures, "retry-return")
+    print("Retry accepted a late key:", bool(accepted), "returned to 7:", returned == saved, flush=True)
+    check("the retry protected the outgoing 17BII and saved its 7", not accepted and returned == saved)
+    assert not page.errors, page.errors
+    page.context.close()
+
+
 def late(browser, folder):
     """The answer to a choice that another one has replaced: no message, no ring."""
     server = SlowServer(folder, 5000000)
@@ -572,6 +633,7 @@ def main():
             if args.part in (None, "changes"):
                 site(browser, SlowServer(args.web), args.pictures)
                 late(browser, args.web)
+                retry_input(browser, args.web, args.pictures)
             if args.part in (None, "starts"):
                 starts(browser, SlowServer(args.web), args.pictures)
             if args.part in (None, "slow"):

@@ -96,6 +96,9 @@ def one_message_at_a_time(page, name):
 
 def pictures(page):
     """The calculator's pictures over a second and a half: its cursor blinks."""
+    # Fit uses the space below the Paste message. Compare the two
+    # renderings at the same size, once the message has gone away.
+    page.locator("#status-line").wait_for(state="hidden", timeout=10000)
     seen = set()
     for _ in range(8):
         seen.add(page.locator("#screen").screenshot())

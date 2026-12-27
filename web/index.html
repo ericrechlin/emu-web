@@ -54,7 +54,12 @@
       box.append(text);
       button("Try again", () => location.reload());
       if (running) button("Dismiss", () => { dismissed = true; close(); });
-      document.body.append(box);
+      if (running) {
+        box.style.position = "static";
+        box.style.maxHeight = "25dvh";
+        box.style.overflow = "auto";
+        document.getElementById("notices").append(box);
+      } else document.body.append(box);
       if (ring && !goesOn) ring.style.display = "none";
     };
     setInterval(() => {
@@ -124,7 +129,6 @@
 </style>
 </head>
 <body>
-<div id="memory-recovery-toast" role="status"></div>
 <header id="topbar">
 <!-- BEGIN HOSTED ONLY -->
   <button id="b-collapse" class="tool" type="button" aria-label="Collapse header" title="Collapse header"></button>
@@ -187,6 +191,9 @@
 </header>
 <!-- BEGIN HOSTED ONLY -->
 <button id="b-expand" class="tool" type="button" aria-label="Restore header" title="Restore header" hidden></button>
+<div id="notices">
+  <div id="memory-recovery-toast" role="status"></div>
+</div>
 <!-- END HOSTED ONLY -->
 <main>
   <section id="calc-pane">
@@ -210,6 +217,10 @@
         // calculator that still runs can be gone back to with Dismiss.
         const failedFace = document.getElementById("face-frame");
         function faceFailed(message, retry, running) {
+          // BEGIN HOSTED ONLY
+          // The last error may still be in the notice row.
+          faceRecovered();
+          // END HOSTED ONLY
           const frame = failedFace, box = frame.querySelector("#face-failed");
           const [again, dismiss] = box.querySelectorAll("button");
           frame.querySelector("#face-loading").hidden = true;
@@ -219,11 +230,24 @@
           again.hidden = retry === null;
           dismiss.hidden = !running;
           const close = () => { faceRecovered(); frame.querySelector("#screen").focus(); };
+          // BEGIN HOSTED ONLY
+          if (running && retry) {
+            const action = retry;
+            retry = () => replacingCalculator(action);
+          }
+          // END HOSTED ONLY
           again.onclick = retry ? () => { close(); retry(); } : () => location.reload();
           dismiss.onclick = close;
+          // BEGIN HOSTED ONLY
+          if (running) frame.ownerDocument.getElementById("notices").append(box);
+          // END HOSTED ONLY
           box.hidden = false;
         }
         function faceRecovered() {
+          // BEGIN HOSTED ONLY
+          const notice = failedFace.ownerDocument.querySelector("#notices > #face-failed");
+          if (notice) failedFace.append(notice);
+          // END HOSTED ONLY
           failedFace.querySelector("#face-failed").hidden = true;
           failedFace.removeAttribute("data-failed");
         }

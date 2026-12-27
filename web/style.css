@@ -373,7 +373,6 @@ html:not(.web) #side-pane.printer-resized:not(.collapsed):has(#tab-printer.activ
     --safe-bottom: env(safe-area-inset-bottom, 0px);
     padding: var(--safe-top) env(safe-area-inset-right, 0px) var(--safe-bottom) env(safe-area-inset-left, 0px);
   }
-  .web body #status-line { top: var(--safe-top); }
 }
 .web :is(button, a, input, select, textarea, summary):focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .web :is(button, select):hover { border-color: var(--border); }
@@ -463,15 +462,20 @@ html:not(.web) #side-pane.printer-resized:not(.collapsed):has(#tab-printer.activ
 .web #coi-help { margin: auto; }
 .web #coi-help:not([hidden]) ~ #side-pane { display: none; }
 
-/* Messages pop up at the top */
-.web #status-line { position: fixed; z-index: 10; top: 0; left: 50%; transform: translate(-50%, 0);
-  display: flex; align-items: center; gap: .5rem; width: max-content; max-width: calc(100vw - 2rem);
-  min-height: 0; padding: .5rem .8rem; border-radius: 0 0 .45rem .45rem; background: #25282d; color: #fff;
-  box-shadow: 0 2px 8px #0005; font-size: .875rem; transition: transform 180ms ease-out; }
-.web #status-line:not(.shown) { transform: translate(-50%, -150%); visibility: hidden; }
+/* Give notices their own row. A long warning scrolls within it, leaving
+   the calculator, open tools and toolbar clear. */
+.web #notices { flex: none; min-width: 0; max-height: 30dvh; overflow: auto; }
+.web #notices #face-failed:not([hidden]) { position: static; transform: none; margin: auto; max-width: 100%; }
+.web #memory-recovery-toast, .web #status-line {
+  position: static; transform: none; transition: none; box-shadow: none; pointer-events: auto;
+  width: max-content; min-height: 0; max-width: 100%; max-height: 23dvh; overflow: auto;
+  margin: 0 auto; padding: min(.5rem, 2dvh) .8rem; border-radius: 0 0 .45rem .45rem;
+  background: #25282d; color: #fff; font-size: .875rem; overflow-wrap: anywhere; }
+.web #status-line { display: flex; align-items: start; gap: .5rem; }
+.web #memory-recovery-toast:not(.visible), .web #status-line:not(.shown) { display: none; }
+.web #status { min-width: 0; }
 .web #status-line a { color: #a9d1ff; }
-.web #status-line button { color: #fff; background: transparent; border-color: #777; }
-@media (prefers-reduced-motion: reduce) { .web #status-line { transition: none; } }
+.web #status-line button { position: sticky; top: 0; flex: none; color: #fff; background: #25282d; border-color: #999; }
 
 /* Side panels */
 .web #side-pane { flex: none; flex-direction: row; box-sizing: border-box; min-width: 0; min-height: 0;
@@ -517,12 +521,10 @@ html:not(.web) #side-pane.printer-resized:not(.collapsed):has(#tab-printer.activ
 .web .field select { min-width: 0; max-width: 100%; }
 
 @media (max-width: 719px) {
-  .web body { height: auto; min-height: 100dvh; overflow: auto; }
-  .web main { display: block; flex: none; }
-  .web #calc-pane { height: calc(100dvh - var(--header-height, 0px) - var(--safe-top, 0px) - var(--safe-bottom, 0px)); }
+  .web main { display: block; overflow: auto; }
+  .web #calc-pane { height: 100%; }
   .web #side-pane { flex-direction: column; }
-  .web main:has(#tab-settings.active) { display: flex; flex-direction: column;
-    height: calc(100dvh - var(--header-height, 0px) - var(--safe-top, 0px) - var(--safe-bottom, 0px)); }
+  .web main:has(#tab-settings.active) { display: flex; flex-direction: column; }
   .web #side-pane:has(#tab-settings.active) { max-height: 55%; overflow: auto; }
   .web #side-pane:has(#tab-settings.active) .side-panel { max-height: 100%; }
   .web .side-panel { width: 100% !important; border-left: 0; border-top: 1px solid var(--border); }
@@ -556,7 +558,7 @@ html:not(.web) #side-pane.printer-resized:not(.collapsed):has(#tab-printer.activ
 .web #tabs button.paused { position: relative; }
 .web #tabs button.paused::after { content: ""; position: absolute; top: .2rem; right: .2rem; width: .5rem;
   height: .5rem; border-radius: 50%; background: #d8572a; }
-.web dialog #status-line { z-index: 20; }
+.web dialog #status-line { margin: .5rem auto 0; border-radius: .45rem; }
 .web #portdlg { width: min(60rem, calc(100vw - 2rem)); max-width: none; box-sizing: border-box; }
 .web #port-table select { max-width: 100%; }
 @media (max-width: 719px) {

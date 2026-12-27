@@ -2944,6 +2944,9 @@ async function startModel(entry) {
       || catalog.find((e) => e.kml === kml && e.modelId === entry.modelId) || entry;
     const staged = await stageKml(saved);
     if (gen !== loadGen) return false;
+    // BEGIN HOSTED ONLY
+    if (!LITE && staged !== true) return modelLoadFailed(staged, entry);
+    // END HOSTED ONLY
     if (staged !== true) return loadFailed(staged, () => startModel(entry));
     const restored = HAS_PORTS ? Mod.FS.readFile(path) : null;
     // Another HP-71B tab may still be typing the program. Its pre-load
@@ -3068,6 +3071,9 @@ async function newCalculator(entry, gen = ++loadGen, { manual = false } = {}) {
   startedLast = entry;
   const staged = await stageKml(entry);
   if (gen !== loadGen) return false;
+  // BEGIN HOSTED ONLY
+  if (!LITE && staged !== true) return modelLoadFailed(staged, entry, manual);
+  // END HOSTED ONLY
   if (staged !== true) return loadFailed(staged, () => newCalculator(entry, undefined, { manual }));
   drainPrinter();
   showStartupToast();
@@ -3138,6 +3144,9 @@ async function changeFace(entry) {
   releaseHeldKeys();
   const staged = await stageKml(entry);
   if (gen !== loadGen) return false;
+  // BEGIN HOSTED ONLY
+  if (!LITE && staged !== true) return modelLoadFailed(staged, entry);
+  // END HOSTED ONLY
   if (staged !== true) return loadFailed(staged, () => changeFace(entry));
   const hpilPort = () => HAS_PORTS ? portContents().findIndex((mods) => mods.some((m) => m.type === "HPIL")) : -1;
   const hpilBefore = hpilPort();
@@ -5645,13 +5654,11 @@ function status(t, error = false) {
 
 // BEGIN HOSTED ONLY
 // A modal dialog covers the page: messages move into it while it is open.
-let statusHome = null;
 function placeStatus() {
   if (LITE) return;
   const line = $("status-line");
   if (!line?.parentNode) return;
-  statusHome ??= line.parentNode;
-  const host = [...surface.document.querySelectorAll("dialog")].filter((d) => d.open).at(-1) || statusHome;
+  const host = [...surface.document.querySelectorAll("dialog")].filter((d) => d.open).at(-1) || $("notices");
   if (line.parentNode !== host) host.append(line);
 }
 if (!LITE) onDocument("close", () => placeStatus(), true);
@@ -6460,10 +6467,11 @@ function applyTheme(choice) {
   $("b-theme").title = name;
 }
 
-// Messages pop up at the top. The text stays in #status for screen readers
-// and tests after the pop-up leaves.
+// The message row sits between the toolbar and the calculator. Keep the
+// text in #status when the row closes.
 let toastTimer;
 function wireMessages() {
+  placeStatus();
   const line = $("status-line"), text = $("status");
   const dismiss = document.createElement("button");
   dismiss.type = "button";
@@ -6480,6 +6488,7 @@ function wireMessages() {
     // Said where the calculator is already.
     if (error && !$("face-failed").hidden) { hide(); return; }
     line.classList.add("shown");
+    line.scrollTop = 0;
     $("memory-recovery-toast").classList.remove("visible");
     // A link to use, or a held key, stays.
     if (!text.querySelector("a") && !message.startsWith("key held"))
@@ -6522,6 +6531,16 @@ async function replacingCalculator(action) {
   canvas.closest("main").inert = true;
   try { return await action(); }
   finally { if (pendingReplacements.delete(pending) && !pendingReplacements.size) allowInput(); }
+}
+
+// The previous calculator stayed usable while Try again was showing.
+// Repeat the selection, including its save or its reset question, instead
+// of retrying the file load with an old snapshot or old permission.
+function modelLoadFailed(message, entry, manual = false) {
+  return loadFailed(message, () => {
+    if (manual && currentModel?.kml === entry.kml) return $("b-new").onclick();
+    return selectKml(entry.kml);
+  });
 }
 
 function wireTopBar() {

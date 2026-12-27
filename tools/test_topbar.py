@@ -881,7 +881,7 @@ def desktop_and_phone(browser, name, size):
         page.keyboard.press("Escape")
         check(not page.locator("#confirmdlg").is_visible(), f"{where}: {kind} can be cancelled")
 
-    # A message pops up at the top and leaves; its text stays for readers.
+    # The message has a row below the tools. Its text remains after dismissal.
     page.click("#b-reset")
     page.click("#b-new")
     page.keyboard.press("Escape")
@@ -892,10 +892,30 @@ def desktop_and_phone(browser, name, size):
     check(page.text_content("#status") == message and page.locator(line).is_visible(),
           f"{where}: a message pops up")
     time.sleep(.4)
-    box = page.locator(line).bounding_box()
-    check(box["y"] <= 1, f"{where}: at the top ({box['y']})")
+    def clear_of_controls(selector):
+        return page.evaluate("""selector => {
+          const box = document.querySelector(selector).getBoundingClientRect();
+          return box.height > 0 && box.top >= document.querySelector('header').getBoundingClientRect().bottom - .5
+            && box.bottom <= document.querySelector('main').getBoundingClientRect().top + .5
+            && box.left >= 0 && box.right <= innerWidth;
+        }""", selector)
+    check(clear_of_controls(line), f"{where}: between toolbar and calculator")
     page.wait_for_selector(line, state="hidden", timeout=8000)
     check(page.text_content("#status") == message, f"{where}: and leaves")
+    page.click("#b-settings")
+    page.evaluate("status('A long notice while changing the speed. '.repeat(15), true)")
+    page.wait_for_selector(line + ".shown")
+    check(clear_of_controls(line) and page.is_visible("#tab-settings"), f"{where}: long warning leaves tools clear")
+    page.locator(line).get_by_text("Dismiss", exact=True).click()
+    check(not page.is_visible(line), f"{where}: warning dismissed")
+    page.evaluate("showStartupToast('Calculator reset. Press No to start a fresh calculator.')")
+    check(clear_of_controls("#memory-recovery-toast"), f"{where}: startup notice leaves keys and tools clear")
+    page.evaluate("showStartupToast()")
+    page.evaluate("faceFailed('Could not switch calculators', () => {}, true)")
+    check(clear_of_controls("#face-failed"), f"{where}: switch failure leaves running calculator clear")
+    page.locator("#face-failed").get_by_text("Dismiss", exact=True).click()
+    check(not page.is_visible("#face-failed"), f"{where}: switch failure dismissed")
+    page.click(close("settings"))
 
     # Theme: Auto, Light, Dark, remembered.
     def background():
