@@ -69,11 +69,15 @@ def apply_cards(page):
 OPEN_CARDS = """if (!LITE) $("b-cards").click(); else if (!$("cardsdlg").open) $("stack-link").click();"""
 
 
+ASKED = """() => { const dialog = document.getElementById("confirmdlg"); return Boolean(dialog?.open && dialog.textContent.includes("did not start last time")); }"""
+
+
 class Tabs:
     def __init__(self, browser, base):
         self.ctx = browser if hasattr(browser, "new_page") and not hasattr(browser, "new_context") else browser.new_context(viewport=dict(width=1200, height=900))
         self.ctx.add_init_script(TOLD)
         self.base, self.errors, self.naming = base, [], 0
+        self.killed, self.asked = False, 0
 
     def open(self, model, soon=False):
         """soon: do not wait for the end of the start."""
@@ -81,8 +85,16 @@ class Tabs:
         page.on("pageerror", lambda error: self.errors.append(str(error)[:200]))
         lite = self.base.startswith("file:")
         page.goto(f"{self.base}/{model}.html" if lite else f"{self.base}#{model}", wait_until="domcontentloaded")
-        wait_condition(page, """([id, lite]) => { try { return (lite || globalThis.__emuwebReady) && C.docAvail() && currentModel?.modelId.toLowerCase() === id; }
-            catch (e) { return false; } }""", arg=[model, lite], timeout=120000)
+        started = """([id, lite]) => { try { return (lite || globalThis.__emuwebReady) && C.docAvail() && currentModel?.modelId.toLowerCase() === id; }
+            catch (e) { return false; } }"""
+        wait_condition(page, f"arg => ({started})(arg) || ({ASKED})()", arg=[model, lite], timeout=120000)
+        if page.evaluate(ASKED):
+            # The page notes a start and takes the note back once the calculator runs. A browser
+            # that is killed may not have stored that yet, so the next visit asks.
+            assert self.killed, "the page says that the calculator did not start, and the browser was not killed"
+            self.asked += 1
+            page.locator("#confirm-cancel", has_text="Resume anyway").click()
+            wait_condition(page, started, arg=[model, lite], timeout=120000)
         page.wait_for_timeout(1000)
         if soon:
             return page

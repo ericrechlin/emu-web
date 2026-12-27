@@ -99,6 +99,7 @@ class Browser:
         for name in ("SingletonLock", "SingletonCookie", "SingletonSocket", "lock", ".parentlock"):
             Path(self.profile, name).unlink(missing_ok=True)
         self.start()
+        self.tabs.killed = True
 
     def end(self):
         try:
@@ -215,7 +216,15 @@ def half(browser, rounds):
         seen.append("new" if got == new else "old")
         old = got
         settled(page)
-    print(f"      killed during the save, found: {seen}", flush=True)
+    # The note of the start is still there, as when the browser was killed before it stored the removal.
+    page.evaluate("""() => writePref(RESUME_GUARD, JSON.stringify({ modelId: "48GX", t: Date.now(), owner: "gone" }))""")
+    page.close()
+    asked = browser.tabs.asked
+    page = browser.tabs.open("48gx")
+    assert browser.tabs.asked == asked + 1, "the page did not ask"
+    got = value(page), page.evaluate("""() => { const file = cardsInfo().port2.file; return file && Mod.FS.stat(file).size; }""")
+    assert got == (old, 4096 * 2048), f"after Resume anyway: {got}, not {old} and the card"
+    print(f"      killed during the save, found: {seen}; asked whether to resume: {asked} after the last kill, then once on purpose", flush=True)
 
 
 def counted(page, seconds):
