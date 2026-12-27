@@ -396,7 +396,12 @@ def pack(name, output):
     notices = lite_entries(family, (Path(path).name for path in files), roms)
     for filename in dict.fromkeys(lite_stored(notices).values()):
         add(f"notices/{filename}", notices[filename][1])
-    web_app = lite_script(text(WEB / "app.js"))
+    # Lite cannot switch families. Only the HP-71B calls the program loader
+    # and its multiline paste routines. The website keeps all families.
+    web_app = text(WEB / "app.js")
+    if family != "emu71":
+        web_app = re.sub(r"// BEGIN EMU71 ONLY\n.*?// END EMU71 ONLY\n", "", web_app, flags=re.S)
+    web_app = lite_script(web_app)
     add("scripts/engine.js", text(engine.with_suffix(".js")).replace("/home/web_user", "/web_user").encode())
     add("scripts/page.js", (lite_script(text(WEB / "sha256.js")) + "\n" + lite_script(text(HERE / "page.js"))).encode())
     add("scripts/app.js", web_app.encode())

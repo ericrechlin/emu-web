@@ -58,7 +58,12 @@ def main():
                 want = "emu-web Lite" if page.stem == "index" else f"{names[page.stem]} — emu-web"
                 if f"<title>{want}</title>" not in source:
                     raise ValueError(f"{page.name}: its title is not {want}")
-                for text in [source] + (unpacked(source) if page.stem != "index" else []):
+                scripts = unpacked(source) if page.stem != "index" else []
+                for name in ("loadPrograms", "paste71"):
+                    found = any(f"async function {name}(" in text for text in scripts)
+                    if found != (page.stem == "71b"):
+                        raise ValueError(f"{page.name}: only the HP-71B should carry {name}")
+                for text in [source] + scripts:
                     if WEB_CLASS.search(text):
                         raise ValueError(f"{page.name}: gives an element the web class: {WEB_CLASS.search(text)[0]}")
             except ValueError as error:
