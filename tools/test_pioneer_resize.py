@@ -4,6 +4,7 @@
 import argparse
 import json
 from pathlib import Path
+import time
 
 from playwright.sync_api import sync_playwright
 
@@ -57,7 +58,16 @@ def exercise(browser, url, initial, dpr, offline):
                 page.keyboard.up(key)
             page.wait_for_timeout(150)
             page.wait_for_function("() => Mod._emuIsAsleep() === 1", polling=50)
-        initial_state = page.evaluate(SNAPSHOT, MARKS)
+        # On a busy host the released key can still be drawn as pressed. The
+        # picture must stay the same for a second before it counts.
+        initial_state, until = page.evaluate(SNAPSHOT, MARKS), time.monotonic() + 20
+        while True:
+            page.wait_for_timeout(1000)
+            now = page.evaluate(SNAPSHOT, MARKS)
+            if now == initial_state:
+                break
+            assert time.monotonic() < until, (url, "the picture does not settle", initial_state, now)
+            initial_state = now
         if initial == LARGE:
             return initial_state
         page.set_viewport_size(LARGE)

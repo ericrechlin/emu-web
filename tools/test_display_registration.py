@@ -42,7 +42,8 @@ SNAPSHOT = """async ([art, nameplateModel]) => {
   const keys = [...faceButtonRects()].sort((a, b) => a[0] - b[0]);
   const bounds = canvas.getBoundingClientRect();
   const overlay = lcdCanvas.getBoundingClientRect();
-  const result = {size, lcd, ann, keys, matrix: lcdMatrix,
+  const cells = gridLayout && [gridLayout.x, gridLayout.y, gridLayout.width, gridLayout.height];
+  const result = {size, lcd, ann, keys, matrix: lcdMatrix, cells,
                   css: [bounds.width, bounds.height], dpr: devicePixelRatio,
                   snap: lcdCanvas.hidden ? null : [
                     overlay.left - bounds.left, overlay.top - bounds.top,
@@ -115,7 +116,12 @@ def compare(actual, expected):
     dpr = actual["dpr"]
     assert sx > 0 and sy > 0 and abs(sx - sy) * max(expected["size"]) * dpr <= 1, actual["css"]
     if actual["snap"] is not None:
-        projected = [v * s for v, s in zip(expected["lcd"], (sx, sy, sx, sy))]
+        # The layer over the LCD covers the dot cells, with and without the
+        # borders between them. They must lie inside the LCD of Test 10.
+        area = actual["cells"] or expected["lcd"]
+        x, y, w, h = expected["lcd"]
+        assert x <= area[0] and y <= area[1] and area[0] + area[2] <= x + w and area[1] + area[3] <= y + h, (area, expected["lcd"])
+        projected = [v * s for v, s in zip(area, (sx, sy, sx, sy))]
         errors = [abs(a - b) * dpr for a, b in zip(actual["snap"], projected)]
         assert max(errors) <= 1, (actual["snap"], projected, errors)
 
@@ -161,8 +167,7 @@ def cache_hit(page):
 
 
 def check_faces(page, args, model, full, expected, density):
-    # Test 10 projects the full native rectangle in snapped zooms. The separate
-    # grid test checks the overlay that covers just the dot cells.
+    # The separate grid test checks the borders between the dots.
     page.evaluate("""() => {
         const grid = document.getElementById("lcd-grid");
         if (grid?.checked) grid.click();
