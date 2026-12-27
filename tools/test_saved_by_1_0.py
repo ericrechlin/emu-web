@@ -52,6 +52,11 @@ MODELS = {"emu42": "10B 14B 17B 17BII 19BII 20S 21S 22S 27S 28S 32S 32SII 42S", 
           "emu48": "38G 39G 39g+ 39gs 40G 40gs 48G 48GX 48SX 48gII 49G 49g+ 50g"}
 
 
+# 1.0 is looked at longer than the new version. A phase of the cursor that is missed in 1.0
+# would count as a display that only the new version shows.
+OLD_LOOK = 12
+
+
 def displays(page, seconds):
     """Every display that stands in that time; a cursor may blink. A display
     counts when three looks in a row show it: none of them can be half drawn."""
@@ -67,12 +72,12 @@ def displays(page, seconds):
     return seen
 
 
-def go_on(page):
+def go_on(page, seconds=4):
     """One more digit: the displays after it show that the number typed is there and a key works."""
     page.locator("#screen").focus()
     page.keyboard.press("7", delay=160)
     page.wait_for_timeout(900)
-    return displays(page, 4)
+    return displays(page, seconds)
 
 
 def open_state(page, state):
@@ -84,10 +89,10 @@ def open_state(page, state):
 
 def check(page, was, report, what):
     """The display 1.0 left, and after one more digit the one that 1.0 shows."""
-    extra = displays(page, 4) - was["shown"]
-    report(not extra, what, len(extra))
-    extra = go_on(page) - was["next"]
-    report(not extra, f"{what}, one more digit", len(extra))
+    for now, old, text in ((displays(page, 4), was["shown"], what), (go_on(page), was["next"], f"{what}, one more digit")):
+        if now - old:
+            print(f"  {text}: displays {sorted(now)}, in 1.0 {sorted(old)}", flush=True)
+        report(not now - old, text, len(now - old))
 
 
 def use(page):
@@ -200,7 +205,7 @@ def hosted(playwright, args, family, port, report):
             with page.expect_download() as download:
                 page.evaluate("$('b-save').click()")
             state = Path(download.value.path()).read_bytes()
-            old[value] = dict(shown=displays(page, 4), kml=page.evaluate("currentModel.kml"), state=state,
+            old[value] = dict(shown=displays(page, OLD_LOOK), kml=page.evaluate("currentModel.kml"), state=state,
                               cards=page.evaluate(CARDS))
         page.wait_for_timeout(500)
         files, prefs = page.evaluate(FILES), page.evaluate(PREFS)
@@ -213,7 +218,7 @@ def hosted(playwright, args, family, port, report):
             for value in models:
                 open_state(page, old[value]["state"])
                 ready(page, value.split("/")[1])
-                old[value]["next"] = go_on(page)
+                old[value]["next"] = go_on(page, OLD_LOOK)
                 assert not old[value]["next"] & old[value]["shown"], f"{value}: the digit changes nothing in 1.0"
         site.stop()
 
@@ -495,7 +500,7 @@ def lite(playwright, args, name, report):
         with page.expect_download() as download:
             page.evaluate("$('b-save').click()")
         state = Path(download.value.path()).read_bytes()
-        was = dict(shown=displays(page, 4))
+        was = dict(shown=displays(page, OLD_LOOK))
         page.close(run_before_unload=True)
         ctx.close()
         with kind.launch() as browser:
@@ -504,7 +509,7 @@ def lite(playwright, args, name, report):
             ready(page)
             page.wait_for_timeout(2000)
             open_state(page, state)
-            was["next"] = go_on(page)
+            was["next"] = go_on(page, OLD_LOOK)
             assert not was["next"] & was["shown"], "the digit changes nothing in 1.0"
         shutil.copy(args.new / name, place / name)
         ctx = kind.launch_persistent_context(str(place / "profile"), **options)
