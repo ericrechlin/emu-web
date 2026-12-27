@@ -71,6 +71,9 @@ function fixture(globals = {}) {
       return Promise.resolve(typeof body === 'function' ? body() : body).then(b => response({ok: true, status: 200,
         json: async () => b, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)}));
     }});
+  Object.assign(context.window, { document, ResizeObserver: context.ResizeObserver, setInterval: context.setInterval,
+    requestAnimationFrame: context.requestAnimationFrame, clearTimeout, setTimeout });
+  document.body = { addEventListener() {}, removeEventListener() {} };
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../web/sha256.js'), 'utf8'), context);
   vm.runInContext(source, context);
   const api = vm.runInContext(`({uploadState, rehydratePersisted, persistBytes, restartCalculator, sessionPath,
@@ -629,7 +632,7 @@ test('terminal keys, clickable hints and short keyboard pastes queue a save', as
     terminalFace = false;
     window.removeEventListener = () => {};
     Mod._emuButtonGeometry = () => '[[92,40,40,20,20]]';
-    const prompt = () => '1';
+    window.prompt = () => '1';
     $('b-paste').onclick()
   `);
   const paste = queued();
