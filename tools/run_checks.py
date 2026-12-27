@@ -191,6 +191,9 @@ CHECKS = [
     ("closing-copy", "browser", [PY, "tools/test_closing_copy.py", BASE]),
     ("closing-copy-firefox", "browser", [PY, "tools/test_closing_copy.py", BASE, "--browser", "firefox"]),
     ("image-storage", "browser", [PY, "tools/test_image_storage.py", BASE]),
+    *[(f"media-{cut}{suffix}", "browser",
+       [PY, "tools/test_media_saves.py", cut, "--base", BASE, "--browser", browser])
+      for cut in ("checkpoint", "move") for browser, suffix in (("chromium", ""), ("firefox", "-firefox"))],
     ("closing-images", "browser", [PY, "tools/test_closing_images.py", BASE]),
     ("closing-images-firefox", "browser", [PY, "tools/test_closing_images.py", BASE, "--browser", "firefox"]),
     ("image-moment", "browser", [PY, "tools/test_image_moment.py", BASE]),
@@ -238,6 +241,9 @@ CHECKS = [
     ("lite-two-tabs-sd", "lite", [PY, "tools/test_two_tabs_sd.py", "--lite", "{lite-package}"]),
     ("lite-two-tabs-sd-firefox", "lite", [PY, "tools/test_two_tabs_sd.py", "--lite", "{lite-package}", "--browser", "firefox"]),
     ("lite-image-moment", "lite", [PY, "tools/test_image_moment.py", "--lite", "{lite-package}"]),
+    *[(f"lite-media-{cut}{suffix}", "lite",
+       [PY, "tools/test_media_saves.py", cut, "--lite", "{lite-package}", "--browser", browser])
+      for cut in ("checkpoint", "move") for browser, suffix in (("chromium", ""), ("firefox", "-firefox"))],
     ("lite-two-tabs-disk", "lite", [PY, "tools/test_two_tabs_disk.py", "--lite", "{lite-package}/71b.html", "--rounds", "1"]),
     ("lite-two-tabs-disk-firefox", "lite", [PY, "tools/test_two_tabs_disk.py", "--lite", "{lite-package}/71b.html", "--rounds", "1", "--browser", "firefox"]),
     ("lite-open-state", "lite", [PY, "tools/test_open_state.py", "--lite", "{lite-package}"]),
