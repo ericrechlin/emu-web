@@ -118,6 +118,28 @@ def feedback(page, where, phone):
     page.select_option("#zoom", "fit")
 
 
+def custom_zoom(page, where):
+    """A size between presets belongs between them, including on reload."""
+    def ordered(want):
+        values = page.locator("#zoom option").evaluate_all("opts => opts.map(o => o.value)")
+        levels = list(map(float, values[2:]))
+        selected = page.input_value("#zoom")
+        check(values[:2] == ["smart", "fit"] and levels == sorted(set(levels))
+              and selected in values and abs(float(selected) - want) < 1e-6,
+              f"{where}: {want}× in size order {values}")
+
+    page.select_option("#zoom", "1")
+    page.locator("#face-resize").press("ArrowLeft")
+    ordered(.9)
+    page.reload()
+    ready(page)
+    ordered(.9)
+    page.evaluate("setZoom('1.2', true)")
+    ordered(1.2)
+    page.select_option("#zoom", "fit")
+    check(not page.locator("#zoom option[data-custom]").count(), f"{where}: Fit removes the extra size")
+
+
 def key_labels(page, where):
     """Show keyboard mappings while the panel is open, and a table that shows
     only what differs."""
@@ -296,6 +318,9 @@ def appearance(browser, name, size):
     face_is("real32sii-new-adaptive-compact.kml")
     page.check('#faceplate-radios input[value="Photo"]')
     face_is("real32sii-new-xxxl.kml")
+    page.wait_for_function("document.getElementById('zoom').title.includes('CSS pixels')")
+    check(page.evaluate("$('zoom').title.includes(canvas.width + ' × ' + canvas.height + ' CSS pixels')"),
+          f"{where}: 1× on a Photo face uses CSS pixels")
     check(not page.locator("#compact-label").is_visible() and not page.locator("#snap-label").is_visible(),
           f"{where}: a photo has no Compact and no Snap")
     page.check('#faceplate-radios input[value="Adaptive"]')
@@ -1019,6 +1044,8 @@ def per_model(browser, name):
         page.on("pageerror", lambda e: errors.append(str(e)[:200]))
         page.goto(BASE + "#" + model)
         ready(page)
+        if model == "17bii":
+            custom_zoom(page, name)
         names = shown(page)
         check(stack in names, f"{name} {model}: panel button {stack} {names}")
         check(("Printer" in names) == printer, f"{name} {model}: Printer shown is {printer}")

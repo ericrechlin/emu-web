@@ -4258,6 +4258,12 @@ function syncZoomSelect() {
   }
   custom.value = zoomPref;
   custom.textContent = `${Math.round(parseFloat(zoomPref) * 100) / 100}×`;
+  // BEGIN HOSTED ONLY
+  // Fit entries stay first. A drag can move the same custom option
+  // past several presets in either direction.
+  const next = [...select.options].find(o => o !== custom && Number(o.value) > Number(zoomPref));
+  if (custom.nextElementSibling !== (next || null)) select.insertBefore(custom, next || null);
+  // END HOSTED ONLY
   select.value = custom.value;
 }
 
@@ -4346,6 +4352,14 @@ function lcdZoomLevels() {
 let photoZoomFactors = [1, 1];
 function updateZoomMenu(factors = photoZoomFactors) {
   if (LITE) { LITE.fit(); return; }
+  // BEGIN HOSTED ONLY
+  const divisor = adaptiveFace ? lcdZoomUnit : segmentZoom() ? 4 : 1;
+  const [w, h] = terminalFace ? [terminal.designW, terminal.designH].map(n => n * terminalNative())
+    : [canvas.width / divisor, canvas.height / divisor];
+  const unit = adaptiveFace || terminalFace ? "device" : "CSS";
+  $("zoom").title = `1× is ${Math.round(w)} × ${Math.round(h)} ${unit} pixels for this face. ` +
+    "Fit follows the window. Fit (Smart) uses a preferred size when possible.";
+  // END HOSTED ONLY
   if (terminalFace) {
     const levels = terminalZoomLevels();
     smartSizes = null;

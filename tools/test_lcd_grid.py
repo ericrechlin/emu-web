@@ -89,9 +89,20 @@ EVEN = """() => {
 }"""
 
 
+def check_zoom_title(page):
+    """At 1× the tooltip gives the size of the face on the actual display."""
+    page.evaluate("setZoom('1', false)")
+    wait_condition(page, """() => {
+        const size = $('screen').getBoundingClientRect();
+        const match = /^1× is ([0-9]+) × ([0-9]+) device pixels/.exec($('zoom').title);
+        return match && Math.abs(size.width * devicePixelRatio - match[1]) <= 1 &&
+            Math.abs(size.height * devicePixelRatio - match[2]) <= 1;
+    }""")
+
+
 def check_one_to_one(page):
     """At one device pixel per dot there is no room for a line. Keep the sharp overlay."""
-    page.evaluate("setZoom('1', false)")
+    check_zoom_title(page)
     page.wait_for_timeout(250)
     assert page.evaluate("""() => {
         drawSnappedLcd();
@@ -243,6 +254,7 @@ def check(browser, args, base, model, width, height, ratio):
             page.screenshot(path=args.pictures / f"{args.browser}-{model}-option.png")
         dialog.get_by_text("Close", exact=True).click()
         if not args.lite:
+            assert "1× is " in page.locator("#zoom").get_attribute("title")
             if model == "48gx":
                 check_one_to_one(page)
                 check_plain_zoom(page)
@@ -298,6 +310,7 @@ def check(browser, args, base, model, width, height, ratio):
             wait_condition(page, "terminalFace && lcdCanvas.hidden && !gridLayout && !faceStarting()")
             page.locator("#b-settings").click()
             assert label.is_hidden()
+            check_zoom_title(page)
             if args.pictures:
                 page.screenshot(path=args.pictures / f"{name}-terminal.png")
         if model == "42s":
