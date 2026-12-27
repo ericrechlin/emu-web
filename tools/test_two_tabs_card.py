@@ -62,7 +62,7 @@ def apply_cards(page):
         assert page.locator("#confirm-ok").text_content() == "Change Card"
         page.locator("#confirm-ok").click()
     page.evaluate("cardApplying")
-    page.evaluate('$("cardsdlg").close()')
+    page.evaluate('LITE ? $("stack-link").click() : $("cardsdlg").close()')
 
 
 class Tabs:

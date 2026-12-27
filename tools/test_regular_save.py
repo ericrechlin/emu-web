@@ -106,7 +106,9 @@ class Browser:
 
 def card(page, size, name="large.bin"):
     """A new card in port 2, set up by the dialog's own functions."""
-    page.evaluate("""([size, name]) => { $("b-cards").click();
+    page.evaluate("""([size, name]) => {
+        if (!LITE) $("b-cards").click();
+        else if (!$("cardsdlg").open) $("stack-link").click();
         cardPending[2] = { name, size, bytes: new Uint8Array(size * 2048) }; renderCards(false); }""", [size, name])
     apply_cards(page)
     result = page.evaluate('[$("cards-status").textContent, cardsInfo().port2]')

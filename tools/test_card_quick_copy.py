@@ -15,6 +15,8 @@ arrived  the save arrived, but the page did not see it: nothing to do
 both     another calculator changed the library's card meanwhile: both are kept, and one message names them
 no-note  a quick copy as version 1.0 wrote it: both are kept, and said
 full     no room for a quick copy: the older calculator with its card
+large    a 2 or 4 MB card, with the last save refused: both the stack and the card come back
+damaged  a truncated quick copy stays downloadable as text and the next number still saves
 """
 import argparse
 import json
@@ -26,7 +28,8 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 from test_back_to_1_0 import REFUSE
-from test_two_tabs import SETTLED, hide
+from test_regular_save import card
+from test_two_tabs import SETTLED, enter, hide, value
 from test_two_tabs_card import CARD, CARDS, FIRST, SECOND, Tabs, Void, hold
 
 COPY = """() => Object.keys(localStorage).filter(key => /:checkpoint(-follows)?(:|$)/.test(key)).map(key => [key, localStorage.getItem(key)])"""
@@ -169,7 +172,79 @@ def full(tabs, port):
     one(tabs, (FIRST,))
 
 
-CASES = {"close": close, "cut": cut, "later": later, "arrived": arrived, "both": both, "no-note": no_note, "full": full}
+def large(tabs, number):
+    page = tabs.open("48gx")
+    size = 2048 * number
+    card(page, size, CARD)
+    # Mixed header bytes, full and empty nibble blocks and a partial tail.
+    page.evaluate("""() => {
+        const input = new Uint8Array(4 * 1024 * 1024 + 13);
+        for (let i = 4096; i < input.length; i++) input[i] = i & (i < 8192 ? 255 : 15);
+        const encoded = checkpointData(input), decoded = checkpointBytes(encoded);
+        if (encoded.length > 4 * 1024 * 1024 || input.length !== decoded.length || !input.every((v,i) => v === decoded[i]))
+            throw new Error("large quick copy did not round trip");
+        try { checkpointBytes(encoded.slice(0, -4)); } catch { return; }
+        throw new Error("accepted a truncated quick copy");
+    }""")
+    enter(page, "111")
+    assert page.evaluate("saveSession()")
+    hold(page)
+    page.evaluate(REFUSE)
+    tabs.store(page, 2, "B", SECOND)
+    enter(page, "333")
+    assert value(page) == "333", "entry failed before closing"
+    hide(page)
+    page.close()
+    page = tabs.open("48gx")
+    assert value(page) == "333", f"{size} KB: reopened with {value(page)!r}"
+    assert library(tabs, page) == {CARD: [SECOND]}, "the card did not follow its calculator"
+
+
+def damaged(tabs, number):
+    page = tabs.open("48gx")
+    card(page, 2048, CARD)
+    enter(page, "111")
+    assert page.evaluate("saveSession()")
+    hold(page)
+    page.evaluate(REFUSE)
+    enter(page, "333")
+    assert value(page) == "333"
+    hide(page)
+    damaged_text = page.evaluate("""() => {
+        const key = packedKey(PREF + (LITE ? ":checkpoint" : ":" + checkpointKey(EMU, "48GX")));
+        const text = localStorage.getItem(key);
+        if (!text?.includes(":!")) throw new Error("missing packed copy");
+        localStorage.setItem(key, text.slice(0, -8));
+        emulatorSwitchPending = true;   // leave the truncated copy in place
+        return localStorage.getItem(key);
+    }""")
+    page.close()
+    page = tabs.open("48gx")
+    assert value(page) == "111", "the last working calculator was lost"
+    warning = page.locator("#status").text_content()
+    with page.expect_download() as first:
+        page.locator("#set-aside-link").evaluate("link => link.click()")
+    filename = first.value.suggested_filename
+    assert first.value.path().read_bytes() == damaged_text.encode()
+    hold(page)
+    if number == 2:
+        page.evaluate(REFUSE)
+    enter(page, "444")
+    assert value(page) == "444"
+    hide(page)
+    page.close()
+    page = tabs.open("48gx")
+    got = value(page)
+    assert got == "444", f"reopened with {got!r} after offering {filename}: {warning}"
+    assert filename.endswith(".txt") and "could not be opened" in warning, (filename, warning)
+    with page.expect_download() as again:
+        page.locator("button").filter(has_text=filename).evaluate("button => button.click()")
+    assert again.value.suggested_filename == filename
+    assert again.value.path().read_bytes() == damaged_text.encode()
+
+
+CASES = {"close": close, "cut": cut, "later": later, "arrived": arrived, "both": both, "no-note": no_note, "full": full,
+         "large": large, "damaged": damaged}
 HOSTED = ("later", "both", "no-note")   # Lite keeps one model in each file
 
 
