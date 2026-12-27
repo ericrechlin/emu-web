@@ -195,9 +195,9 @@
   "sha256": "7ab6bbb5647183f1619c76fa2639c477b138ea9bb8bc3e0e7602ed8702333cf8"
  },
  "real10b-adaptive-landscape.face": {
-  "bytes": 125534,
+  "bytes": 128203,
   "path": "real10b-adaptive-landscape.face",
-  "sha256": "5bb790f5c6a3f6a9e9c866479d2fb6d093442e22155a600f17e0664867167690"
+  "sha256": "5753ca8c371e96dd359df722af2c6971be9e7326c0268f29574f76c21e68bc38"
  },
  "real10b-adaptive-landscape.kml": {
   "bytes": 145,
@@ -255,9 +255,9 @@
   "sha256": "d081de4e904e59de695a31b7f8715acb25003bbe9d307bab96feeeaab733ff1a"
  },
  "real10b-new-adaptive-landscape.face": {
-  "bytes": 125546,
+  "bytes": 128215,
   "path": "real10b-new-adaptive-landscape.face",
-  "sha256": "766bf5654f61d413ec12ec453dd9d3fd82b12fcdf133d8ced721852ada92e71e"
+  "sha256": "408a4e167528d961042ba37c069a1c6a2716695e31cea2fe0caf53ece5862d04"
  },
  "real10b-new-adaptive-landscape.kml": {
   "bytes": 163,
@@ -315,9 +315,9 @@
   "sha256": "00945bf23215ab8826bce7ebc22bc8b16c499db15437b62d8178adb21e92aaf0"
  },
  "real14b-50th-adaptive-landscape.face": {
-  "bytes": 156744,
+  "bytes": 159827,
   "path": "real14b-50th-adaptive-landscape.face",
-  "sha256": "079beb24863e890b71ffd31a140980af67cdf2214b657f5c6d08747bbfc9913e"
+  "sha256": "034f991ca38c64da224458a28554cfe9dedd08e9aae8744d1270bca74ab7f4fa"
  },
  "real14b-50th-adaptive-landscape.kml": {
   "bytes": 172,
@@ -385,9 +385,9 @@
   "sha256": "0d7c0c0a719bbbcacee6cebd351a5f78f659d8daabaa14d16a9c1559e26eedc4"
  },
  "real14b-adaptive-landscape.face": {
-  "bytes": 112781,
+  "bytes": 115864,
   "path": "real14b-adaptive-landscape.face",
-  "sha256": "563b4d6b458bc8625a3fc76118808075b7aae1967deb9815c39b4b01ed42574b"
+  "sha256": "bdfa617a9f985fa3f851162ca5dfe04d7f8ad5f05b67309039575cae22fd45b0"
  },
  "real14b-adaptive-landscape.kml": {
   "bytes": 145,
@@ -455,9 +455,9 @@
   "sha256": "028aef5c66f018c3ba7da06665dbba5bfbd5b75b8e9614343bfceee13bffb43e"
  },
  "real17b-adaptive-landscape.face": {
-  "bytes": 109369,
+  "bytes": 112452,
   "path": "real17b-adaptive-landscape.face",
-  "sha256": "b7deeca7ad43f2605630bd6a255fc78c7f05e2626ec2c043b14e79f80cdefba7"
+  "sha256": "4d8f0995d9766b534d0c484b091c9e7e01be225cd5cab481dff60b8df663181a"
  },
  "real17b-adaptive-landscape.kml": {
   "bytes": 145,
@@ -525,9 +525,9 @@
   "sha256": "1c818472186bbbb9244b924e163b83b006bd535a1560e792263bb7308db0ba82"
  },
  "real17bii-adaptive-landscape.face": {
-  "bytes": 113747,
+  "bytes": 116830,
   "path": "real17bii-adaptive-landscape.face",
-  "sha256": "d3f264e0494909ef8f91d7a3ba24573953a59b22243a668bdd13a1ad69e0cf29"
+  "sha256": "5931e23d3b9527418c4fd829b2147020409cd4f8d45bdf5dbab39eb3fa885c58"
  },
  "real17bii-adaptive-landscape.kml": {
   "bytes": 151,
@@ -585,9 +585,9 @@
   "sha256": "fa65b24b61aaffe1dc6520c598daa607123a40495cca27752a304f215026ea81"
  },
  "real17bii-new-adaptive-landscape.face": {
-  "bytes": 113460,
+  "bytes": 116152,
   "path": "real17bii-new-adaptive-landscape.face",
-  "sha256": "a50dee128e55a68133c595dafc5803b8a7d17572dff85bd4b9bbe45fb5b35f2c"
+  "sha256": "ab432e146746554c9d4486c22ba3889c745ac7679026e4a77b20e769a4990b5a"
  },
  "real17bii-new-adaptive-landscape.kml": {
   "bytes": 169,
@@ -745,9 +745,9 @@
   "sha256": "a8866f66858dea5be97549232c30986b2ab679335e64044867f6885e2edaa835"
  },
  "real20s-adaptive-landscape.face": {
-  "bytes": 205516,
+  "bytes": 208185,
   "path": "real20s-adaptive-landscape.face",
-  "sha256": "25eed70d2830accc98d9abf88ba30b72ea235b7aab3abf2cf0a344ac51f9361d"
+  "sha256": "e9f46cb6fb7b7b83985705d793c9a961c8fba99d8df7fc1c260e5f7bc4f91e61"
  },
  "real20s-adaptive-landscape.kml": {
   "bytes": 145,
@@ -815,9 +815,9 @@
   "sha256": "60469004e0e74cfc23cb666ff328abefc82698f7b2165520956aba904412671c"
  },
  "real21s-adaptive-landscape.face": {
-  "bytes": 214270,
+  "bytes": 217353,
   "path": "real21s-adaptive-landscape.face",
-  "sha256": "48788a5782f3492baab26a87537e4edd81603ba692a5f492079e5398c4b12fa2"
+  "sha256": "af0e2166b0d41c37852c788da130f09530fa0270895ced25735901a3ff892b7a"
  },
  "real21s-adaptive-landscape.kml": {
   "bytes": 145,
@@ -885,9 +885,9 @@
   "sha256": "6a87df0ce22f3791bd91f809ef28e52dfe0dcfe8326b0ee28a208614c28e7a95"
  },
  "real22s-adaptive-landscape.face": {
-  "bytes": 122948,
+  "bytes": 126031,
   "path": "real22s-adaptive-landscape.face",
-  "sha256": "f5ef042668d27d623bd3d3b56161a8214d27192a240c889fcc4a84716084b960"
+  "sha256": "e8711b901208febc17dfa91863d9751b93d4bc1d08690c45317e8d8fb453e913"
  },
  "real22s-adaptive-landscape.kml": {
   "bytes": 145,
@@ -945,9 +945,9 @@
   "sha256": "b1f1f91c6c6390ce8c470c88530c9515c38367c161f9ebef2cd5665b20dc14a3"
  },
  "real22s-recessed-adaptive-landscape.face": {
-  "bytes": 123437,
+  "bytes": 126520,
   "path": "real22s-recessed-adaptive-landscape.face",
-  "sha256": "10b7d3702f22929184f58d968cefb64e02b139a3f9ace27d9b93e24595e24755"
+  "sha256": "7a3c052b73090d294af061651a254f1e2bc3958b495fd24a16197a9f5947e67b"
  },
  "real22s-recessed-adaptive-landscape.kml": {
   "bytes": 178,
@@ -1015,9 +1015,9 @@
   "sha256": "d97a303fc5facad0825a4dcd4c6033e12bdcef4d654d58e934d01748eb707238"
  },
  "real27s-adaptive-landscape.face": {
-  "bytes": 100947,
+  "bytes": 104030,
   "path": "real27s-adaptive-landscape.face",
-  "sha256": "2c8622af3d8074cce3d7edcc528ae1e6098973c16f366c9ff08952af1e1d3ad3"
+  "sha256": "2a22e009970f9317efbc42175d82de00ec3742c96f408c84f0ed2b92ec991a33"
  },
  "real27s-adaptive-landscape.kml": {
   "bytes": 145,
@@ -1075,9 +1075,9 @@
   "sha256": "4712b4e53440c950ae9188d5222e2b192aac6ae8d42e6754b78cb472fd222c9b"
  },
  "real27s-recessed-adaptive-landscape.face": {
-  "bytes": 101436,
+  "bytes": 104519,
   "path": "real27s-recessed-adaptive-landscape.face",
-  "sha256": "bbc04fa61af2f7f7986311701535dcf22b5a8bea8e2f277f425da643eff96e2b"
+  "sha256": "a8114c73c0f845259fab31fe8665b056c77985628bdbdb46e0e5f5e0f5d0e0e7"
  },
  "real27s-recessed-adaptive-landscape.kml": {
   "bytes": 178,
@@ -1185,9 +1185,9 @@
   "sha256": "f61b4f3152cccee14fe7a5256cf3d2bfade0a6dbf8aabea051ab5155aa499a21"
  },
  "real32s-50th-adaptive-landscape.face": {
-  "bytes": 164414,
+  "bytes": 167497,
   "path": "real32s-50th-adaptive-landscape.face",
-  "sha256": "fd5ea8f8802a6c9f7f4d4cb880969548352e40a11d2b96bf59cce1085751e9fd"
+  "sha256": "074a0625b13a9b32564f15a141a103c8e7d235c54a6c0bd407ca2c6cd78e5b0c"
  },
  "real32s-50th-adaptive-landscape.kml": {
   "bytes": 172,
@@ -1245,9 +1245,9 @@
   "sha256": "36ee160cff1881289a276011c02853d47236e56720bb69c80a6c929d8117cd00"
  },
  "real32s-adaptive-landscape.face": {
-  "bytes": 120451,
+  "bytes": 123534,
   "path": "real32s-adaptive-landscape.face",
-  "sha256": "062f64ff4d754856fbdcc85f82cff813d6581891434a60698f46bd823abda783"
+  "sha256": "34bfc3b20bb9bacbefe8380a06aa4d10ba03baddc2d460f632109294d69d8651"
  },
  "real32s-adaptive-landscape.kml": {
   "bytes": 145,
@@ -1305,9 +1305,9 @@
   "sha256": "524576fafe10e879faf12ece8be44ed323b00fbf8823448b8364c3e2a29978aa"
  },
  "real32s-recessed-adaptive-landscape.face": {
-  "bytes": 120940,
+  "bytes": 124023,
   "path": "real32s-recessed-adaptive-landscape.face",
-  "sha256": "4f349627ffdf88619812ba225fdc19a09c622dd8d567bb05004e8d2e28f2ae55"
+  "sha256": "5e5c1be5512fc3760a98556f83de523d52f30efcfb1452a9ddf81f625a2c2c49"
  },
  "real32s-recessed-adaptive-landscape.kml": {
   "bytes": 178,
@@ -1375,9 +1375,9 @@
   "sha256": "bd6cd46c1d83e7dfa25a040b7d33b49974e54b6dfcd49db041a5f0772f063354"
  },
  "real32sii-adaptive-landscape.face": {
-  "bytes": 230051,
+  "bytes": 233134,
   "path": "real32sii-adaptive-landscape.face",
-  "sha256": "e652b1a1b8cae098e496497337f07375f80c612452e6ba673b3dc8078ff3316e"
+  "sha256": "198762445d8ab6c10336bb0ca8af49f39dc168050218c8d848fd726573455e9d"
  },
  "real32sii-adaptive-landscape.kml": {
   "bytes": 151,
@@ -1435,9 +1435,9 @@
   "sha256": "3d190b5af6920837c19abced99591a135409fa2e69deb9a19b2c2ef34d6c4339"
  },
  "real32sii-new-adaptive-landscape.face": {
-  "bytes": 230063,
+  "bytes": 233146,
   "path": "real32sii-new-adaptive-landscape.face",
-  "sha256": "870ae0901c5875f3bcb86753f8c92cce062b7af456f56fc9b7c81048ad1ca838"
+  "sha256": "d7aa4bde524651cbba57d143c2b021b0c1b450eed1996afcee0d080ba8ad72b0"
  },
  "real32sii-new-adaptive-landscape.kml": {
   "bytes": 169,
@@ -1515,9 +1515,9 @@
   "sha256": "70ce7ce5e5235723ce39106e5b5c134c53cfc4f43df213e000fa5f331b183d41"
  },
  "real42s-adaptive-landscape.face": {
-  "bytes": 102387,
+  "bytes": 105470,
   "path": "real42s-adaptive-landscape.face",
-  "sha256": "e056292498f87fbf89a15d2950b6905cda99055d8baf0b38d98fae6c179ae8f9"
+  "sha256": "137dc78381af305b59a1881cfc854a83f44cbdebc9b10a892e616a68b4286c58"
  },
  "real42s-adaptive-landscape.kml": {
   "bytes": 145,
@@ -1575,9 +1575,9 @@
   "sha256": "ccd83868c914da6eaa9a0884c27d8bdccc648ca9ce53c5594734acf50b73ad1c"
  },
  "real42s-recessed-adaptive-landscape.face": {
-  "bytes": 102876,
+  "bytes": 105959,
   "path": "real42s-recessed-adaptive-landscape.face",
-  "sha256": "0d682412ed4b092ac4e899aa7f188e182413ced4d7c2910932cab098a7503563"
+  "sha256": "b0494c810b2c545f5021d3eadc93d96b1e5b78362734a4b1de9f73baf7e75df3"
  },
  "real42s-recessed-adaptive-landscape.kml": {
   "bytes": 178,
