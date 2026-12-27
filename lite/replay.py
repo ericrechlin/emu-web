@@ -594,11 +594,15 @@ def replay_flash_sd(page, model):
     assert rpl_49(page, "PINIT 17") == "17"
     assert rpl_49(page, "CLEAR 789 :3:WEBSD STO :3:WEBSD RCL") == "789"
     page.wait_for_function("() => (Mod._emuSdCardWrites() >>> 0) === sdPersistedWrites")
+    # The SD image can be current while the saved calculator still has
+    # right Shift active from STR→. Loading the next object sends ON, which
+    # would then switch the calculator off.
+    wait_for_completed_command_save(page)
     page.reload()
     ready(page)
     open_panel(page)
     expect(page.locator("#sd-image option:checked")).to_have_text(f"{image_name}.img")
-    page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")  # let the reopened page paint first
+    assert copy(page).strip() == "789", "the calculator did not reopen after the completed command"
     assert rpl_49(page, "CLEAR :3:WEBSD RCL") == "789"
     with page.expect_download() as downloaded:
         page.locator("#sd-download").click()

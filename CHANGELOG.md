@@ -38,6 +38,7 @@
 - Repeatedly changing Port 2 cards no longer uses up memory. Long SD card image names survive a transfer. Download the SD card image separately from the calculator state.
 - The card test now lets the HP 48GX finish restarting after repeated saves before checking the last stack entry.
 - On the HP 49g+ and 50g, the browser starts saving a changed SD card as soon as the calculator is idle. Closing the page right after storing a value can still lose it.
+- The Lite test now waits for both the calculator and the SD card to finish saving, then checks the stack and recalls the stored value.
 - If two tabs save different versions of a RAM card, SD card or HP-IL disk, a message identifies the separate copies.
 - Opening an HP 49G, 50g or 48gII state no longer flashes a Port 1 error for internal memory.
 
