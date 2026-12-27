@@ -725,7 +725,10 @@ def check_focus(page):
     page.keyboard.press("Shift+Tab")
     expect(screen).to_be_focused()
     page.keyboard.press("Control+Shift+ArrowLeft")
-    buttons = ("theme", "keyboard", "settings-link", "about-link", "screen")
+    # Only some browsers can keep the calculator on top.
+    on_top = ("on-top",) if page.evaluate("'documentPictureInPicture' in window") else ()
+    expect(page.locator("#on-top")).to_be_visible(visible=bool(on_top))
+    buttons = ("theme", "keyboard", *on_top, "settings-link", "about-link", "screen")
     if page.locator("#stack-link").is_visible():
         buttons = ("stack-link", *buttons)
     expect(page.locator(f"#{buttons[0]}")).to_be_focused()
