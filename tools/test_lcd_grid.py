@@ -128,6 +128,30 @@ def check_lewis_contrast(page):
         assert (glass, cached, blank) == (color, color, [color]), (level, glass, cached, blank[:5])
 
 
+def check_28c_rows(page):
+    """Disable one row and compare the gaps with the displayed background row by row."""
+    page.evaluate("""() => {
+        const write = (addr, v) => cc('emuMemWrite', 'number', ['number', 'string'], [addr, v]);
+        write(0x405f0, '00000000');  // second row driver
+        write(0x40701, 'e');         // contrast 26 to 30
+    }""")
+    wait_condition(page, 'gridLayout.colors.includes(0x727c72)')
+    colors, wrong = page.evaluate("""() => {
+        const {x, y, dx, dy, rows, cols, colors} = gridLayout, wrong = [];
+        for (let r = 0; r < rows; ++r) {
+            let matches = 0;
+            for (let c = 0; c < cols; ++c) {
+                const i = 4 * ((y + r * dy + (dy >> 1)) * screenW + x + c * dx + (dx >> 1));
+                const a = screenImg.data;
+                if ((a[i] << 16 | a[i+1] << 8 | a[i+2]) === colors[r]) ++matches;
+            }
+            if (matches <= cols / 2) wrong.push(r);
+        }
+        return [[...colors], wrong];
+    }""")
+    assert colors[1] == 0xa8c0b0 and colors[30] == 0x727c72 and not wrong, (colors, wrong)
+
+
 def check_blank_glass(page):
     """The right side of the 71B startup display is an empty horizontal gradient."""
     spread = page.evaluate("""() => {
@@ -212,6 +236,8 @@ def check(browser, args, base, model, width, height, ratio):
                 assert glass == cache == line
                 colors.append(glass)
             assert colors[0] != colors[1], colors
+        if model == "28c" and not args.lite:
+            check_28c_rows(page)
         if model == "71b" and not args.lite:
             assert page.evaluate("selectKml('real71b-terminal.kml', {fresh:true})")
             wait_condition(page, "terminalFace && lcdCanvas.hidden && !gridLayout && !faceStarting()")

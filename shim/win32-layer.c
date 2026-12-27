@@ -2284,7 +2284,6 @@ BOOL PatBlt(HDC hdcDest, int x, int y, int w, int h, DWORD rop) {
 
 			destinationWidth = hBitmapDestination->bitmapInfoHeader->biWidth;
 			destinationHeight = abs(hBitmapDestination->bitmapInfoHeader->biHeight);
-			//TODO destinationTopDown = hBitmapDestination->bitmapInfoHeader->biHeight < 0;
 
 			destinationStride = (float) (4 * ((destinationWidth *
 			                                   hBitmapDestination->bitmapInfoHeader->biBitCount +
@@ -2306,10 +2305,13 @@ BOOL PatBlt(HDC hdcDest, int x, int y, int w, int h, DWORD rop) {
 			brushColor = hdcDest->selectedBrushColor->brushColor;
 		}
 
+		// A positive-height DIB starts at the bottom. The screen starts at the top.
+		BOOL bottomUp = hBitmapDestination && hBitmapDestination->bitmapInfoHeader->biHeight > 0;
 		for (int currentY = y; currentY < y + h; currentY++) {
+			int row = bottomUp ? destinationHeight - 1 - currentY : currentY;
 			for (int currentX = x; currentX < x + w; currentX++) {
 				BYTE *destinationPixel =
-						pixelsDestination + (int) (destinationStride * currentY + 4.0 * currentX);
+						pixelsDestination + (int) (destinationStride * row + 4.0 * currentX);
 
 				// -> ARGB_8888
 				switch (rop) {
