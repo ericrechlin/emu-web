@@ -613,7 +613,7 @@ def replay_flash_sd(page, model):
         with page.expect_file_chooser() as chooser:
             page.locator("#sd-browse").click()
         chooser.value.set_files(source)
-    expect(report).to_contain_text("Image saved", timeout=30000)
+        expect(report).to_contain_text("Image saved", timeout=30000)   # the page reads the file until then
     page.locator("#sd-apply").click()
     expect(report).to_have_text(f"Inserted {image_name}-2.img.")
     assert rpl_49(page, "CLEAR :3:WEBSD RCL") == "789"
