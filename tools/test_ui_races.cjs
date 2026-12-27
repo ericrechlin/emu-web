@@ -402,6 +402,32 @@ test('a custom skin cannot replace a running calculator when its checkpoint fail
   assert.equal(api.identity().kml, active.kml);
 });
 
+test('a drive save includes the calculator after a file moves into memory', async () => {
+  for (const model of ['50g', '71B']) {
+    const {run, api, files} = fixture();
+    if (model === '71B') api.driveImage({size: 1024, mtime: new Date(200)});
+    else api.configureEngine('emu48');
+    const path = api.sessionPath(model);
+    const active = {modelId: model, kml: 'test.kml'};
+    api.configure([active], active);
+    api.native('docAvail', () => true);
+    api.native('model', () => 'Q');
+    files.set(path, Uint8Array.of(1));
+    api.native('fileSaveAs', file => { files.set(file, Uint8Array.of(2)); return 1; });
+    run(`
+      Mod.sessionFiles = {timeOf: () => 100};
+      Mod._emuCardsDescribe = () => '{"cards":0}';
+      Mod._emuSdCardWrites = () => 1;
+      Mod._emuSdCardImage = () => SD_DIR + '/card.img';
+      Mod.FS.stat = () => ({size: 1024, mtime: new Date(200)});
+    `);
+    const saved = [];
+    api.storage((_, done) => { saved.push(files.get(path)[0]); done(null); });
+    assert.ok(await run(model === '71B' ? 'persistDrives(true)' : 'persistSdWrites(true)'), model);
+    assert.deepEqual(saved, [2], model);
+  }
+});
+
 test('HP-IL retries an unchanged image after a failed sync and skips it after success', async () => {
   const {api} = fixture();
   api.driveImage({size: 1024, mtime: new Date(123)});

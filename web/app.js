@@ -5014,12 +5014,23 @@ function sdImage() {
   return Mod.UTF8ToString(Mod._emuSdCardImage());
 }
 
-function persistSdWrites() {
+// A program can move a file into memory, then delete the copy on the
+// drive. The drive timer can run before the next calculator save. Capture
+// RAM for that same transaction. Closing and explicit saves already have
+// their own snapshot, and a competing tab can only save its media.
+async function syncDrive(periodic) {
+  if (!periodic || !SESSIONS || !currentModel?.modelId || !C.docAvail() ||
+      guardedLoad || readingNotice || keptElsewhere() || foreignCheckpoint(currentModel.modelId) ||
+      (!LITE && unmerged.has(sessionPath(currentModel.modelId)))) return syncPersist();
+  return await saveSession() || (keptElsewhere() && syncPersist());
+}
+
+function persistSdWrites(periodic = false) {
   const epoch = Mod._emuSdCardWrites() >>> 0;
   if (epoch === sdPersistedWrites) return Promise.resolve(true);
-  if (sdSync) return sdSync.then(ok => ok && persistSdWrites());
+  if (sdSync) return sdSync.then(ok => ok && persistSdWrites(periodic));
   if (!storageReady) return Promise.resolve(false);
-  sdSync = syncPersist().then(ok => {
+  sdSync = syncDrive(periodic).catch(() => false).then(ok => {
     if (ok) sdPersistedWrites = epoch;
     sdSync = null;
     return ok;
@@ -5035,7 +5046,7 @@ function storeSdSoon() {
   if (!HAS_CARDS || !storageReady || sdSync || !Mod._emuSdCardWrites || (Mod._emuSdCardWrites() >>> 0) === sdPersistedWrites) return;
   const start = performance.now();
   if (start < sdNext || !Mod._emuIsAsleep()) return;
-  void persistSdWrites().catch(() => false).then((ok) => {      // a refused save is told of by that look
+  void persistSdWrites(true).catch(() => false).then((ok) => {      // a refused save is told of by that look
     const now = performance.now();
     sdNext = now + (ok ? Math.min(1200, 4 * (now - start)) : 30000);
   });
@@ -5163,17 +5174,17 @@ function wireSdCards() {
 
   // Firmware writes have already reached the local filesystem when a
   // selector ends. Flush their changes even when sessions are disabled.
-  const flush = () => {
+  const flush = (periodic = false) => {
     if (!Mod?._emuSdCardWrites) return;
-    void persistSdWrites().then(ok => {
+    void persistSdWrites(periodic).then(ok => {
       if (!ok) status("The browser could not save the SD card. Download the image from SD card settings.", true);
     });
   };
-  setInterval(flush, 1200);
+  setInterval(() => flush(true), 1200);
   onDocument("visibilitychange", () => {
     if (surface.document.visibilityState === "hidden") flush();
   });
-  window.addEventListener("pagehide", flush);
+  window.addEventListener("pagehide", () => flush());
 }
 
 // ---- Emu48 RAM cards ------------------------------------------------------
@@ -9595,14 +9606,14 @@ function rememberDrive(path) {
 // Firmware writes reach the image through the journal; commit them and store
 // the images that changed
 let driveSync = null;
-async function persistDrives() {
+async function persistDrives(periodic = false) {
   if (!HAS_LIF || !Mod?._emuDriveFlush) return false;
   if (!storageReady) return hpilLibrary().length ? driveSaveResult(false) : false;
   // If another pass is saving, flush again afterwards to include writes
   // made while it was pending. Only confirmed writes advance the stamps.
-  if (driveSync) return driveSync.then(ok => ok && persistDrives());
+  if (driveSync) return driveSync.then(ok => ok && persistDrives(periodic));
   const engine = Mod;
-  driveSync = flushDriveChanges().catch(err => {
+  driveSync = flushDriveChanges(periodic).catch(err => {
     console.warn("HP-IL image storage failed", err);
     return false;
   }).then(ok => engine === Mod ? driveSaveResult(ok) : ok)
@@ -9610,16 +9621,20 @@ async function persistDrives() {
   return driveSync;
 }
 
-async function flushDriveChanges() {
+async function flushDriveChanges(periodic) {
   cc("emuDriveFlush", null, [], []);
   const changed = new Map();
+  let dirty = false;
   for (const name of hpilLibrary()) {
     const path = `${HPIL_DIR}/${name}`;
     const stat = Mod.FS.stat(path), stamp = `${stat.size}:${stat.mtime.getTime()}`;
-    if (imageStamp.get(path) !== stamp) changed.set(path, stamp);
+    if (imageStamp.get(path) === stamp) continue;
+    changed.set(path, stamp);
+    // A first look at the mounted disk must not resave a starting calculator.
+    if (storedTime(path) !== +stat.mtime) dirty = true;
   }
   if (!changed.size) return true;
-  if (!await syncPersist()) return false;
+  if (!await syncDrive(periodic && dirty)) return false;
   for (const [path, stamp] of changed) imageStamp.set(path, stamp);
   return true;
 }
@@ -9699,12 +9714,12 @@ function wireHpil() {
     });
   };
   setInterval(() => {
-    persistDrives().then(tellDriveNews);
+    persistDrives(true).then(tellDriveNews);
     if (paneVisible("hpil")) updateDoslink();
     if (!LITE && HAS_PORTS && paneVisible("modules")) renderModules();
   }, 1500);
   onDocument("visibilitychange", () => { if (surface.document.visibilityState === "hidden") persistDrives(); });
-  window.addEventListener("pagehide", persistDrives);
+  window.addEventListener("pagehide", () => persistDrives());
 }
 
 // ---- Load Program (LOADPROG.C) --------------------------------------------------
