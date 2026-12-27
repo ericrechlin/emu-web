@@ -8,7 +8,7 @@ GPL-2.0-or-later.
 import sys
 from pathlib import Path
 
-from test_two_tabs import Tabs, answer, choose, enter, expect, hide, leave, main, question, start, value
+from test_two_tabs import Tabs, answer, choose, enter, expect, hide, leave, main, question, show, start, told, value
 
 BYTES = """() => {
     if (C.fileSaveAs("/tmp/for-the-test") !== 1) throw new Error("not saved");
@@ -308,7 +308,7 @@ def case_other_model(tabs):
     new_model(page, "48gx", "777")
     give(page, state, "given.e48")
     text = asked(page, "48SX")
-    assert "48GX" in text, f"the question does not say what becomes of the 48GX: {text}"
+    assert "48GX on the screen stays saved" in text, f"wrong saved calculator: {text}"
     answer(page, False)
     expect([page.evaluate("currentModel.modelId"), value(page)], ["48GX", "777"], "after Cancel")
     # A skin that is not here: the type in the file names the model.
@@ -367,6 +367,33 @@ def case_two_tabs(tabs):
     expect(value(tabs.open()), "222", "the calculator that tab A saved")
 
 
+def case_two_tabs_leave(tabs):
+    """After Stay here, only the other tab's 48GX stays saved when we open a 48SX."""
+    state = donor(tabs, "321", "48sx")
+    b = tabs.open("48sx")
+    start(b, "555", "48sx")
+    new_model(b, "48gx", "111")
+    hide(b)
+    a = tabs.open("48gx")
+    enter(a, "222")
+    leave(a)
+    show(b)
+    told(b)
+    answer(b, False)
+    enter(b, "333")
+    expect(value(b), "333", "the 48GX on the screen")
+    give(b, state, "given.e48")
+    assert question(b, "without saving"), "no warning about leaving the 48GX"
+    answer(b, True)
+    text = asked(b, "48SX")
+    assert "other tab’s" in text and "48GX stays saved" in text and "on the screen stays saved" not in text, text
+    answer(b, True)
+    opened(b, "given.e48")
+    expect(value(b), "321", "the opened 48SX")
+    new_model(b, "48gx")
+    expect(value(b), "222", "the other tab's 48GX")
+
+
 def case_two_tabs_other(tabs):
     """Tab A saves the 48SX while tab B, on a 48GX, has the question open: the file has the newest one."""
     state = donor(tabs, "321", "48sx")
@@ -398,7 +425,7 @@ BOTH = {"same": case_same, "refused-download": case_refused_download,
         "closed": case_closed, "closed-after-save": case_closed_after_save, "small": case_small,
         "storage-full": case_storage_full, "two-tabs": case_two_tabs}
 HOSTED = {"resume": case_resume, "other-model": case_other_model, "other-model-new": case_other_model_new,
-          "two-tabs-other": case_two_tabs_other}
+          "two-tabs-leave": case_two_tabs_leave, "two-tabs-other": case_two_tabs_other}
 
 if __name__ == "__main__":
     sys.exit(1 if main(BOTH, HOSTED) else 0)

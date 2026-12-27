@@ -4367,10 +4367,14 @@ async function mayReplace(entry, displayName, gen) {
   if (!kept && !(same && calculatorUsed)) return true;
   const name = entry.modelName || entry.title;
   const unchanged = `“${displayName}” was not opened; the ${name} is as it was`;
+  const runningName = running?.modelName || running?.title;
+  const stays = !running || same ? "" : keptElsewhere()
+    ? ` The other tab’s ${runningName} stays saved.`
+    : ` The ${runningName} on the screen stays saved.`;
   const answer = await askDialog(same ? `Replace this ${name}?` : `Replace the saved ${name}?`,
     (same ? `“${displayName}” takes the place of the ${name} that is running, and everything in that one is lost. `
       : `“${displayName}” is the state of another model: it takes the place of the ${name} that is saved here, and everything ` +
-        `in that one is lost.${running ? ` The ${running.modelName || running.title} on the screen stays saved.` : ""} `) +
+        `in that one is lost.${stays} `) +
     `Save as a File starts a download of the ${name} first.`,
     "Open Without Saving", "Cancel", undefined, "Save as a File");
   if (gen !== loadGen) return false;
