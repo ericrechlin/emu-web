@@ -115,7 +115,7 @@ def start(page, args, where):
     ready(page, args)
     page.wait_for_timeout(5000)          # the page asks for messages every 1.5 s
     said = page.evaluate("() => $('confirmdlg').open ? $('confirm-text').textContent : ''")
-    check(said == "Disk image MINE.dat could not be opened. The file is kept as it is.", f"{where}: the page says {said!r}")
+    check(said == "Disk image MINE.dat could not be opened. The file is kept. Pending writes may have been applied.", f"{where}: the page says {said!r}")
     if said:
         page.locator("#confirm-ok").click()
         page.wait_for_timeout(4000)

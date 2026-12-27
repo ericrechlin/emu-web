@@ -25,7 +25,7 @@ from test_emu71_drive_write import check, watch
 from test_keys_after_pause import VALUE
 
 READY = "() => { try { return EMU === 'emu71' && Boolean(LITE || globalThis.__emuwebReady) && Boolean(C.docAvail()); } catch (e) { return false; } }"
-FOREIGN = "Disk image HDRIVE%d.DAT could not be opened. The file is kept as it is."
+FOREIGN = "Disk image HDRIVE%d.DAT could not be opened. The file is kept. Pending writes may have been applied."
 
 
 def boxes(page, seconds, close=False):
