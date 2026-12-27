@@ -180,6 +180,7 @@ with sync_playwright() as p:
                 page.wait_for_function("window.__emuwebReady === true", timeout=60000)
                 time.sleep(3)
                 page.click('#tabs [data-tab="stackfiles"]')
+                page.wait_for_timeout(2000)     # the panel changes the size of the face, and the picture settles
                 if model in KEY_PASTE:
                     key_paste(page, name, model)
                     context.close()

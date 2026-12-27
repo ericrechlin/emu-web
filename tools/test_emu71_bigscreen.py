@@ -533,7 +533,7 @@ def run(args):
                 chooser.value.set_files(str(life / "LIFEVID.dat"))
                 time.sleep(1.5)
                 msg = page.text_content("#drive-message")
-                case.check("drive-refuses-corrupt-volume", "corrupt LIF directory" in msg and "No image attached" in page.text_content("#drive-status-1"), msg)
+                case.check("drive-refuses-corrupt-volume", "corrupt LIF directory" in msg and "LIFEVID" not in (drive := page.text_content("#drive-status-1")) and ("No image attached" in drive or "no medium" in drive), msg)
                 b.shot(case, "hpil-drive-mounted")
                 attach = page.evaluate("""() => { const b = document.getElementById('drive-attach-0');
                                                   return { text: b.textContent, disabled: b.disabled }; }""")

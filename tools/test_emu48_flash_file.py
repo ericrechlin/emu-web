@@ -178,7 +178,9 @@ def way(browser, args, name, address, model):
             if name in ("moved", "other"):
                 upload(page, state)
                 page.wait_for_timeout(1500)
-                same("777", objects, "the state from Emu48+")
+                # These cores restart a calculator whose ROM file differs from the one noted in its state,
+                # as in 1.0: memory and port 2 stay, the stack is empty.
+                same(None, objects, "the state from Emu48+")
         for turn in (1, 2, 3):
             calc.store(f"NEW{turn}", 500 + turn, 777 + turn)
             objects[f"NEW{turn}"] = str(500 + turn)
