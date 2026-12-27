@@ -22,6 +22,7 @@
 - On narrow screens the hint about pressing **No** on the HP 48GX appears below the toolbar.
 - The save tests now listen for gaps in an HP 48GX tone in Firefox as well as Chromium.
 - On the website, the HP-27S Photo faceplate fits its picture.
+- At high contrast, the HP-28C now leaves a disabled display row blank in the right place.
 - On the HP-22S, HP-32S and HP 32SII Adaptive faceplates, GRAD mode now shows GRAD instead of RAD. Flag 1 matches the other flags. The HP 48G, 48G+ and 48GX have a centered DEL label. Rounded faceplate corners no longer have a light rim.
 - In landscape, the shading on the Pioneer models follows the bend above the keys and the trim joins smoothly in Compact. Compact shows the whole triangle above the HP 38G name.
 - Type a double quote on the HP-28C or HP-28S to start a string. On the HP-20S, type A through F in hexadecimal mode.
