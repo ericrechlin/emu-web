@@ -9262,6 +9262,7 @@ function wireHpil() {
   window.addEventListener("pagehide", persistDrives);
 }
 
+// BEGIN EMU71 ONLY
 // ---- Load Program (LOADPROG.C) --------------------------------------------------
 let loadBusy = false;
 // The dialog of a load or paste stays while it runs. Esc counts as Cancel; a browser lets a
@@ -9594,6 +9595,8 @@ function wireLoadProgram() {
   $("loaddlg").addEventListener("cancel", (e) => { if ($("load-ok").hidden) e.preventDefault(); cancelLoad(); });
   $("loaddlg").addEventListener("close", cancelLoad);
 }
+
+// END EMU71 ONLY
 
 // Called at boot and each time an engine becomes active (activateEngine).
 // The HP-IL tab belongs to the HP-71B engine only; the HP-71B controls are
