@@ -109,15 +109,15 @@ HP 50g.
 
 The browser keeps a separate calculator for each model. It saves soon after you use the calculator and periodically while a program runs. A crash can still cost you recent work. Use **Settings → Save state as** for important work.
 
-The **Reset** button offers **Reset**,
-which presses the calculator's reset button, and **Factory reset**, which
-starts the model over with cleared memory. Both ask first and explain what the calculator will lose. **The HP-10B, HP-20S,
-HP-21S and HP-71B lose everything in their memory**: use **Save state as** first
-if you want to keep it. The HP-28C, 28S, 32S and 32SII and the HP 48, 49 and 50
-series lose the stack, and the HP 38G, 39 and 40 series the list of
-calculations; they keep programs, variables and settings. The HP-42S keeps its
-stack too. The HP-14B, 17B, 17BII, 19BII, 22S and 27S keep stored numbers,
-equations and settings.
+The **Reset** button offers **Reset**, which presses the calculator’s reset button, and **Factory reset**. Both ask first. **Factory reset clears every program, variable and setting on every model.** Use **Save state as** first if you want to keep your work.
+
+**The following list applies only to Reset.**
+
+- The HP-10B, HP-20S, HP-21S and HP-71B lose everything in memory.
+- The HP-28C, HP-28S, HP-32S, HP 32SII and HP 48, 49 and 50 series lose the stack. They keep programs, variables and settings.
+- The HP 38G, 39 and 40 series lose the list of calculations. They keep programs, variables and settings.
+- The HP-42S keeps its memory, including the stack.
+- The HP-14B keeps stored numbers and settings. The HP-17B, 17BII, 19BII, 22S and 27S also keep equations.
 
 The top bar starts with the name of the folder (a link to the page above it;
 absent at the root of a server), the model, **Appearance** (faceplate,
