@@ -13,6 +13,7 @@
 - On the website, **Save state as** keeps the previous **Resume state** copy if this tab hasn’t opened or saved it during this visit, or if **Resume state** couldn’t open it. You can download it in **Settings**, even if it needs a different ROM.
 - Where supported, the page asks the browser to protect saved calculators when storage runs low. The browser can decline. The page skips this request in Firefox to avoid a prompt.
 - Following a link to the website’s diagnostic test can no longer replace your saved calculator.
+- The browser tests check that a damaged disk leaves the previous drive alone, an empty state file is refused and cancelling a load shows a report.
 
 ### Faceplates, keyboard and display
 

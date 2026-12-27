@@ -23,6 +23,17 @@ DROP = """([name, bytes]) => {
 
 def give(page, state, name="given.e42"):
     page.evaluate("status('')")
+    if not state:
+        # Firefox can stall on an empty Playwright upload. Give the same
+        # change handler an actual zero-length browser File.
+        page.evaluate("""name => {
+            const input = $("f-state"), data = new DataTransfer();
+            data.items.add(new File([], name));
+            input.files = data.files;
+            if (input.files[0].size !== 0) throw new Error("expected an empty file");
+            input.dispatchEvent(new Event("change", { bubbles: true }));
+        }""", name)
+        return
     page.locator("#f-state").set_input_files(dict(name=name, mimeType="application/octet-stream", buffer=bytes(state)))
 
 
