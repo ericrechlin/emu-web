@@ -44,6 +44,8 @@
   const speed = $("speed").parentElement;
   speed.firstChild.textContent = "Speed ";
   controlBox.insertBefore(speed, $("compact-row"));
+  $("grid-label").append($("lcd-grid"));
+  controlBox.append($("grid-label"));
   const tools = $("lite-tools");
   const sdModel = ["49g+", "50g"].includes(payload.model);
   const objectTools = payload.family === "emu28" || payload.family === "emu48" || payload.model === "28S";

@@ -17,7 +17,7 @@ EXPORTS := _emuFaceActive,_emuSaveRefused,_emuDebuggerHolds,_emuLcdGrid,_emuLcdM
 comma := ,
 empty :=
 space := $(empty) $(empty)
-LITE_EXCLUDED_EXPORTS := _emuLcdGrid _getKMLLog _emuDbgDescribe _emuDbgRegs _emuDbgSetReg _emuDbgRun _emuDbgBreak _emuDbgStepInto _emuDbgStepOver _emuDbgStepOut _emuDbgOff _emuDbgMode _emuDbgBpAdd _emuDbgBpSet _emuDbgBpRemove _emuDbgBpClear _emuDbgRpl _emuDbgDisasm _emuMemDescribe _emuMemSetMap _emuMemWrite
+LITE_EXCLUDED_EXPORTS := _getKMLLog _emuDbgDescribe _emuDbgRegs _emuDbgSetReg _emuDbgRun _emuDbgBreak _emuDbgStepInto _emuDbgStepOver _emuDbgStepOut _emuDbgOff _emuDbgMode _emuDbgBpAdd _emuDbgBpSet _emuDbgBpRemove _emuDbgBpClear _emuDbgRpl _emuDbgDisasm _emuMemDescribe _emuMemSetMap _emuMemWrite
 LITE_EXPORTS := $(subst $(space),$(comma),$(filter-out $(LITE_EXCLUDED_EXPORTS),$(subst $(comma),$(space),$(EXPORTS))))
 
 # The browser builds are a port of the Windows programs: the guards in the cores (docs/CORES.md).

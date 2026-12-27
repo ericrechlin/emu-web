@@ -2565,8 +2565,6 @@ function syncAppearance() {
   // The Large Screen's bitmap font keeps its own steps.
   $("snap-label").hidden = terminalFace || !adaptiveFace || segmentZoom();
   $("snap-zoom").checked = snapZoom();
-  $("grid-label").hidden = terminalFace || !C.docAvail() || !Mod?._emuLcdMatrix?.();
-  $("lcd-grid").checked = showGrid;
   $("lcd-grid").disabled = busy;
   $("b-skin-remove").hidden = !custom;
 }
@@ -2583,12 +2581,6 @@ function wireAppearance() {
     chooseFace(kml);
   };
   $("snap-zoom").onchange = () => writePref("snapZoom", $("snap-zoom").checked ? "1" : "0");
-  $("lcd-grid").onchange = () => {
-    showGrid = $("lcd-grid").checked;
-    writePref("grid", showGrid ? "1" : "0");
-    placeSnappedLcd(faceScale());
-    drawSnappedLcd();
-  };
   $("b-skin-load").onclick = () => $("f-skin").click();
   $("f-skin").onchange = async (event) => {
     const files = [...event.target.files];
@@ -3625,6 +3617,7 @@ function updateFaceGeometry(modelChanged = false, entry = currentModel) {
   emu71FaceChanged(wasTerminal);
   if (adaptiveFace || terminalFace) updateZoomMenu();
   else if (wasTerminal) updateZoomMenu();   // a photo face: its own menu follows when its skin is read
+  placeGrid();
 }
 
 function gcd(a, b) {
@@ -3761,79 +3754,192 @@ function markFitted() {
     followsWindow() && face.width <= area.width + .5 && face.height <= area.height + .5);
 }
 
-// BEGIN HOSTED ONLY
-let showGrid = readPref("grid", "0") === "1", gridLayout = null;
+let showGrid = readPref("grid", "1") === "1";
+let gridLayout = null, gridTimer;
 
 // Only the visible LCD overlay changes. The face bitmap remains the source
 // for screen copies and icons, and turning borders off restores normal zoom.
 function gridBounds() {
-  const ptr = showGrid && !terminalFace && C.docAvail() && Mod?._emuLcdGrid?.();
+  const ptr = !terminalFace && C.docAvail() && Mod?._emuLcdGrid?.();
   if (!ptr) return null;
   const [cells, cols, rows, dx, dy, left, top, spacing, glass] = new Int32Array(Mod.HEAPU8.buffer, ptr, 9);
   const x = Mod._getScreenPositionX() + left, y = Mod._getScreenPositionY() + top;
   const width = (cells - 1) * spacing + cols * dx, height = rows * dy;
   if (cols <= 0 || rows <= 0 || dx <= 0 || dy <= 0 || x < 0 || y < 0 ||
       x + width > canvas.width || y + height > canvas.height) return null;
-  return { x, y, width, height, cells, cols, rows, spacing, dx, dy, glass,
-    color: "#" + glass.toString(16).padStart(6, "0") };
+  return { x, y, width, height, cells, cols, rows, spacing, dx, dy, glass };
 }
 
+// For each canvas pixel along one side of the LCD: the dots that reach into it,
+// and the share of the pixel each covers.
+function gridShares(starts, size, scale, pixels) {
+  const at = new Int32Array(pixels + 1), dots = [], shares = [];
+  for (let pixel = 0, first = 0; pixel < pixels; ++pixel) {
+    while (first < starts.length && (starts[first] + size) * scale <= pixel) ++first;
+    for (let n = first; n < starts.length && starts[n] * scale < pixel + 1; ++n) {
+      const share = Math.min(pixel + 1, (starts[n] + size) * scale) - Math.max(pixel, starts[n] * scale);
+      if (share > 1e-6) { dots.push(n); shares.push(share); }
+    }
+    at[pixel + 1] = dots.length;
+  }
+  return { at, dots: Int32Array.from(dots), shares: Float32Array.from(shares) };
+}
+
+function gridPicture({ cells, cols, rows, spacing, dx, dy, width, height, glass }) {
+  const w = lcdCanvas.width, h = lcdCanvas.height, scaleX = w / width, scaleY = h / height;
+  const starts = (count, pitch) => Array.from({ length: count }, (_, i) => i * pitch);
+  const left = starts(cells, spacing).flatMap((cell) => starts(cols, dx).map((x) => cell + x));
+  // The HP 17bII+ uses a 3.76 × 5.86 dot on a pitch of 4.06 × 6.2.
+  // Keep those proportions, except at one pixel where the dot needs it all.
+  const across = gridShares(left, dx * (dx * scaleX <= 1 ? 1 : 3.76 / 4.06), scaleX, w);
+  const down = gridShares(starts(rows, dy), dy * (dy * scaleY <= 1 ? 1 : 5.86 / 6.2), scaleY, h);
+  // The space between digits stays clear, and a pixel on a digit's edge partly so.
+  const digits = gridShares(starts(cells, spacing), cols * dx, scaleX, w), alpha = new Uint8Array(w);
+  for (let x = 0; x < w; ++x) {
+    let cover = 0;
+    for (let n = digits.at[x]; n < digits.at[x + 1]; ++n) cover += digits.shares[n];
+    alpha[x] = Math.round(255 * cover);
+    if (cover) for (let n = across.at[x]; n < across.at[x + 1]; ++n) across.shares[n] /= cover;
+  }
+  const paper = new Uint32Array(w).fill(glass);
+  if (EMU === "emu71") {
+    const colors = new Uint32Array(Mod.HEAPU8.buffer, Mod._emuLcdGrid() + 8 * 4, cols);
+    for (let x = 0; x < w; x++) paper[x] = colors[Math.floor((x + .5) * cols / w)];
+  }
+  return { across, down, alpha, paper, left: left.map((x) => x + (dx >> 1)),
+    seen: new Uint32Array(left.length * rows), changed: new Uint8Array(rows),
+    lines: new Float32Array(rows * w * 3), image: lcdContext.createImageData(w, h) };
+}
+
+// Each canvas pixel gets the mean of the dots and lines in it, so all lines
+// look the same at any zoom. Only the lines of dots that changed are painted.
 function drawGrid(lcd) {
-  const { cells, cols, rows, dx, spacing, x, y, height } = lcd;
-  const scale = lcdCanvas.width / lcd.width, h = lcdCanvas.height;
-  // On the 48 family the off-dot color follows the contrast register.
-  if (EMU === "emu48") {
+  if (!screenImg) return;
+  // Both families can change the off-dot color with their contrast register.
+  if (EMU === "emu48" || EMU === "emu71") {
     const ptr = Mod._emuLcdGrid();
     if (!ptr) return;
     const glass = new Int32Array(Mod.HEAPU8.buffer, ptr, 9)[8];
-    if (lcd.glass !== glass) {
-      lcd.glass = glass;
-      lcd.color = "#" + glass.toString(16).padStart(6, "0");
+    if (lcd.glass !== glass) { lcd.glass = glass; lcd.picture = null; }
+  }
+  const fresh = !lcd.picture;
+  const { across, down, alpha, paper, left, seen, changed, lines, image } = lcd.picture ??= gridPicture(lcd);
+  const { width: w, height: h, data } = image, { rows, x, y, dy } = lcd;
+  const source = new Uint32Array(screenImg.data.buffer), dots = new Uint8Array(seen.buffer);
+  for (let row = 0; row < rows; ++row) {
+    const from = (y + row * dy + (dy >> 1)) * screenW + x, first = row * left.length;
+    let differs = fresh;
+    for (let n = 0; n < left.length; ++n) {
+      const dot = source[from + left[n]];
+      if (seen[first + n] !== dot) { seen[first + n] = dot; differs = true; }
+    }
+    changed[row] = differs;
+    if (differs) for (let pixel = 0, n = 0, to = 3 * row * w; pixel < w; ++pixel) {
+      const glass = paper[pixel], red = glass >> 16, green = glass >> 8 & 255, blue = glass & 255;
+      let r = 0, g = 0, b = 0;
+      for (const end = across.at[pixel + 1]; n < end; ++n) {
+        const dot = 4 * (first + across.dots[n]), share = across.shares[n];
+        r += (dots[dot] - red) * share;
+        g += (dots[dot + 1] - green) * share;
+        b += (dots[dot + 2] - blue) * share;
+      }
+      lines[to++] = r; lines[to++] = g; lines[to++] = b;
     }
   }
-  lcdContext.fillStyle = lcd.color;
-  for (let cell = 0; cell < cells; ++cell) {
-    const offset = cell * spacing;
-    const start = Math.round(offset * scale), end = Math.round((offset + cols * dx) * scale);
-    const w = end - start;
-    lcdContext.drawImage(canvas, x + offset, y, cols * dx, height, start, 0, w, h);
-    // One physical pixel, rounded independently at each boundary so a
-    // fractional pitch never accumulates an error across a row of dots.
-    if (w >= 2 * cols) for (let i = 1; i < cols; ++i)
-      lcdContext.fillRect(start + Math.round(i * w / cols), 0, 1, h);
-    if (h >= 2 * rows) for (let i = 1; i < rows; ++i)
-      lcdContext.fillRect(start, Math.round(i * h / rows), w, 1);
+  let top = h, bottom = 0;
+  for (let line = 0; line < h; ++line) {
+    const start = down.at[line], end = down.at[line + 1];
+    let differs = fresh;
+    for (let n = start; n < end; ++n) if (changed[down.dots[n]]) differs = true;
+    if (!differs) continue;
+    top = Math.min(top, line);
+    bottom = line + 1;
+    const to = 4 * line * w;
+    // Most lines are inside the same dots as the one above.
+    if (line && end === start + 1 && start === down.at[line - 1] + 1 &&
+        down.dots[start] === down.dots[start - 1] && down.shares[start] === down.shares[start - 1]) {
+      data.copyWithin(to, to - 4 * w, to);
+      continue;
+    }
+    for (let pixel = 0; pixel < w; ++pixel) {
+      const glass = paper[pixel];
+      let r = glass >> 16, g = glass >> 8 & 255, b = glass & 255;
+      for (let n = start; n < end; ++n) {
+        const at = 3 * (down.dots[n] * w + pixel), share = down.shares[n];
+        r += lines[at] * share;
+        g += lines[at + 1] * share;
+        b += lines[at + 2] * share;
+      }
+      const i = to + 4 * pixel;
+      data[i] = r; data[i + 1] = g; data[i + 2] = b; data[i + 3] = alpha[pixel];
+    }
   }
+  if (top < bottom) lcdContext.putImageData(image, 0, 0, 0, top, w, bottom - top);
 }
-// END HOSTED ONLY
 
-// Clip the sampled LCD to a device-pixel rectangle. The face underneath
-// still uses filtered alpha while this copy uses nearest-neighbor sampling.
-function placeSnappedLcd(scale) {
-  let lcd = lcdMatrix;
+// During a drag the previous LCD follows the face. Rebuild the area tables
+// only when the size settles. Lite fits its own face outside applyZoom.
+function resizeGrid() {
+  if (!gridLayout) return;
+  const { x, y, width, height } = gridLayout;
+  if (!gridTimer && !lcdCanvas.hidden) Object.assign(lcdCanvas.style, {
+    left: 100 * x / canvas.width + "%", top: 100 * y / canvas.height + "%",
+    width: 100 * width / canvas.width + "%", height: 100 * height / canvas.height + "%",
+    transform: "", imageRendering: "auto",
+  });
+  clearTimeout(gridTimer);
+  gridTimer = setTimeout(() => {
+    gridTimer = null;
+    placeSnappedLcd(LITE ? 1 : faceScale(), true);
+  }, 120);
+}
+
+if (LITE) {
+  new ResizeObserver(resizeGrid).observe(canvas);
+  window.addEventListener("resize", resizeGrid);
+}
+
+function placeGrid(immediate = false) {
+  clearTimeout(gridTimer);
+  gridTimer = null;
+  const lcd = gridBounds();
+  $("grid-label").hidden = !lcd;
+  $("lcd-grid").checked = showGrid;
+  gridLayout = showGrid ? lcd : null;
+  if (!immediate && !showGrid && !terminalFace) return;
   lcdCanvas.hidden = true;
-  let scaleY = scale;
-  let visible = lcd?.contiguous && zoomPref !== "fit" && faceStretch === 1;
-  // BEGIN HOSTED ONLY
-  gridLayout = gridBounds();
-  if (gridLayout) {
-    lcd = gridLayout;
-    // Keep the snapped scale. CSS rounding can put a 1× LCD just below one pixel per dot.
-    if (!visible) {
-      const bounds = canvas.getBoundingClientRect();
-      scale = bounds.width / canvas.width;
-      scaleY = bounds.height / canvas.height;
-      visible = true;
-    }
-  }
-  // END HOSTED ONLY
-  if (!visible) return;
-  const width = lcd.width * (scale * dpr()), height = lcd.height * (scaleY * dpr());
-  if (width < lcd.cols || height < lcd.rows || width * height > 16_777_216) return;
+  if (immediate) placeSnappedLcd(LITE ? 1 : faceScale(), true);
+  else if (gridLayout) resizeGrid();
+}
+
+$("lcd-grid").onchange = () => {
+  showGrid = $("lcd-grid").checked;
+  writePref("grid", showGrid ? "1" : "0");
+  placeGrid(true);
+  drawSnappedLcd();
+};
+
+// Keep both edges of the LCD on device pixels. With grid lines off, retain
+// the ordinary nearest-neighbor overlay for snapped zooms only.
+function placeSnappedLcd(scale, settled = false) {
+  if (gridLayout && !settled) return resizeGrid();
+  const lcd = gridLayout || lcdMatrix;
+  const snapped = !LITE && lcdMatrix?.contiguous && zoomPref !== "fit" && faceStretch === 1;
+  lcdCanvas.hidden = true;
+  if (!gridLayout && !snapped) return;
   const bounds = canvas.getBoundingClientRect();
+  if (!snapped) scale = bounds.width / canvas.width;
+  const scaleY = snapped ? scale : bounds.height / canvas.height;
+  const w = lcd.width * (scale * dpr()), h = lcd.height * (scaleY * dpr());
+  if (w < lcd.cols || h < lcd.rows || w * h > 16_777_216) return;
+  const width = Math.round(w), height = Math.round(h);
   const parent = lcdCanvas.parentElement.getBoundingClientRect();
-  lcdCanvas.width = Math.round(width);
-  lcdCanvas.height = Math.round(height);
+  if (lcdCanvas.width !== width || lcdCanvas.height !== height) {
+    lcdCanvas.width = width;
+    lcdCanvas.height = height;
+    if (gridLayout) gridLayout.picture = null;
+  }
+  lcdCanvas.style.width = lcdCanvas.style.height = lcdCanvas.style.imageRendering = "";
   const x = Math.round((bounds.left + lcd.x * scale) * dpr()) / dpr();
   const y = Math.round((bounds.top + lcd.y * scaleY) * dpr()) / dpr();
   const cssX = Math.floor(x), cssY = Math.floor(y);
@@ -3849,11 +3955,9 @@ function placeSnappedLcd(scale) {
 function drawSnappedLcd() {
   lcdNeedsPaint = false;
   if (lcdCanvas.hidden) return;
+  if (gridLayout) return drawGrid(gridLayout);
   lcdContext.imageSmoothingEnabled = false;
   lcdContext.clearRect(0, 0, lcdCanvas.width, lcdCanvas.height);
-  // BEGIN HOSTED ONLY
-  if (gridLayout) return drawGrid(gridLayout);
-  // END HOSTED ONLY
   const { x, y, width, height } = lcdMatrix;
   lcdContext.drawImage(canvas, x, y, width, height, 0, 0, lcdCanvas.width, lcdCanvas.height);
 }

@@ -226,6 +226,8 @@ CHECKS = [
     ("lite-icons", "lite", [PY, "lite/test_favicon.py", "{lite-package}"]),
     ("lite-loading", "lite", [PY, "tools/test_loading.py", "--lite", "{lite-package}"]),
     ("lite-messages", "lite", [PY, "tools/test_lite_status.py", "{lite-package}"]),
+    ("lite-lcd-grid", "lite", [PY, "tools/test_lcd_grid.py", "--lite", "{lite-package}",
+                               "--models", "42s", "48gx", "71b", "32s", "10b"]),
     ("lite-display-timing", "lite", [PY, "tools/test_lite_timing.py", "--lite", "{lite-package}"]),
     ("lite-keys-after-pause", "lite", [PY, "tools/test_keys_after_pause.py", "--lite", "{lite-package}"]),
     ("lite-two-tabs", "lite", [PY, "tools/test_two_tabs.py", "--lite", "{lite-package}"]),

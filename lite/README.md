@@ -47,6 +47,9 @@ If two different saves from version 1.0 are found, open Settings and choose
 The calculator fits the window as it resizes. The keyboard toolbar button
 shows the mapped host keys on the face. In Settings, Compact switches to the
 calculator's built-in compact face and remembers the choice for this HTML file.
+Dot-matrix displays start with **Grid lines between the LCD's dots** enabled.
+Clear it in **Settings** to hide the lines. Lite remembers your choice for
+this file and leaves screen copies unchanged.
 
 When you apply a RAM card change on the HP 48SX or 48GX, the page warns
 you before a restart. Changing this card restarts the calculator and clears

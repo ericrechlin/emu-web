@@ -2,7 +2,7 @@
 
 ## [1.1]
 
-- On the website, **Appearance** now offers **Grid lines between the LCD's dots** for dot-matrix displays. It starts off. Screen copies look the same with either setting.
+- **Grid lines between the LCD's dots** are on by default for dot-matrix displays. Change them in **Appearance** on the website or **Settings** in Lite. Your choice is remembered. Screen copies are unchanged.
 - The HP-28C, HP-28S, HP-42S and HP 48 and 49 families accept pasted calculator symbols such as π and ≤. An unsupported character becomes one `?`. For example, `12″` becomes `12?`. The HP-71B names an unsupported character before typing anything.
 - In Lite, a second **Paste** on the HP 48S/SX and HP 48G/G+/GX emptied the stack. The page saved the calculator at a moment when it was not ready for that. The website could do the same when a save came right after **Paste**.
 - Lite shows numbers and fractions as you enter them and reads the HP-14B payment and future value from the correct registers.

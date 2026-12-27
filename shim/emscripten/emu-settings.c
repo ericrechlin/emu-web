@@ -277,11 +277,14 @@ EMSCRIPTEN_KEEPALIVE unsigned emuLcdPitch(void) {
     return lcd.kind == SCALE_LCD_DOTS ? (unsigned) lcd.zoomX | ((unsigned) lcd.zoomY << 16) : 0;
 }
 
-#ifndef EMUWEB_LITE
 // Geometry of each separate dot matrix, in the face bitmap. On a
 // Sacajawea LCD the gaps between digits and the annunciators are artwork.
 EMSCRIPTEN_KEEPALIVE const int *emuLcdGrid(void) {
+#if EMUXX == 71
+    static int geometry[8 + 132];
+#else
     static int geometry[9];
+#endif
     ScaleLcd lcd;
     GetScaledLcd(&lcd);
     if (lcd.kind != SCALE_LCD_DOTS || !lcd.zoomX || !lcd.zoomY) return NULL;
@@ -296,11 +299,17 @@ EMSCRIPTEN_KEEPALIVE const int *emuLcdGrid(void) {
 #if EMUXX == 48
     geometry[8] = lcd.off & 0xffffff;
 #else
-    // Match the LCD glass on this face, even when off dots are transparent.
-    COLORREF glass = hMainDC && hMainDC->selectedBitmap ? GetPixel(hMainDC, nLcdX, nLcdY) : CLR_INVALID;
-    geometry[8] = glass == CLR_INVALID ? (lcd.off & 0xffffff) :
-        ((glass & 0xff) << 16) | (glass & 0xff00) | ((glass >> 16) & 0xff);
+    // The 71B has a horizontal gradient behind its 132 columns. Its higher
+    // contrast settings can replace that glass with a solid off color.
+    const int count = EMUXX == 71 ? lcd.cols : 1;
+    if (count > (int) (sizeof geometry / sizeof *geometry) - 8) return NULL;
+    for (int i = 0; i < count; ++i) {
+        int x = nLcdX + i * lcd.zoomX + lcd.zoomX / 2;
+        COLORREF glass = hMainDC && hMainDC->selectedBitmap ? GetPixel(hMainDC, x, nLcdY + lcd.zoomY / 2) : CLR_INVALID;
+        // The web bitmap is RGBA. GetPixel reads it as BGR, so its low
+        // 24 bits already have the same order as KML (0xRRGGBB).
+        geometry[8 + i] = ((EMUXX == 71 && lcd.hasOff) || glass == CLR_INVALID ? lcd.off : glass) & 0xffffff;
+    }
 #endif
     return geometry;
 }
-#endif

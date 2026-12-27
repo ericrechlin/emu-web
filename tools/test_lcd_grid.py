@@ -1,45 +1,94 @@
 #!/usr/bin/env python3
 """Check LCD borders on each display type, at two densities. GPL-2.0-or-later."""
 import argparse
+from contextlib import nullcontext
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from browser_helpers import open_page
+from browser_helpers import open_page, wait_condition
+from lite_pages import lite_pages
 
 
-# Toggle twice within a frame. The source bitmap (also used for screen
-# copies) and the original overlay must be byte-identical afterwards.
+# Toggle twice within a frame. The bitmap used for screen copies and the
+# gridded overlay must both be byte-identical afterwards.
 COMPARE = """() => {
-    const base = () => [canvas.toDataURL(), lcdCanvas.hidden ? '' : lcdCanvas.toDataURL()];
-    const toggle = () => $('lcd-grid').click();
-    const before = base();
-    toggle();
     const g = gridLayout;
     if (!g || lcdCanvas.hidden || !showGrid) throw Error('no LCD grid');
-    if (base()[0] !== before[0]) throw Error('grid changed the source bitmap');
-    const {width, height} = lcdCanvas;
-    const size = Math.round(g.cols * g.dx * width / g.width);
-    const line = Math.round(size / g.cols);
-    if (line < 2 || height < g.rows * 2) throw Error('the test needs a larger LCD');
-    const column = lcdContext.getImageData(line, 0, 1, height).data;
-    for (let i = 0; i < column.length; i += 4) {
-      const rgb = column[i] * 65536 + column[i + 1] * 256 + column[i + 2];
-      if (rgb !== parseInt(g.color.slice(1),16) || column[i+3] !== 255) throw Error('broken grid line');
-    }
+    const base = () => [canvas.toDataURL(), lcdCanvas.toDataURL()];
+    const before = base(), {width, height} = lcdCanvas;
+    const bounds = lcdCanvas.getBoundingClientRect();
+    const face = canvas.getBoundingClientRect();
+    if (Math.abs(bounds.left - face.left - g.x * face.width / canvas.width) * dpr() > 1 ||
+        Math.abs(bounds.top - face.top - g.y * face.height / canvas.height) * dpr() > 1)
+        throw Error("grid outside the LCD");
+    if (Math.abs(bounds.width * dpr() - width) > 1 || Math.abs(bounds.height * dpr() - height) > 1)
+        throw Error('wrong grid resolution');
+    const size = Math.ceil(g.cols * g.dx * width / g.width);
+    if (size < 2 * g.cols || height < g.rows * 2) throw Error('the test needs a larger LCD');
     if (g.cells > 1 && lcdContext.getImageData(size + 1, 0, 1, 1).data[3])
-      throw Error('grid crossed the space between digits');
+        throw Error('grid crossed the space between digits');
+    const toggle = () => $('lcd-grid').click();
     toggle();
-    if (base().some((value,i) => value !== before[i])) throw Error('grid off changed the picture');
+    if (gridLayout || readPref('grid') !== '0') throw Error('grid stayed on');
+    if (canvas.toDataURL() !== before[0]) throw Error('grid changed the screen copy');
     toggle();
-    return [g.cells, g.cols, g.rows, g.color, width, height];
+    if (!gridLayout || readPref('grid') !== '1') throw Error('grid stayed off');
+    if (base().some((value,i) => value !== before[i])) throw Error('toggle changed the picture');
+    return [g.cells, g.cols, g.rows, width, height];
+}"""
+
+# With every second column of dots black, and then every second row, each black
+# dot must have the same width, a little less than its pitch. A change of one dot
+# must give the same picture as painting everything again.
+EVEN = """() => {
+    const g = gridLayout, { width, height } = lcdCanvas, across = g.cells * g.cols;
+    const kept = screenImg.data.slice(), pixels = new Uint32Array(screenImg.data.buffer);
+    const paper = (0xff000000 | (g.glass & 255) << 16 | g.glass & 0xff00 | g.glass >> 16) >>> 0;
+    const paint = (color) => {
+      for (let y = 0; y < g.height; ++y) for (let column = 0; column < across; ++column)
+        for (let x = 0; x < g.dx; ++x)
+          pixels[(g.y + y) * screenW + g.x + Math.floor(column / g.cols) * g.spacing + column % g.cols * g.dx + x] =
+            color(column, Math.floor(y / g.dy));
+      drawSnappedLcd();
+      return lcdContext.getImageData(0, 0, width, height).data;
+    };
+    const blank = paint(() => paper);
+    // The least and the greatest width of the black dots, in canvas pixels.
+    const widths = (data, at, count, pitch) => {
+      const sums = [0];
+      for (let i = 0; i < Math.floor(count * pitch); ++i) {
+        const index = at(i) + 1;
+        sums.push(sums[i] + (blank[index] - data[index]) / (g.glass >> 8 & 255));
+      }
+      const upTo = (x) => sums[Math.floor(x)] + x % 1 * (sums[Math.ceil(x)] - sums[Math.floor(x)]);
+      const all = [];
+      for (let i = 1; i + 2 < count; i += 2) all.push(upTo((i + 1.5) * pitch) - upTo((i - .5) * pitch));
+      return [Math.min(...all) / pitch, Math.max(...all) / pitch, pitch];
+    };
+    const dx = g.dx * width / g.width, dy = height / g.rows;
+    const columns = paint((column) => column % g.cols % 2 ? 0xff000000 : paper);
+    const middle = Math.floor(1.4 * dy) * width;
+    const sizes = [widths(columns, (x) => 4 * (middle + x), g.cols, dx)];
+    const rows = paint((column, row) => row % 2 ? 0xff000000 : paper);
+    const inside = Math.floor(1.4 * dx);
+    sizes.push(widths(rows, (y) => 4 * (y * width + inside), g.rows, dy));
+    const changed = paint((column, row) => column === 2 && row === 2 ? 0xff0000ff : row % 2 ? 0xff000000 : paper);
+    gridLayout.picture = null;
+    drawSnappedLcd();
+    const whole = lcdContext.getImageData(0, 0, width, height).data;
+    const same = changed.every((v, i) => v === whole[i]), differs = changed.some((v, i) => v !== rows[i]);
+    screenImg.data.set(kept);
+    drawSnappedLcd();
+    return [sizes, same, differs];
 }"""
 
 
 def check_one_to_one(page):
     """At one device pixel per dot there is no room for a line. Keep the sharp overlay."""
+    page.evaluate("setZoom('1', false)")
+    page.wait_for_timeout(250)
     assert page.evaluate("""() => {
-        setZoom('1', false);
         drawSnappedLcd();
         const before = lcdCanvas.toDataURL();
         $('lcd-grid').click();
@@ -50,34 +99,63 @@ def check_one_to_one(page):
     }"""), '1x changed the HP 48GX LCD with grid lines enabled'
 
 
-def check(browser, args, model, width, height, ratio):
+def check_blank_glass(page):
+    """The right side of the 71B startup display is an empty horizontal gradient."""
+    spread = page.evaluate("""() => {
+        const { width, height } = lcdCanvas;
+        const data = lcdContext.getImageData(0, 0, width, height).data;
+        let spread = 0;
+        for (let x = Math.floor(.7 * width); x < .95 * width; x++) {
+            for (let y = 1; y < height; y++) {
+                const index = (y * width + x) * 4;
+                for (let c = 0; c < 3; c++)
+                    spread = Math.max(spread, Math.abs(data[index+c] - data[4*x+c]));
+            }
+        }
+        return spread;
+    }""")
+    assert spread <= 1, f"grid visible across empty HP 71B glass, range {spread}"
+
+
+def check(browser, args, base, model, width, height, ratio):
     with browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=ratio) as context:
-        page = open_page(context, f"{args.base.rstrip('/')}/?sessions=off#{model}")
-        page.wait_for_function("C.docAvail() && !emulatorSwitchPending && !faceStarting()")
+        url = f"{base}/{model}.html" if args.lite else f"{base}/?sessions=off#{model}"
+        page = open_page(context, url)
+        wait_condition(page, "C.docAvail() && !faceStarting()")
         assert page.evaluate("currentModel.modelId.toLowerCase()") == model
         if page.evaluate("terminalFace"):
             assert page.evaluate("selectKml('real71b-adaptive-1x1.kml', {fresh:true})")
-        page.locator("#b-appearance").click()
+        page.locator("#settings-link" if args.lite else "#b-appearance").click()
         label = page.locator("#grid-label")
         if model in ("10b", "20s", "21s"):
-            assert label.is_hidden() and page.evaluate("Mod._emuLcdGrid() === 0")
+            assert label.is_hidden() and page.evaluate("Mod._emuLcdGrid() === 0 && lcdCanvas.hidden")
             if args.pictures:
                 page.screenshot(path=args.pictures / f"{args.browser}-{model}-segment.png")
             print("PASS", model, "segment artwork has no grid", flush=True)
             return
-        assert label.is_visible() and not page.locator("#lcd-grid").is_checked()
-        page.locator("#appearancedlg").get_by_text("Close", exact=True).click()
-        if model == "48gx":
-            check_one_to_one(page)
-        page.evaluate("setZoom('fit', false)")
+        assert label.is_visible() and page.locator("#lcd-grid").is_checked(), "new user should see a checked grid option"
+        dialog = page.locator("#settings" if args.lite else "#appearancedlg")
+        if args.pictures:
+            page.screenshot(path=args.pictures / f"{args.browser}-{model}-option.png")
+        dialog.get_by_text("Close", exact=True).click()
+        if not args.lite:
+            if model == "48gx":
+                check_one_to_one(page)
+            page.evaluate("setZoom('fit', false)")
         page.wait_for_timeout(400)
         geometry = page.evaluate(COMPARE)
+        if model == "71b":
+            check_blank_glass(page)
+        sizes, same, changed = page.evaluate(EVEN)
+        for (low, high, pitch), expected in zip(sizes, (3.76 / 4.06, 5.86 / 6.2)):
+            assert max(abs(low - expected), abs(high - expected)) * pitch < .1, sizes
+        assert same and changed, "a changed dot was not painted like the whole LCD"
         assert geometry[0] == (12 if model in ("14b", "22s", "32s", "32sii") else 1), geometry
         name = f"{args.browser}-{model}-{width}-{ratio}"
         if args.pictures:
             page.screenshot(path=args.pictures / f"{name}.png")
             page.locator("#screen-lcd").screenshot(path=args.pictures / f"{name}-lcd.png")
-        if model == "48gx":
+        if model == "48gx" and not args.lite:
             colors = []
             for contrast in ("C0", "F0"):
                 page.evaluate("v => cc('emuMemWrite', 'number', ['number', 'string'], [0x101, v])", contrast)
@@ -85,8 +163,17 @@ def check(browser, args, model, width, height, ratio):
                 glass, cache, line = page.evaluate("""() => {
                     drawSnappedLcd();
                     const p = Mod._emuLcdGrid();
-                    const x = Math.round(lcdCanvas.width / gridLayout.cols);
-                    const [r,g,b] = lcdContext.getImageData(x, 1, 1, 1).data;
+                    // With all dots clear the whole picture has the color of the glass.
+                    const blank = Object.assign({}, gridLayout, { picture: null });
+                    const real = screenImg.data, g0 = blank.glass;
+                    const clear = new Uint32Array(real.length / 4);
+                    clear.fill((0xff000000 | (g0 & 255) << 16 | g0 & 0xff00 | g0 >> 16) >>> 0);
+                    screenImg = new ImageData(new Uint8ClampedArray(clear.buffer), screenW, screenH);
+                    drawGrid(blank);
+                    const [r,g,b] = lcdContext.getImageData(Math.round(lcdCanvas.width / blank.cols), 1, 1, 1).data;
+                    screenImg.data.set(real);
+                    gridLayout.picture = null;
+                    drawSnappedLcd();
                     return [new Int32Array(Mod.HEAPU8.buffer, p, 9)[8], gridLayout.glass,
                         (r << 16) | (g << 8) | b];
                 }""")
@@ -94,44 +181,54 @@ def check(browser, args, model, width, height, ratio):
                 assert glass == cache == line
                 colors.append(glass)
             assert colors[0] != colors[1], colors
-        if model == "71b":
+        if model == "71b" and not args.lite:
             assert page.evaluate("selectKml('real71b-terminal.kml', {fresh:true})")
-            page.wait_for_function("terminalFace && lcdCanvas.hidden && !faceStarting()")
+            wait_condition(page, "terminalFace && lcdCanvas.hidden && !gridLayout && !faceStarting()")
             page.locator("#b-appearance").click()
             assert label.is_hidden()
             if args.pictures:
                 page.screenshot(path=args.pictures / f"{name}-terminal.png")
         if model == "42s":
-            page.evaluate("$('compact-mode').click()")
-            page.wait_for_function("currentModel.kml.includes('compact') && !faceStarting()")
-            page.evaluate("$('b-rotate').click()")
-            page.wait_for_function("canvas.width > canvas.height && !lcdCanvas.hidden && !!gridLayout")
-            page.evaluate("setZoom('smart', false)")
-            page.wait_for_timeout(400)
-            if args.pictures:
-                page.screenshot(path=args.pictures / f"{name}-compact-turned.png")
-            page.reload()
-            page.wait_for_function("globalThis.__emuwebReady && C.docAvail() && !lcdCanvas.hidden")
-            assert page.evaluate("showGrid && !!gridLayout && readPref('grid') === '1'")
+            if not args.lite:
+                page.evaluate("$('compact-mode').click()")
+                wait_condition(page, "currentModel.kml.includes('compact') && !faceStarting()")
+                page.evaluate("$('b-rotate').click()")
+                wait_condition(page, "canvas.width > canvas.height && !lcdCanvas.hidden")
+                page.evaluate("setZoom('smart', false)")
+                page.wait_for_timeout(400)
+                page.evaluate(COMPARE)
+                if args.pictures:
+                    page.screenshot(path=args.pictures / f"{name}-compact-turned.png")
+            for value in ("0", "1"):
+                page.evaluate("$('lcd-grid').click()")
+                page.reload()
+                wait_condition(page, "globalThis.__emuwebReady && C.docAvail() && !faceStarting()", timeout=90000)
+                assert page.evaluate("v => readPref('grid') === v && showGrid === (v === '1') && "
+                                     "$('lcd-grid').checked === showGrid && !!gridLayout === showGrid", value)
         assert not page.errors, page.errors
         print("PASS", name, geometry, flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("base")
+    parser.add_argument("base", nargs="?")
+    parser.add_argument("--lite", help="Standalone Lite ZIP or folder")
     parser.add_argument("--browser", default="chromium", choices=("chromium", "firefox"))
     parser.add_argument("--pictures", type=Path)
     parser.add_argument("--models", nargs="+", default=["28c", "42s", "48gx", "71b", "32s", "10b", "20s", "21s"])
     args = parser.parse_args()
+    if bool(args.lite) == bool(args.base):
+        parser.error("supply the site URL or --lite PACKAGE")
     if args.pictures:
         args.pictures.mkdir(parents=True, exist_ok=True)
     failures = []
-    with sync_playwright() as pw, getattr(pw, args.browser).launch() as browser:
+    package = lite_pages(args.lite) if args.lite else nullcontext()
+    with package as folder, sync_playwright() as pw, getattr(pw, args.browser).launch() as browser:
+        base = folder.as_uri() if args.lite else args.base.rstrip("/")
         for model in args.models:
             for size in [(1280, 960, 1.25), (850, 740, 2)]:
                 try:
-                    check(browser, args, model, *size)
+                    check(browser, args, base, model, *size)
                 except Exception as err:
                     print("FAIL", model, size, repr(err), flush=True)
                     failures.append((model, size))
