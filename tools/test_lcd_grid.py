@@ -30,7 +30,7 @@ COMPARE = """() => {
         throw Error('grid crossed the space between digits');
     const toggle = () => $('lcd-grid').click();
     toggle();
-    if (gridLayout || readPref('grid') !== '0') throw Error('grid stayed on');
+    if (showGrid || readPref('grid') !== '0') throw Error('grid stayed on');
     if (canvas.toDataURL() !== before[0]) throw Error('grid changed the screen copy');
     toggle();
     if (!gridLayout || readPref('grid') !== '1') throw Error('grid stayed off');
@@ -39,7 +39,7 @@ COMPARE = """() => {
 }"""
 
 # With every second column of dots black, and then every second row, each black
-# dot must have the same width, a little less than its pitch. A change of one dot
+# dot must have the same width, its full pitch with lines off. A change of one dot
 # must give the same picture as painting everything again.
 EVEN = """() => {
     const g = gridLayout, { width, height } = lcdCanvas, across = g.cells * g.cols;
@@ -56,7 +56,7 @@ EVEN = """() => {
     // Fit and Lite leave the original face visible when no dots are lit.
     const off = g.colors.map(rgb => 0xff000000 | (rgb & 255) << 16 | rgb & 0xff00 | rgb >> 16);
     const clear = paint((x, y) => off[(EMU === 'emu28' ? y : x) % off.length]);
-    if (clear.some(byte => byte !== 0)) throw Error('visible grid on a blank LCD');
+    if (clear.some(byte => byte !== 0)) throw Error('visible overlay on a blank LCD');
     // Keep one dot outside the two measured strips to wake the overlay.
     const blank = paint((x, y) => x || y ? paper : 0xff000000);
     // The least and the greatest width of the black dots, in canvas pixels.
@@ -102,6 +102,44 @@ def check_one_to_one(page):
         $('lcd-grid').click();
         return same;
     }"""), '1x changed the HP 48GX LCD with grid lines enabled'
+
+
+def check_plain_zoom(page):
+    """Count the ink in isolated one-dot strokes, even below one pixel per dot."""
+    page.evaluate("$('lcd-grid').click()")
+    for zoom in ("0.75", "1.25", "2.63", "3"):
+        page.evaluate("v => setZoom(v, false)", zoom)
+        page.wait_for_timeout(250)
+        widths = page.evaluate("""() => {
+            if (showGrid || lcdCanvas.hidden) throw Error("missing plain LCD");
+            const {x, y, width, height, cols} = lcdMatrix;
+            const saved = ctx.getImageData(x, y, width, height);
+            const fill = (image) => {
+                ctx.putImageData(image, x, y);
+                for (let j = 0; j < height; ++j)
+                    screenImg.data.set(image.data.subarray(j*width*4, (j+1)*width*4), ((j+y)*screenW+x)*4);
+                drawSnappedLcd();
+            };
+            const strokes = ctx.createImageData(width, height);
+            const words = new Uint32Array(strokes.data.buffer);
+            for (let j = 0; j < height; ++j) for (let i = 0; i < width; ++i)
+                words[j*width+i] = Math.floor(i*cols/width) % 5 === 2 ? 0xff000000 : 0xffffffff;
+            fill(strokes);
+            const w = lcdCanvas.width, pitch = w / cols;
+            const row = lcdContext.getImageData(0, 1, w, 1).data;
+            fill(saved);
+            const sums = [];
+            for (let n = 0; n + 5 <= cols; n += 5) {
+                let ink = 0;
+                for (let i = Math.round(n*pitch); i < Math.round((n+5)*pitch); ++i)
+                    ink += 1 - row[4*i+1] / 255;
+                sums.push(ink);
+            }
+            if (pitch === 3 && row.some(v => v !== 0 && v !== 255)) throw Error("soft integer zoom");
+            return [pitch, Math.min(...sums), Math.max(...sums)];
+        }""")
+        assert max(abs(w - widths[0]) for w in widths[1:]) < .01, (zoom, widths)
+    page.evaluate("$('lcd-grid').click()")
 
 
 def check_lewis_contrast(page):
@@ -164,7 +202,7 @@ def check(browser, args, base, model, width, height, ratio):
             return
         grid = page.locator("#lcd-grid")
         assert label.is_visible() and not grid.is_checked(), "the grid should start off"
-        assert page.evaluate("!showGrid && !gridLayout"), "new user has a gridded display"
+        assert page.evaluate("!showGrid"), "new user has a gridded display"
         grid.check()
         wait_condition(page, "showGrid && !!gridLayout && readPref('grid') === '1'")
         dialog = page.locator("#settings" if args.lite else "#appearancedlg")
@@ -174,15 +212,19 @@ def check(browser, args, base, model, width, height, ratio):
         if not args.lite:
             if model == "48gx":
                 check_one_to_one(page)
+                check_plain_zoom(page)
             page.evaluate("setZoom('fit', false)")
         page.wait_for_timeout(400)
         geometry = page.evaluate(COMPARE)
         if model == "71b":
             check_blank_glass(page)
-        sizes, same, changed = page.evaluate(EVEN)
-        for (low, high, pitch), expected in zip(sizes, (3.76 / 4.06, 5.86 / 6.2)):
-            assert max(abs(low - expected), abs(high - expected)) * pitch < .1, sizes
-        assert same and changed, "a changed dot was not painted like the whole LCD"
+        for expected in ((3.76 / 4.06, 5.86 / 6.2), (1, 1)):
+            assert page.evaluate("!!gridLayout && !lcdCanvas.hidden"), "missing area-scaled LCD"
+            sizes, same, changed = page.evaluate(EVEN)
+            for (low, high, pitch), fraction in zip(sizes, expected):
+                assert max(abs(low - fraction), abs(high - fraction)) * pitch < .1, sizes
+            assert same and changed, "a changed dot was not painted like the whole LCD"
+            page.evaluate("$('lcd-grid').click()")
         assert geometry[0] == (12 if model in ("14b", "22s", "32s", "32sii") else 1), geometry
         name = f"{args.browser}-{model}-{width}-{ratio}"
         if args.pictures:
@@ -240,7 +282,7 @@ def check(browser, args, base, model, width, height, ratio):
                 page.reload()
                 wait_condition(page, "globalThis.__emuwebReady && C.docAvail() && !faceStarting()", timeout=90000)
                 assert page.evaluate("v => readPref('grid') === v && showGrid === (v === '1') && "
-                                     "$('lcd-grid').checked === showGrid && !!gridLayout === showGrid", value)
+                                     "$('lcd-grid').checked === showGrid && !!gridLayout", value)
         assert not page.errors, page.errors
         print("PASS", name, geometry, flush=True)
 

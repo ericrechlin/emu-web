@@ -3759,7 +3759,7 @@ let showGrid = readPref("grid", "0") === "1";
 let gridLayout = null, gridTimer;
 
 // Only the visible LCD overlay changes. The face bitmap remains the source
-// for screen copies and icons, and turning borders off restores normal zoom.
+// for screen copies and icons. Both settings use the same dot positions.
 function gridBounds() {
   const ptr = !terminalFace && C.docAvail() && Mod?._emuLcdGrid?.();
   if (!ptr) return null;
@@ -3792,8 +3792,8 @@ function gridPicture({ cells, cols, rows, spacing, dx, dy, width, height, colors
   const left = starts(cells, spacing).flatMap((cell) => starts(cols, dx).map((x) => cell + x));
   // The HP 17bII+ uses a 3.76 × 5.86 dot on a pitch of 4.06 × 6.2.
   // Keep those proportions, except at one pixel where the dot needs it all.
-  const across = gridShares(left, dx * (dx * scaleX <= 1 ? 1 : 3.76 / 4.06), scaleX, w);
-  const down = gridShares(starts(rows, dy), dy * (dy * scaleY <= 1 ? 1 : 5.86 / 6.2), scaleY, h);
+  const across = gridShares(left, dx * (showGrid && dx * scaleX > 1 ? 3.76 / 4.06 : 1), scaleX, w);
+  const down = gridShares(starts(rows, dy), dy * (showGrid && dy * scaleY > 1 ? 5.86 / 6.2 : 1), scaleY, h);
   // The space between digits stays clear, and a pixel on a digit's edge partly so.
   const digits = gridShares(starts(cells, spacing), cols * dx, scaleX, w), alpha = new Uint8Array(w);
   for (let x = 0; x < w; ++x) {
@@ -3924,8 +3924,7 @@ function placeGrid(immediate = false) {
   const lcd = gridBounds();
   $("grid-label").hidden = !lcd;
   $("lcd-grid").checked = showGrid;
-  gridLayout = showGrid ? lcd : null;
-  if (!immediate && !showGrid && !terminalFace) return;
+  gridLayout = lcd;
   lcdCanvas.hidden = true;
   if (immediate) placeSnappedLcd(LITE ? 1 : faceScale(), true);
   else if (gridLayout) resizeGrid();
@@ -3938,8 +3937,8 @@ $("lcd-grid").onchange = () => {
   drawSnappedLcd();
 };
 
-// Keep both edges of the LCD on device pixels. With grid lines off, retain
-// the ordinary nearest-neighbor overlay for snapped zooms only.
+// Keep both edges of the LCD on device pixels. Even below one pixel per
+// dot the area calculation includes every dot that falls in the pixel.
 function placeSnappedLcd(scale, settled = false) {
   if (gridLayout && !settled) return resizeGrid();
   const lcd = gridLayout || lcdMatrix;
@@ -3950,7 +3949,7 @@ function placeSnappedLcd(scale, settled = false) {
   if (!snapped) scale = bounds.width / canvas.width;
   const scaleY = snapped ? scale : bounds.height / canvas.height;
   const w = lcd.width * (scale * dpr()), h = lcd.height * (scaleY * dpr());
-  if (w < lcd.cols || h < lcd.rows || w * h > 16_777_216) return;
+  if (w < 0.5 || h < 0.5 || w * h > 16_777_216) return;
   const width = Math.round(w), height = Math.round(h);
   const parent = lcdCanvas.parentElement.getBoundingClientRect();
   if (lcdCanvas.width !== width || lcdCanvas.height !== height) {
@@ -3974,7 +3973,11 @@ function placeSnappedLcd(scale, settled = false) {
 function drawSnappedLcd() {
   lcdNeedsPaint = false;
   if (lcdCanvas.hidden) return;
-  if (gridLayout) return drawGrid(gridLayout);
+  // At a whole number of pixels per dot the original sharp copy is exact.
+  // At any other scale it would give adjacent strokes unequal widths.
+  const whole = !showGrid && snappedZoom() && lcdCanvas.width % lcdMatrix.cols === 0 &&
+    lcdCanvas.height % lcdMatrix.rows === 0;
+  if (gridLayout && !whole) return drawGrid(gridLayout);
   drawPlainLcd();
 }
 
