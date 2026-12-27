@@ -336,6 +336,15 @@ html:not(.web) #side-pane.printer-resized:not(.collapsed):has(#tab-printer.activ
   transition: transform 180ms ease-out;
 }
 #memory-recovery-toast.visible { transform: translate(-50%, 0); }
+@media (max-width: 600px) {
+  #memory-recovery-toast {
+    top: var(--header-height, 0px);
+    transform: translate(-50%, 0);
+    opacity: 0;
+    transition: opacity 180ms ease-out;
+  }
+  #memory-recovery-toast.visible { opacity: 1; }
+}
 @media (prefers-reduced-motion: reduce) {
   #memory-recovery-toast { transition: none; }
 }
