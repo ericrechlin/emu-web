@@ -161,6 +161,12 @@ def cache_hit(page):
 
 
 def check_faces(page, args, model, full, expected, density):
+    # Test 10 projects the full native rectangle in snapped zooms. The separate
+    # grid test checks the overlay that covers just the dot cells.
+    page.evaluate("""() => {
+        const grid = document.getElementById("lcd-grid");
+        if (grid?.checked) grid.click();
+    }""")
     lite = args.lite is not None
     for compact in (False, True):
         kml = full.removesuffix(".kml") + "-compact.kml" if compact else full
