@@ -49,6 +49,7 @@
 - On the HP 49g+ and 50g, the browser starts saving a changed SD card as soon as the calculator is idle.
 - If the browser closes during a save, the calculator’s quick copy can also recover small changes to an SD card or HP-71B disk. If the changes don’t fit or the image has changed, the page warns you to check the files.
 - When a program moves a file from an SD card or HP-71B disk into memory, the automatic drive save also keeps the calculator. A browser crash could previously leave the file missing from both places.
+- If the calculator writes to a drive again while a save waits for the browser, that save now includes the later changes in memory too.
 - The Lite test now waits for both the calculator and the SD card to finish saving, then checks the stack and recalls the stored value.
 - If two tabs save different versions of a RAM card, SD card or HP-IL disk, a message identifies the separate copies.
 - Opening an HP 49G, 50g or 48gII state no longer flashes a Port 1 error for internal memory.
