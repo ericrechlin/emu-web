@@ -6589,7 +6589,11 @@ function wireTopBar() {
   };
 
   const help = $("b-help"), menu = $("help-menu");
-  const showMenu = (open) => { menu.hidden = !open; help.setAttribute("aria-expanded", String(open)); };
+  const showMenu = (open) => {
+    if (open) menu.style.setProperty("--help-top", `${help.getBoundingClientRect().bottom + 4}px`);
+    menu.hidden = !open;
+    help.setAttribute("aria-expanded", String(open));
+  };
   help.onclick = () => { if (menu.hidden) buildManuals(); showMenu(menu.hidden); };
   menu.addEventListener("click", () => showMenu(false));
   onDocument("pointerdown", (event) => {
@@ -6599,11 +6603,14 @@ function wireTopBar() {
   // calculator it stays a calculator key.
   onDocument("keydown", (event) => {
     if (event.key !== "Escape") return;
+    const panel = event.target.closest(".side-panel");
+    if (menu.hidden && !panel) return;
+    // A pointer click on Help leaves the keypad focused. Moving focus
+    // alone cannot change the target of this keydown on its way to window.
+    event.preventDefault();
+    event.stopPropagation();
     if (!menu.hidden) { showMenu(false); help.focus(); }
-    else {
-      const panel = event.target.closest(".side-panel");
-      if (panel) dismissPanel(panel.dataset.panel);
-    }
+    else dismissPanel(panel.dataset.panel);
   });
   wireMessages();
   restorePanels();

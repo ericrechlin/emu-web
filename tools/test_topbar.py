@@ -175,6 +175,50 @@ def key_labels(page, where):
     check(page.locator(".key-label").count() == 0, f"{where}: closing the panel takes them off")
 
 
+def dismiss_menus(page, where):
+    """Escape that closes a menu must leave 56.00 on the HP 17BII."""
+    page.focus("#screen")
+    for key in ("F2", "Delete", "5", "6", "="):
+        page.keyboard.press(key, delay=120)
+    page.wait_for_function("Mod._emuIsAsleep()")
+    page.wait_for_selector("#memory-recovery-toast", state="hidden")
+
+    def lcd():
+        return page.evaluate("""async () => {
+          await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+          const {x, y, width, height} = lcdMatrix;
+          const out = document.createElement('canvas');
+          out.width = width;
+          out.height = height;
+          out.getContext('2d').drawImage(canvas, x, y, width, height, 0, 0, width, height);
+          return out.toDataURL();
+        }""")
+
+    for control in ("calc", "zoom", "b-appearance", "b-reset", "b-help"):
+        page.focus("#screen")
+        before = lcd()
+        if control in ("calc", "zoom"):
+            page.locator("#" + control).press("Alt+ArrowDown")
+        else:
+            page.click("#" + control)
+            page.wait_for_selector("#help-menu" if control == "b-help" else "dialog:modal")
+        page.keyboard.down("Escape")
+        reached = page.evaluate("heldKeys.size")
+        page.keyboard.up("Escape")
+        page.wait_for_function("!document.querySelector('dialog:modal') && $('help-menu').hidden")
+        page.wait_for_timeout(350)
+        check(not reached and lcd() == before, f"{where}: Escape closes {control} without changing the LCD")
+        if control == "b-help":
+            check(page.evaluate("document.activeElement.id === 'b-help'"), f"{where}: focus returns to Help")
+            if args.evidence:
+                page.screenshot(path=Path(args.evidence) / f"{where}-17bii-escape.png")
+    page.focus("#screen")
+    before = lcd()
+    page.keyboard.press("Escape", delay=140)
+    page.wait_for_timeout(350)
+    check(lcd() != before, f"{where}: a separate Escape on the calculator still clears the number")
+
+
 def help_menu(page, where):
     """Manuals for the model; KML log and About as dialogs."""
     page.click("#b-help")
@@ -185,9 +229,10 @@ def help_menu(page, where):
                                       "items => items.map(e => getComputedStyle(e).fontSize)")
     check(set(sizes) == {"14px"}, f"{where}: the menu has the page's font size {sizes}")
     inside = page.evaluate("""(() => { const r = document.getElementById('help-menu').getBoundingClientRect();
-      return r.left >= 0 && r.right <= innerWidth; })()""")
+      return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; })()""")
     check(inside, f"{where}: the menu is on screen")
     page.keyboard.press("Escape")
+    check(page.evaluate("document.activeElement.id === 'b-help'"), f"{where}: Escape returns to Help")
     for name, mark in (("kmllog", "#logtext"), ("about", "#about-model")):
         page.click("#b-help")
         page.click(f'#help-menu [data-dialog="{name}"]')
@@ -1045,6 +1090,7 @@ def per_model(browser, name):
         page.goto(BASE + "#" + model)
         ready(page)
         if model == "17bii":
+            dismiss_menus(page, name)
             custom_zoom(page, name)
         names = shown(page)
         check(stack in names, f"{name} {model}: panel button {stack} {names}")

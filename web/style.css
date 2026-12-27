@@ -414,8 +414,11 @@ html:not(.web) #side-pane.printer-resized:not(.collapsed):has(#tab-printer.activ
 .web #calc option { color: var(--text); background: var(--control); }
 .web #zoom { max-width: 9rem; min-height: 2rem; }
 .web .menu-box { position: relative; display: inline-flex; }
-.web #help-menu { font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; position: absolute; z-index: 30; top: calc(100% + 4px); right: 0; width: max-content;
-  min-width: 18em; max-width: min(34em, 92vw); max-height: 75vh; overflow: auto; background: var(--panel);
+.web #help-menu { font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; position: fixed; z-index: 30;
+  top: min(var(--help-top), 50dvh); right: max(.5rem, env(safe-area-inset-right, 0px)); width: max-content;
+  box-sizing: border-box; min-width: min(18em, 92vw); max-width: min(34em, 92vw);
+  max-height: calc(100dvh - min(var(--help-top), 50dvh) - env(safe-area-inset-bottom, 0px) - 2px);
+  white-space: normal; overflow: auto; overflow-wrap: anywhere; background: var(--panel);
   border: 1px solid var(--border); border-radius: 6px; padding: 4px; box-shadow: 0 6px 24px rgba(0, 0, 0, .5); }
 .web #help-menu[hidden] { display: none; }
 .web #help-menu button, .web #help-menu a { display: block; box-sizing: border-box; width: 100%; text-align: left;
