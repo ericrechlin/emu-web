@@ -4806,9 +4806,18 @@ let keptOriginal = null;    // { name, bytes, stored, told }
 const MISPLACED_KEPT = "emu28:misplaced-kept";   // the time of the saved calculator that comes from such a state
 let misplacedKept = false;
 // The last few times: which of these saves reached the storage is known only on the next visit.
-const misplacedTimes = () => readPref(MISPLACED_KEPT, "").split(",").filter(Boolean).map(Number);
+// Kept twice: Firefox can lose what a closing Lite page writes to localStorage, and the file is
+// stored in one transaction with the calculator.
+const MISPLACED_FILE = `${PERSIST}/misplaced-kept`;
+function misplacedTimes() {
+  const file = Mod.FS.analyzePath(MISPLACED_FILE).exists ? Mod.FS.readFile(MISPLACED_FILE, { encoding: "utf8" }) : "";
+  return [...new Set(`${readPref(MISPLACED_KEPT, "")},${file}`.split(",").filter(Boolean).map(Number))].sort((a, b) => a - b);
+}
 function noteMisplaced(time) {
-  if (EMU === "emu28" && misplacedKept) writePref(MISPLACED_KEPT, [...misplacedTimes().filter(t => t !== time), time].slice(-8).join(","));
+  if (EMU !== "emu28" || !misplacedKept) return;
+  const times = [...misplacedTimes().filter(t => t !== time), time].slice(-8).join(",");
+  writePref(MISPLACED_KEPT, times);
+  if (storageReady) Mod.FS.writeFile(MISPLACED_FILE, times);
 }
 function originalSum(bytes) {
   let a = 0x811c9dc5, b = 0x41c6ce57;

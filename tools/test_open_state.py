@@ -228,7 +228,7 @@ def case_resume(tabs):
     start(page, "111")
     with page.expect_download():
         page.evaluate("$('b-save').click()")
-    page.wait_for_function("() => /persisted/.test($('status').textContent)")
+    page.wait_for_function("() => /saved for Resume state/.test($('status').textContent)")
     enter(page, "222")
     page.evaluate("$('b-resume').click()")
     asked(page, "42S")

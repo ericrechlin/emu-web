@@ -180,6 +180,7 @@ def unopened(browser, base, build):
         store(calc, 123)
         first = download(page)
         page.evaluate("persistQueue")
+        assert calc.rpl("CLEAR :2:WEBFLASH PURGE IFERR :2:WEBFLASH RCL THEN 0 END") == "0"
         store(calc, 456)
         page.evaluate("saveSession()")
         page.evaluate("() => { globalThis.before = true; void useIncludedRom(); }")

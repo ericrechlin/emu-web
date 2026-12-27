@@ -547,9 +547,10 @@ def debugger(browser, _):
     page.evaluate(MANY, 150)
     page.evaluate("cc('emuDbgBreak', null, [], [])")
     page.wait_for_function(STOPPED, timeout=5000)
-    took = page.evaluate("() => { const begin = performance.now(); if (C.fileSaveAs('/tmp/stop.e48') !== 1) return -1; return performance.now() - begin; }")
-    print(f"      at a stop the save took {took:.0f} ms", flush=True)
-    assert 0 <= took < 1000, took
+    took, saved, refused = page.evaluate("""() => { const begin = performance.now(), saved = C.fileSaveAs('/tmp/stop.e48') === 1;
+        return [performance.now() - begin, saved, Mod._emuSaveRefused() === 1]; }""")
+    print(f"      at a stop the save took {took:.0f} ms, {'refused in the clock routine' if refused else 'saved'}", flush=True)
+    assert took < 1000 and saved != refused, (took, saved, refused)      # where it stands is chance: unsafe-stop tests the refusal
     page.evaluate("cc('emuDbgRun', null, [], [])")
     got = levels(page)
     page.evaluate("cc('emuDbgOff', null, [], [])")
