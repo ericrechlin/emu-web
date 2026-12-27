@@ -65,6 +65,10 @@ def apply_cards(page):
     page.evaluate('LITE ? $("stack-link").click() : $("cardsdlg").close()')
 
 
+# Lite shows the cards inside its side panel. Apply does nothing while that is closed.
+OPEN_CARDS = """if (!LITE) $("b-cards").click(); else if (!$("cardsdlg").open) $("stack-link").click();"""
+
+
 class Tabs:
     def __init__(self, browser, base):
         self.ctx = browser if hasattr(browser, "new_page") and not hasattr(browser, "new_context") else browser.new_context(viewport=dict(width=1200, height=900))
@@ -93,8 +97,7 @@ class Tabs:
 
     def insert(self, page, port, new=False):
         """By the dialog's own functions: a new card, or the one in the library."""
-        page.evaluate("""([port, name, fresh]) => {
-            $("b-cards").click();
+        page.evaluate("([port, name, fresh]) => { " + OPEN_CARDS + """
             cardPending[port] = fresh ? { name, size: 128, bytes: new Uint8Array(128 * 2048) } : { name, path: cardPath(name), size: 128 };
             renderCards(false); }""", [port, CARD, new])
         apply_cards(page)
@@ -108,7 +111,7 @@ class Tabs:
         self.ready(page)
 
     def remove(self, page, port):
-        page.evaluate("""port => { $("b-cards").click(); cardPending[port] = null; renderCards(false); }""", port)
+        page.evaluate("port => { " + OPEN_CARDS + """ cardPending[port] = null; renderCards(false); }""", port)
         apply_cards(page)
 
     def store(self, page, port, name, text):
