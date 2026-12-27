@@ -13,6 +13,7 @@ the same profile. Every calculator must show the display it was left with, every
 file and setting must still be there, and every state file must open. A saved
 calculator that is damaged is set aside with all its bytes, not written over.
 """
+import base64
 import argparse
 import re
 import shutil
@@ -350,6 +351,7 @@ def stack_28c(playwright, args, port, report):
     def visit(folder, refuse=False, query=""):
         page = ctx.new_page()
         if refuse:
+            page.add_init_script("globalThis.closingCopies = Object.entries(localStorage).filter(([key]) => /:checkpoint/.test(key) && !/follows/.test(key)).map(([, text]) => text.split(':').pop());")
             page.add_init_script(f"({REFUSE})()")
         page.goto(site.address + query + ("" if args.lite else "#28c"), wait_until="domcontentloaded")
         ready(page, "28C")
@@ -384,7 +386,14 @@ def stack_28c(playwright, args, port, report):
 
         # The browser refuses to store anything: the original stays what is stored.
         page = visit(args.new, True)
-        session = bytes(page.evaluate(SESSION))      # not saved again yet
+        stored = bytes(page.evaluate(SESSION))       # not saved again yet
+        # 1.0 can leave a later copy of the same calculator beside it, made as its tab closed: that one opens then.
+        copies_1_0 = []
+        for text in page.evaluate("closingCopies"):
+            try:
+                copies_1_0.append(base64.b64decode(text, validate=True))
+            except ValueError:
+                pass                                 # a note of times, no calculator
         page.wait_for_function("() => $('confirmdlg').open", timeout=30000)
         said = page.evaluate("$('confirm-text').textContent")
         with page.expect_download() as download:
@@ -392,9 +401,11 @@ def stack_28c(playwright, args, port, report):
         file = Path(download.value.path()).read_bytes()
         hide(page)
         copies = page.evaluate(QUICK)
-        report("could not store" in said and file == session and not copies, "28C, storage refused: the original is offered as a file, and no quick copy takes its place",
-               [said, file == session, copies])
-        report(bytes(page.evaluate(SESSION)) == session, "28C, storage refused: the original is still what is stored")
+        session = file
+        report("could not store" in said and file in [stored, *copies_1_0] and not copies, "28C, storage refused: the original is offered as a file, and no quick copy takes its place",
+               [said, file == stored, [copy == file for copy in copies_1_0], copies])
+        print(f"      1.0 left {1 + len({*copies_1_0} - {stored})} different saves", flush=True)
+        report(bytes(page.evaluate(SESSION)) == stored, "28C, storage refused: the original is still what is stored")
         page.close()
         page = visit(args.new)
 

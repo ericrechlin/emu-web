@@ -190,7 +190,7 @@ def unopened(browser, base, build):
         wait_condition(page, "!globalThis.before && globalThis.__emuwebReady && C.docAvail() && storageReady", timeout=90000)
         finish_memory_recovery(page, rpn=True)
         page.wait_for_timeout(1500)
-        page.evaluate("() => { globalThis.setItem = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; $('b-resume').click(); }")
+        page.evaluate("() => { globalThis.setItem = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; status(''); $('b-resume').click(); }")
         refused()
 
         def kept(where, saved, earlier):
@@ -207,10 +207,10 @@ def unopened(browser, base, build):
         third = download(page)                  # over this tab's own: no copy
         kept(page, third, [first])
         # Another ROM and model without a reload: Resume state refuses what this tab itself wrote.
-        page.evaluate("() => { Storage.prototype.setItem = setItem; status(''); }")
+        page.evaluate("() => { Storage.prototype.setItem = setItem; }")
         assert page.evaluate(ADD, base64.b64encode(rom).decode()) == "user"
         switch(calc, "48GX")
-        page.evaluate("$('b-resume').click()")
+        page.evaluate("() => { status(''); $('b-resume').click(); }")
         refused()
         own = download(page)
         files, said = kept(page, own, [first, third])
