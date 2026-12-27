@@ -8197,7 +8197,7 @@ function kbdDosRows() {
   for (const [name, key] of [["Enter", 13], ["Backspace", 8], ["Delete", LEFT + 9], ["E", 69], ["F", 70],
                              ["R", 82], ["T", 84], ["Z", 90], ["/", 47], ["Page Up", LEFT + 6]])
     add(`Ctrl+${name}`, map(key, 0, 1));
-  return { heads: ["HP-71B"], rows };
+  return { heads: ["Calculator"], rows };
 }
 
 // A picture of a key, cut from the faceplate as it is drawn now.

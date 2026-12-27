@@ -152,6 +152,10 @@ def key_labels(page, where):
     check(len(boxes) > 20 and all(inside for _, inside in boxes) and any(text.startswith("7") for text, _ in boxes),
           f"{where}: the keys carry their PC keys ({len(boxes)})")
     page.wait_for_selector("#kbd-table tr td")
+    headings = page.locator("#kbd-table tr").first.locator("th").all_text_contents()
+    check(headings[:2] == ["PC key", "Calculator"], f"{where}: Keyboard labels headings {headings}")
+    check(page.inner_text("#keymap-labels-label").strip() == "Show keyboard mappings on the keys",
+          f"{where}: keyboard mapping label")
     box = page.locator("#keymap-labels")
     check(box.is_checked() and box.is_enabled(), f"{where}: Show keyboard mappings starts checked")
     text = page.inner_text("#tab-keyboard")
@@ -259,6 +263,12 @@ def second_feedback(browser, name):
     home = page.locator("#b-home")
     check(home.inner_text() == "some folder" and home.get_attribute("href") == "../",
           f"{name}: the folder's name links up a level")
+    page.focus("#b-collapse")
+    page.keyboard.press("Tab")
+    check(home.get_attribute("title") == "All emulators" and home.evaluate("e => e === document.activeElement"),
+          f"{name}: All emulators follows Collapse header")
+    page.keyboard.press("Tab")
+    check(page.evaluate("document.activeElement.id === 'calc'"), f"{name}: the model follows All emulators")
     page.close()
     page = context.new_page()
     page.goto(BASE + "?sessions=off#48gx")
@@ -431,7 +441,9 @@ def appearance(browser, name, size):
     page.click('#tabs [data-tab="keyboard"]')
     page.select_option("#kbd-map", "1")
     page.wait_for_function("document.getElementById('ls-dos').checked && "
-                           "document.querySelector('#kbd-table').textContent.includes('HP-71B')")
+                           "document.getElementById('kbd-source').textContent.includes('Emu71/DOS') && "
+                           "[...document.querySelectorAll('#kbd-table tr:first-child th')].map(h => h.textContent)"
+                           ".join('|') === 'PC key|Calculator'")
     check(True, f"{where}: the keyboard map is chosen in Keyboard labels")
     table = page.text_content("#kbd-table")
     check("Ctrl+Z" not in table and "leaves" not in table, f"{where}: no quit command in the Emu71/DOS key table")
@@ -778,6 +790,12 @@ def desktop_and_phone(browser, name, size):
         check(page.get_by_role("button", name="On top", exact=True).get_attribute("title") == "On top",
               f"{where}: On top has a tooltip")
     check(names == want, f"{where}: controls and their order {names}")
+    page.focus("#b-collapse")
+    visited = []
+    for _ in want:
+        page.keyboard.press("Tab")
+        visited.append(page.evaluate("document.activeElement.getAttribute('aria-label')"))
+    check(visited == ["Calculator model"] + want[1:], f"{where}: Tab follows the controls {visited}")
     check(page.inner_text("#model-short") == "HP 48GX", f"{where}: the closed model menu reads the short number, spelled as in its full name")
     check("48GX RPL" in page.locator("#calc option:checked").inner_text(), f"{where}: its list reads full names")
     check(page.locator("header h1").count() == 0, f"{where}: no site name")
@@ -796,7 +814,7 @@ def desktop_and_phone(browser, name, size):
 
     # A panel button opens its panel; a second press and Close close it.
     for tab, title in (("stackfiles", "Stack and registers"), ("printer", "Printer"),
-                       ("keyboard", "Keyboard labels"), ("debugger", "Internal debugger")):
+                       ("keyboard", "Keyboard labels"), ("debugger", "Internal debugger"), ("settings", "Settings")):
         button = page.locator(f'#tabs [data-tab="{tab}"]')
         button.click()
         ok = (page.locator("#side-pane").is_visible() and page.inner_text(f"#panel-title-{tab}") == title
@@ -805,7 +823,7 @@ def desktop_and_phone(browser, name, size):
         if tab == "debugger":
             check(page.locator("#tab-memory").is_visible() and page.locator("#mem-read").is_visible(),
                   f"{where}: the debugger panel has Memory")
-        if not phone:
+        if not phone or tab == "settings":
             time.sleep(.5)
             check(all(no_scroll(page)) and face_in_view(page), f"{where}: {title} leaves room for the calculator")
         button.click()
@@ -1096,6 +1114,10 @@ def per_model(browser, name):
         check(stack in names, f"{name} {model}: panel button {stack} {names}")
         check(("Printer" in names) == printer, f"{name} {model}: Printer shown is {printer}")
         check(("Modules" in names) == modules, f"{name} {model}: Modules shown is {modules}")
+        common = [label for label in RIGHT if label != "Printer" or printer]
+        if "On top" in names:
+            common.insert(common.index("Settings"), "On top")
+        check(names[names.index(stack):] == [stack] + common, f"{name} {model}: common tools after {stack}")
         if modules:
             check(names.index("Modules") < names.index(stack), f"{name} {model}: Modules left of Files")
             page.click('#tabs [data-tab="modules"]')
