@@ -101,7 +101,7 @@ def one_face(page, address, face, name):
         load(page, address)
         said = boxes(page, 6, close=True)
         check(said == [FOREIGN % 1, FOREIGN % 2], f"{name}: control, a disk with a file cut off is refused and told of {said}")
-        check(cut.stored(page, "HDRIVE1.DAT") == bytes(image), f"{name}: control, and that disk is kept as it was")
+        check(cut.stored(page, "/persist/hpil/HDRIVE1.DAT") == bytes(image), f"{name}: control, and that disk is kept as it was")
     return on
 
 

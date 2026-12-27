@@ -112,7 +112,7 @@ def last_and_gone(tabs, port):
 
 def put_copy(tabs, copy):
     """The quick copy as given, in the browser before the calculator's page starts."""
-    done = "/* copy */ if (!sessionStorage.copied) { sessionStorage.copied = 1; for (const [key, value] of %s) localStorage.setItem(key, value); }"
+    done = "/* copy */ if (location.protocol !== 'about:' && !sessionStorage.copied) { sessionStorage.copied = 1; for (const [key, value] of %s) localStorage.setItem(key, value); }"
     tabs.ctx.add_init_script(done % json.dumps(copy))
 
 
