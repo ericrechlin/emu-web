@@ -71,22 +71,15 @@ class Tabs:
         self.ctx.add_init_script(TOLD)
         self.base, self.errors, self.naming = base, [], 0
 
-    def open(self, model, soon=False, resume=False):
-        """soon: do not wait for the end of the start; resume: such a page is open already, its question is answered."""
+    def open(self, model, soon=False):
+        """soon: do not wait for the end of the start."""
         page = self.ctx.new_page()
         page.on("pageerror", lambda error: self.errors.append(str(error)[:200]))
         lite = self.base.startswith("file:")
         page.goto(f"{self.base}/{model}.html" if lite else f"{self.base}#{model}", wait_until="domcontentloaded")
-        if resume:
-            wait_condition(page, "() => document.querySelector('#confirmdlg').open", polling=100, timeout=60000)
-            asked = page.locator("#confirm-title").inner_text(), page.locator("#confirm-cancel").inner_text()
-            if "did not start last time" not in asked[0] or asked[1] != "Resume anyway":
-                raise Void(f"another question: {asked}")
-            page.locator("#confirm-cancel").click()
         wait_condition(page, """([id, lite]) => { try { return (lite || globalThis.__emuwebReady) && C.docAvail() && currentModel?.modelId.toLowerCase() === id; }
             catch (e) { return false; } }""", arg=[model, lite], timeout=120000)
         page.wait_for_timeout(1000)
-        # For about four seconds after the start, a second page of the same calculator asks whether it did not start.
         if soon:
             return page
         wait_condition(page, "() => typeof resumeGuardTripped !== 'function' || !resumeGuardTripped(currentModel.modelId)", polling=200, timeout=30000)
@@ -179,7 +172,7 @@ def two(port, other=None, later_first=False, together=False, removed=False, soon
     def case(tabs):
         prepare(tabs, "48gx", port)
         a = tabs.open("48gx", soon=soon)
-        b = tabs.open(other or "48gx", resume=soon)
+        b = tabs.open(other or "48gx")
         if soon:
             a.bring_to_front()
             tabs.ready(a)

@@ -2679,8 +2679,38 @@ globalThis.selectKml = selectKml;   // used by the Playwright runners
 const freshModels = new URLSearchParams(location.search).has("fresh") ? new Set() : null;
 function clearPref(key) { try { localStorage.removeItem(`${PREF}:${key}`); } catch (e) { /* none */ } }
 
+// A second tab can find the first tab's note while it is still starting.
+// Ask that tab to identify itself. Silence (including a hung page) leaves
+// the recovery question in place, as does a note from version 1.0.
+const tabId = crypto.getRandomValues(new Uint32Array(4)).join("-");
+function tabChannel(owner) {
+  try { return new BroadcastChannel(`${PREF}:active:${owner}`); }
+  catch { return null; }
+}
+const thisTab = tabChannel(tabId);
+if (thisTab) thisTab.onmessage = event => {
+  if (event.data === "starting" && resumeNote()?.owner === tabId && resumeGuardHealthy()) thisTab.postMessage("running");
+};
+async function respondsInOtherTab(owner) {
+  const channel = owner && owner !== tabId && tabChannel(owner);
+  if (!channel) return false;
+  try {
+    return await new Promise(resolve => {
+      const timer = setTimeout(() => resolve(false), 400);
+      channel.onmessage = event => {
+        if (event.data !== "running") return;
+        clearTimeout(timer);
+        resolve(true);
+      };
+      channel.postMessage("starting");
+    });
+  } finally { channel.close(); }
+}
+function noteResume(modelId) {
+  writePref(RESUME_GUARD, JSON.stringify({ modelId, t: Date.now(), owner: tabId }));
+}
 function armResumeGuard(modelId) {
-  writePref(RESUME_GUARD, JSON.stringify({ modelId, t: Date.now() }));
+  noteResume(modelId);
   const engine = Mod;
   const c0 = engine._emuCycles();
   let tries = 0;
@@ -2699,11 +2729,17 @@ function armResumeGuard(modelId) {
 let resumeGuardHealthy = () => false;
 // Leaving the page soon after a resume (a reload, another emulator) is not a
 // failed start when the calculator is running.
-window.addEventListener("pagehide", () => { try { if (resumeGuardHealthy()) clearPref(RESUME_GUARD); } catch (e) {} });
+window.addEventListener("pagehide", () => {
+  try { if (resumeNote()?.owner === tabId && resumeGuardHealthy()) clearPref(RESUME_GUARD); } catch (e) {}
+});
 
+function resumeNote() {
+  try { return JSON.parse(readPref(RESUME_GUARD) || "null"); }
+  catch (e) { return null; }
+}
 function resumeGuardTripped(modelId) {
-  try { return JSON.parse(readPref(RESUME_GUARD) || "null")?.modelId === modelId; }
-  catch (e) { return false; }
+  const note = resumeNote();
+  return note?.modelId === modelId && note.owner === tabId;
 }
 
 // New and autosave share the model's session path. Preserve an unreadable
@@ -2770,7 +2806,10 @@ async function startModel(entry) {
   if (SESSIONS && entry.modelId && (storageReady || LITE) && Mod.FS.analyzePath(path).exists) {
     const name = entry.modelName || entry.title;
     if (!fresh && lacksMemory(path)) return startWithBackup(entry, gen, "It is damaged: it has no main memory.");
-    if (fresh || (resumeGuardTripped(entry.modelId) && await confirmDialog(
+    const note = resumeNote();
+    const ask = !fresh && note?.modelId === entry.modelId && !await respondsInOtherTab(note.owner);
+    if (gen !== loadGen) return false;
+    if (fresh || (ask && await confirmDialog(
         `The ${name} did not start last time`,
         `The last time this page resumed the saved ${name}, it stopped responding or was ` +
         `closed before the calculator ran. Start a new calculator instead? The saved one ` +
@@ -2788,13 +2827,24 @@ async function startModel(entry) {
     if (gen !== loadGen) return false;
     if (staged !== true) return loadFailed(staged, () => startModel(entry));
     const restored = HAS_PORTS ? Mod.FS.readFile(path) : null;
+    // Another HP-71B tab may still be typing the program. Its pre-load
+    // save is for recovery only. Do not let this tab replace it on exit.
+    const loadingElsewhere = HAS_LIF && await respondsInOtherTab("load-" + stateSum(restored));
+    if (gen !== loadGen) return false;
+    if (loadingElsewhere) savedElsewhere.add(path);
     const broken = HAS_LIF ? await brokenLoad(entry.modelId, path) : null;
     if (gen !== loadGen) return false;
-    writePref(RESUME_GUARD, JSON.stringify({ modelId: entry.modelId, t: Date.now() }));
+    noteResume(entry.modelId);
     drainPrinter();
     const session = HAS_CARDS ? sessionCardNote(path, saved) : null;
     const result = openDocument(path, saved, session);
     if (result === 1) {
+      if (loadingElsewhere) {
+        toldElsewhere.add(path);
+        void askDialog("Another tab is loading the HP-71B",
+          "This tab shows the calculator as it was before the other tab began loading or pasting. " +
+          "Changes here are not saved automatically. To keep them, choose Save state as before closing this tab.", "OK", null);
+      }
       if (broken) void showLoadNotice(entry.modelId, path, broken);
       armResumeGuard(entry.modelId);
       checkModulesSoon("resuming the saved session", restored);
@@ -3216,12 +3266,19 @@ async function beginLoad(kind, name) {
     saved = await saveSession() || checkpointKept;
     await persistQueue;                            // one that a hidden page has added meanwhile
   } catch (err) { console.warn("the save before the load failed", err); }
+  if (keptElsewhere()) saved = false;
   let go = gen === loadGen && C.docAvail();
   if (go && !saved && !keptElsewhere()) go = await confirmDialog(kind === "load" ? "Load program" : "Paste",
     kind === "load" ? "The calculator could not be saved before loading. If loading is broken off, a program that it replaces can be lost. Load anyway?"
       : "The calculator could not be saved before pasting. If pasting is broken off, lines can be missing. Paste anyway?",
     kind === "load" ? "Load" : "Paste") && gen === loadGen && C.docAvail();
   if (!go) { guardedLoad = null; return false; }
+  if (saved && storedState) {
+    guard.channel = tabChannel("load-" + stateSum(storedState));
+    if (guard.channel) guard.channel.onmessage = event => {
+      if (event.data === "starting") guard.channel.postMessage("running");
+    };
+  }
   guard.running = true;
   if (saved && guard.mark) writePref(loadMark(entry.modelId), JSON.stringify(guard.mark));
   return true;
@@ -3229,18 +3286,19 @@ async function beginLoad(kind, name) {
 // The load is over: the calculator is saved as usual. report: what went wrong.
 async function endLoad(kind, report = "") {
   const guard = guardedLoad;
+  guard?.channel?.close();
   guardedLoad = null;
   if (!guard?.running || guard.entry !== currentModel) return;
   let saved = false;
   try { saved = await saveSession(document.visibilityState === "hidden") || checkpointKept; }
   catch (err) { console.warn("the save after the load failed", err); }
-  if (saved) {
+  if (saved && !keptElsewhere()) {
     if (report) writePref(loadMark(guard.entry.modelId), JSON.stringify({ kind, report }));
     else clearPref(loadMark(guard.entry.modelId));
   } else if (!keptElsewhere()) status(notSaved(), true);
 }
 // The report has been read.
-function loadReportRead() { if (currentModel?.modelId) clearPref(loadMark(currentModel.modelId)); }
+function loadReportRead() { if (currentModel?.modelId && !keptElsewhere()) clearPref(loadMark(currentModel.modelId)); }
 // What the mark has to say of the stored calculator that is about to open, null if nothing.
 async function brokenLoad(modelId, path) {
   let mark = await loadNotice(path);
@@ -3248,6 +3306,7 @@ async function brokenLoad(modelId, path) {
     try { mark = JSON.parse(readPref(loadMark(modelId), "") || "null"); } catch (e) { return null; }
   }
   if (!mark) return null;
+  if (savedElsewhere.has(path)) return null;
   const paste = mark.kind === "paste";
   if (mark.sum) {
     if (mark.sum !== stateSum(Mod.FS.readFile(path))) { clearPref(loadMark(modelId)); return null; }   // saved since: the load had ended
@@ -6590,6 +6649,8 @@ function wireUI() {
     // Clipboard paste has no key-up event. Commit the Lite session before
     // reporting completion so an immediate reload restores the pasted value.
     if (LITE && SESSIONS) await saveSession();
+    if (gen === loadGen && HAS_LIF && keptElsewhere())
+      return status("Pasted. Changes in this tab are not saved automatically. Choose Save state as to keep them.", true);
     if (gen === loadGen) status(LITE?.copyValue ? "value pasted into calculator" : "pasted into stack");
   };
 
@@ -9387,6 +9448,7 @@ async function loadPrograms(files) {
     if (kept) report.report = `${report.report.replace(/\s+$/, "")}\n\n${kept}`;
     await endLoad("load", report.fault ? report.report : "");
     report.report = drivesByName(report.report);
+    if (keptElsewhere()) report.report += "\nChanges in this tab are not saved automatically. Choose Save state as to keep them.";
     $("load-report").textContent = report.report;
     $("load-report").hidden = false;
     $("load-ok").hidden = false;
