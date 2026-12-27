@@ -36,8 +36,16 @@ COPY = """() => Object.keys(localStorage).filter(key => /:checkpoint(-follows)?(
 THIRD = "TEXTOFTHEOTHERCALCULATOR"
 
 
-def last_save(tabs, port, refuse=True):
-    """The card with the first text saved, the second one only in the page that closes."""
+NO_ROOM = """() => { const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key) { if (/:checkpoint/.test(key)) throw new DOMException("full", "QuotaExceededError"); return set.apply(this, arguments); }; }"""
+
+
+def last_save(tabs, port, refuse=True, room=True):
+    """The card with the first text saved, the second one only in the page that closes.
+
+    Lite also saves by itself a moment after a key. So the browser refuses
+    before the second text is typed.
+    """
     page = tabs.open("48gx")
     tabs.insert(page, port, True)
     tabs.store(page, port, "A", FIRST)
@@ -46,9 +54,11 @@ def last_save(tabs, port, refuse=True):
     page.close()
     page = tabs.open("48gx")
     hold(page)
-    tabs.store(page, port, "B", SECOND)
     if refuse:
         page.evaluate(REFUSE)
+    if not room:
+        page.evaluate(NO_ROOM)
+    tabs.store(page, port, "B", SECOND)
     return page
 
 
@@ -162,9 +172,7 @@ def no_note(tabs, port):
 
 
 def full(tabs, port):
-    page = last_save(tabs, port)
-    page.evaluate("""() => { const set = Storage.prototype.setItem;
-        Storage.prototype.setItem = function (key) { if (/:checkpoint/.test(key)) throw new DOMException("full", "QuotaExceededError"); return set.apply(this, arguments); }; }""")
+    page = last_save(tabs, port, room=False)
     hide(page, False)
     page.wait_for_timeout(1000)
     assert not [key for key, _ in page.evaluate(COPY) if "follows" not in key], "there is a quick copy"
