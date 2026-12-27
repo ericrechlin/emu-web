@@ -17,6 +17,7 @@ no-note  a quick copy as version 1.0 wrote it: both are kept, and said
 full     no room for a quick copy: the older calculator with its card
 large    a 2 or 4 MB card, with the last save refused: both the stack and the card come back
 damaged  a truncated quick copy stays downloadable as text and the next number still saves
+order    start an idle database write before packing, never wait for a busy writer to make the copy
 """
 import argparse
 import json
@@ -208,6 +209,38 @@ def large(tabs, number):
     assert library(tabs, page) == {CARD: [SECOND]}, "the card did not follow its calculator"
 
 
+def order(tabs, number):
+    page = tabs.open("48gx")
+    card(page, 2048, CARD)
+    enter(page, "111")
+    assert page.evaluate("saveSession()")
+    hold(page)
+    enter(page, "333")
+    assert value(page) == "333"
+    busy = number == 2
+    events = page.evaluate("""async busy => {
+        await persistQueue;
+        const events = [], path = sessionPath("48GX");
+        const slot = packedKey(PREF + ":" + checkpointKey(EMU, "48GX"));
+        const put = IDBObjectStore.prototype.put, pack = checkpointData;
+        IDBObjectStore.prototype.put = function (value, key) {
+            if (key === path) events.push("put");
+            return put.apply(this, arguments);
+        };
+        checkpointData = data => { events.push("pack"); return pack(data); };
+        let release;
+        if (busy) persistQueue = new Promise(done => { release = done; });
+        const saving = saveSession(true, {});
+        if (localStorage.getItem(slot)?.includes(":!")) events.push("copy");
+        events.push("returned");
+        if (busy) release();
+        if (!await saving) throw new Error("the save failed");
+        return events;
+    }""", busy)
+    wanted = ["pack", "copy", "returned", "put"] if busy else ["put", "pack", "copy", "returned"]
+    assert events == wanted, f"busy={busy}: {events}"
+
+
 def damaged(tabs, number):
     page = tabs.open("48gx")
     card(page, 2048, CARD)
@@ -252,8 +285,8 @@ def damaged(tabs, number):
 
 
 CASES = {"close": close, "cut": cut, "later": later, "arrived": arrived, "both": both, "no-note": no_note, "full": full,
-         "large": large, "damaged": damaged}
-HOSTED = ("later", "both", "no-note")   # Lite keeps one model in each file
+         "large": large, "damaged": damaged, "order": order}
+HOSTED = ("later", "both", "no-note", "order")
 
 
 def main():

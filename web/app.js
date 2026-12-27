@@ -1774,22 +1774,24 @@ async function rehydratePersisted() {
 // snapshot over a newer one; queued, the last sync always carries the
 // latest files. A state file holds the calculator's RAM and its port
 // configuration together, so each one is written (and replaced) whole.
-let persistQueue = Promise.resolve();
-function syncPersist() {
+let persistQueue = Promise.resolve(), lastFinishedWrite = persistQueue;
+function syncPersist(immediate = false) {
   const fs = Mod.FS;
-  const run = persistQueue.then(() => new Promise((res) => {
+  const flush = () => new Promise((res) => {
     fs.syncfs(false, (err) => {
       if (err) console.warn("syncfs failed", err);
       res(!err);
     });
-  }));
-  persistQueue = run.catch(() => false);
+  });
+  const run = immediate && lastFinishedWrite === persistQueue ? flush() : persistQueue.then(flush);
+  const queued = persistQueue = run.catch(() => false);
+  queued.then(() => { lastFinishedWrite = queued; });
   return run;
 }
 
 // Persist bytes under /persist and RESOLVE true only when the IndexedDB
 // sync completed successfully (callers report real persistence state).
-function persistBytes(relPath, bytes, timestamp) {
+function persistBytes(relPath, bytes, timestamp, sync = syncPersist) {
   if (!storageReady) return Promise.resolve(false);
   try {
     const full = `${PERSIST}/${relPath}`;
@@ -1797,7 +1799,7 @@ function persistBytes(relPath, bytes, timestamp) {
     Mod.FS.writeFile(full, bytes);
     if (timestamp !== undefined) Mod.FS.utime(full, timestamp, timestamp);
   } catch (e) { console.warn("persist failed", e); return Promise.resolve(false); }
-  return syncPersist();
+  return sync();
 }
 
 // Save state as, for Resume state. If the browser has no room for it, the earlier one is what
@@ -3244,9 +3246,10 @@ const followsKey = key => key.replace(/:(checkpoint|packed-card)(?=:[^:]*$|$)/, 
 // but leave the header and any other non-nibble data intact. Closing a
 // page cannot wait for a compression stream or depend on a second file.
 const BLOCK = 4096;
+const largeCardState = bytes => bytes.length > 3840 * 1024 && bytes.length <= 16 * 1024 * 1024 && isCardModel();
 function checkpointData(bytes) {
   let prefix = "";
-  if (bytes.length > 3840 * 1024 && bytes.length <= 16 * 1024 * 1024 && isCardModel()) {
+  if (largeCardState(bytes)) {
     const packed = new Uint8Array(bytes.length + Math.ceil(bytes.length / BLOCK));
     let n = 0;
     for (let at = 0; at < bytes.length; at += BLOCK) {
@@ -3731,11 +3734,16 @@ async function saveSession(leaving = false, closing = null) {
   addOwnTimes(path, timestamp);
   noteMisplaced(timestamp);
   const checkpoint = originalUnstored() ? undefined : LITE?.checkpoint(bytes, timestamp, follows);
+  const save = sync => persistBytes(path.slice(PERSIST.length + 1), bytes, timestamp, sync);
+  let early;
   if (!LITE && leaving && !originalUnstored()) {
+    // Give the browser the large file before packing it. Never wait for
+    // an earlier write or a reply from IndexedDB to make the quick copy.
+    if (closing && largeCardState(bytes)) early = save(() => syncPersist(true));
     writeCheckpoint(copyKey, bytes, timestamp, follows);
     if (closing) closing.stamp = timestamp;
   }
-  const persisted = await persistBytes(path.slice(PERSIST.length + 1), bytes, timestamp) && !savedElsewhere.has(path);
+  const persisted = await (early || save()) && !savedElsewhere.has(path);
   if (persisted && keptOriginal) keptOriginal.stored = true;
   checkpointKept = !persisted && checkpoint !== undefined;
   if (HAS_LIF && (persisted || checkpointKept)) storedState = bytes;
