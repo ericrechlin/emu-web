@@ -210,6 +210,11 @@ On the HP 38G, 39, 40, 48, 49 and 50 series, a save during a clock read could cl
 
 On the HP-71B, automatic saves let a program continue through `WAIT`. A program can still stall if you reopen a calculator saved during `WAIT`. Press ON to stop it, then restart it.
 
+If the browser closes during a save, the calculator can also recover small
+changes to an HP-71B disk or an HP 49g+ or 50g SD card. If you see
+**Interrupted save**, check the files before continuing. The last changes
+may be missing.
+
 ## Copy and paste
 
 **Copy stack** (Emu71: **Copy display**) puts the text straight on the
@@ -403,10 +408,10 @@ results read back from the emulated calculators. The tested models are:
 - **HP-14B and HP-22S keyboard:** Enter on the PC keyboard is the calculator's
   INPUT key and the space bar is its `=` key.
 - No serial ports in any family.
-- If the browser crashes during an HP-71B **Load program** or a multi-line
-  **Paste**, the calculator can reopen at the save made just before the
-  operation without showing the interruption notice. Check the program
-  before trying again.
+- If the browser closes during **Load program** or a multiline **Paste** on
+  the HP-71B, the calculator can reopen at the previous save. The warning
+  stays with that save until you read it. Check the program before trying
+  again, especially if you chose to continue without saving.
 - **HP-71B, rare:** a plug-in module can be listed in Ports… but inactive
   after a state is opened (BASIC reports "Excess Chars" for its keywords).
   Removing it (Apply) and adding it again (Apply) should restore it. If the

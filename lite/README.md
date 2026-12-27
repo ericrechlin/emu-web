@@ -4,6 +4,9 @@ The Lite builder makes standalone calculator HTML files. Open them directly
 from disk in a modern browser. Each file contains that calculator's engine,
 firmware and default Real Adaptive face. Open `index.html` to choose a calculator.
 
+In supported browsers, **On top** keeps the calculator above other windows.
+Close the small window to return to the tab. Closing the tab closes both.
+
 Build with the same Emscripten SDK and verified bundled firmware as emu-web.
 Build all 30 pages, one for each of the 28 models of the site and for its 48S and 48G+ faceplates, with:
 
@@ -48,8 +51,11 @@ If another tab saved this calculator, choose **Stay here**, then **Save state as
 
 ## Display and cards
 
-The calculator fits the window as it resizes. The keyboard toolbar button
-shows the mapped host keys on the face. In Settings, Compact switches to the
+If you see **Interrupted save**, check the files on your HP-71B disk or
+HP 49g+ or 50g SD card before continuing. The last changes may be missing.
+
+The calculator fits the window as it resizes. **Keyboard labels** shows
+the computer keys on the face. In Settings, Compact switches to the
 calculator's built-in compact face and remembers the choice for this HTML file.
 On dot-matrix displays, **LCD pixel borders** are off by
 default. Turn them on in **Settings**. Lite remembers your choice for

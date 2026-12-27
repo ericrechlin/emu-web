@@ -11,6 +11,8 @@ The website and [emu-web Lite](lite/README.md) use the same Windows emulators as
 
 ## Getting started
 
+In supported browsers, choose **On top** on the website or in Lite to keep the calculator above other windows. Close the small window to return to the tab. Closing the tab closes both.
+
 Choose a model, then open **Appearance → Faceplate** to switch from Adaptive to Photo. The website downloads each photo when you select it and remembers your choice for that model. Lite uses Adaptive faceplates. On dot-matrix displays, turn on **LCD pixel borders** in **Settings** on the website and in Lite. The lines are off by default and don’t affect screen copies.
 
 ## Keeping your work
@@ -95,7 +97,8 @@ it is the icon of Eric's Real 48GX (Large Full), which `index.html` names.
 The [installed website](docs/RELEASE-README.md#installing-the-website) uses
 the same 48GX icon for its launcher.
 
-Each model opens in **Fit (Smart)** until you choose a zoom. On Adaptive faces,
+The website starts in **Fit**. The HP-71B Large Screen starts in **Fit (Smart)**.
+The site remembers your zoom for each model and faceplate type. On Adaptive faces,
 **1×** maps each square LCD dot to one physical display pixel at the current
 device pixel ratio. Rectangular LCD dots keep their proportions, so the
 HP-71B's 7:9 face uses 7 by 9 device pixels per dot at 1×. **Fit (Smart)**
