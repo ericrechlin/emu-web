@@ -2,7 +2,8 @@
 // The Lite page uses the Nonpareil-Lite shell with emu-web's native engine.
 (() => {
   "use strict";
-  const $ = id => document.getElementById(id);
+  const body = document.body;
+  const $ = id => body.ownerDocument.getElementById(id);
   const payload = JSON.parse($("payload").textContent);
   const numericValues = {
     "10B": 0x08016, "14B": 0x20355, "17B": 0x501f4, "17BII": 0x501f5,
@@ -130,8 +131,8 @@
   }
 
   for (const event of ["pointerdown", "click", "change"])
-    document.addEventListener(event, dismissError, true);
-  document.addEventListener("keydown", event => {
+    body.addEventListener(event, dismissError, true);
+  body.addEventListener("keydown", event => {
     if (!["Alt", "Control", "Meta", "Shift"].includes(event.key)) dismissError(event);
   }, true);
 
@@ -145,8 +146,10 @@
   }
 
   function applyTheme(choice) {
-    if (choice === "auto") delete document.documentElement.dataset.theme;
-    else document.documentElement.dataset.theme = choice;
+    for (const root of new Set([document.documentElement, body.ownerDocument.documentElement])) {
+      if (choice === "auto") delete root.dataset.theme;
+      else root.dataset.theme = choice;
+    }
     const label = "Theme: " + choice[0].toUpperCase() + choice.slice(1);
     theme.setAttribute("aria-label", label);
     theme.title = label;
@@ -423,7 +426,7 @@
   // from the brief wakeups of a calculator displaying its clock.
   let awake = 0, nextProgramSave = 0;
   function watchProgram() {
-    if (document.hidden || checkpointDeadline || performance.now() < nextProgramSave ||
+    if (body.ownerDocument.hidden || checkpointDeadline || performance.now() < nextProgramSave ||
         guardedLoad?.running || keptElsewhere() || !C.docAvail() || Mod._emuIsAsleep()) {
       awake = 0;
     } else if (++awake === 4) {
@@ -505,21 +508,23 @@
   function fit() {
     if (screen.width <= 4) return;
     const { width, height } = viewport.getBoundingClientRect();
-    const inset = Math.min(innerWidth, innerHeight) * .007;
+    const view = body.ownerDocument.defaultView;
+    const inset = Math.min(view.innerWidth, view.innerHeight) * .007;
     const scale = Math.max(0, Math.min((width - 2 * inset) / screen.width,
       (height - 2 * inset) / screen.height));
     screen.classList.add("smooth");
     screen.style.width = `${screen.width * scale}px`;
     screen.style.height = `${screen.height * scale}px`;
-    if (shadowFrame) cancelAnimationFrame(shadowFrame);
-    shadowFrame = requestAnimationFrame(cacheFaceShadow);
+    if (shadowFrame) view.cancelAnimationFrame(shadowFrame);
+    shadowFrame = view.requestAnimationFrame(cacheFaceShadow);
     if (!expandHeader.hidden) placeHeaderControl();
   }
 
-  const observer = new ResizeObserver(() => {
-    document.body.style.setProperty("--header-height", `${toolbar.offsetHeight}px`);
+  function resize() {
+    body.style.setProperty("--header-height", `${toolbar.offsetHeight}px`);
     fit();
-  });
+  }
+  const observer = new ResizeObserver(resize);
   observer.observe(viewport);
   observer.observe(toolbar);
 
@@ -547,6 +552,7 @@
     keyboardFont ??= readAsset(payload.labelFont).then(async data => {
       const font = await new FontFace("TeX Gyre Heros", data, { weight: "bold" }).load();
       document.fonts.add(font);
+      if (body.ownerDocument !== document) body.ownerDocument.fonts.add(font);
     });
     if (keyboardKml !== kml) {
       keyboardKml = kml;
@@ -659,7 +665,7 @@
     stackLink.setAttribute("aria-expanded", String(open));
     remember("stack", open ? "1" : "0");
     if (open) refreshTools();
-    requestAnimationFrame(fit);
+    body.ownerDocument.defaultView.requestAnimationFrame(fit);
   }
 
   // HP-42S Davinci object layout, as used by Emu42's RPL and clipboard.
@@ -872,6 +878,12 @@
 
   function finishBoot() {
     ready = true;
+    observer.disconnect();
+    observeSize(resize, viewport, toolbar);
+    bindView(() => () => {
+      surface.cancelAnimationFrame(shadowFrame);
+      shadowFrame = 0;
+    });
     compact.disabled = !C.docAvail();
     if (objectTools) $("b-obj-save").textContent = "Save object…";
     if (payload.family === "emu71") $("b-load").textContent = "Load program…";
@@ -885,9 +897,9 @@
     stackLink.disabled = false;
     openPane(Boolean(payload.panel) && preference("stack", "0") === "1");
     fit();
-    setInterval(watchProgram, 500);
-    if (hasRegisterView) setInterval(refreshStack, 180);
-    if (payload.family === "emu71") setInterval(() => {
+    viewInterval(watchProgram, 500);
+    if (hasRegisterView) viewInterval(refreshStack, 180);
+    if (payload.family === "emu71") viewInterval(() => {
       if (!pane.hidden) updateDoslink();
     }, 400);
     if (/ running$|resumed/.test($("status").textContent)) status("");
@@ -972,7 +984,7 @@
   for (const bar of [toolbar, expandHeader])
     bar.addEventListener("click", event => {
       pointerOpened = Boolean(event.detail);
-      if (pointerOpened && !document.querySelector("dialog[open]")) focusCalculator();
+      if (pointerOpened && !body.querySelector("dialog[open]")) focusCalculator();
     });
   for (const dialog of [settings, $("about")])
     dialog.addEventListener("close", () => {
@@ -981,7 +993,7 @@
   screen.addEventListener("pointerdown", () => screen.classList.add("pointer-focus"));
   screen.addEventListener("blur", () => screen.classList.remove("pointer-focus"));
   screen.addEventListener("pointerup", queueCheckpoint);
-  document.addEventListener("keyup", queueCheckpoint);
+  body.addEventListener("keyup", queueCheckpoint);
 
   // Enter numbers through the HP-21S keyboard so its editor and
   // pending arithmetic see the same input as they would from typing.

@@ -71,7 +71,123 @@ const newStagingPath = () => `/tmp/open-${Date.now()}-${++stagingUid}.${STATE_EX
 const PERSIST = "/persist";
 const MAX_ROM_BYTES = 4 * 1024 * 1024;   // accept packed and nibble-expanded images
 
-const $ = (id) => document.getElementById(id);
+// The tab owns the engines, downloads, storage and closing save. Only the
+// view moves. Stop observing the old window before listening in the new one.
+let surface = window;
+const $ = (id) => surface.document.getElementById(id);
+const viewBindings = [];
+function bindView(start) {
+  viewBindings.push({ start, stop: start() });
+}
+function onView(type, listener, capture = false, onDocument = false) {
+  bindView(() => {
+    const target = onDocument ? surface.document : surface;
+    target.addEventListener(type, listener, capture);
+    return () => target.removeEventListener(type, listener, capture);
+  });
+}
+function onDocument(type, listener, capture = false) {
+  onView(type, listener, capture, true);
+}
+function observeSize(callback, ...elements) {
+  bindView(() => {
+    const observer = new surface.ResizeObserver(callback);
+    for (const element of elements) observer.observe(element);
+    return () => observer.disconnect();
+  });
+}
+function viewInterval(callback, ms) {
+  bindView(() => {
+    const timer = surface.setInterval(callback, ms);
+    return () => surface.clearInterval(timer);
+  });
+}
+
+function moveView(next) {
+  for (const binding of viewBindings) binding.stop();
+  surface.cancelAnimationFrame(blitFrame);
+  surface.clearTimeout(gridTimer);
+  gridTimer = null;
+  if (coopTimer) { surface.clearTimeout(coopTimer); coopTimer = 0; }
+  if (!LITE) {
+    surface.cancelAnimationFrame(shadowRequest);
+    shadowRequest = 0;
+  }
+  surface = next;
+  for (const binding of viewBindings) binding.stop = binding.start();
+  blitFrame = surface.requestAnimationFrame(blitLoop);
+  coopKick();
+  if (!LITE) {
+    $("b-home").target = next === window ? "" : "_blank";
+    fitPanels();
+    renderPanels();
+  }
+  updateZoomMenu();
+  if (LITE) resizeGrid();
+  if (!surface.document.querySelector("dialog[open]")) canvas.focus({ preventScroll: true });
+}
+
+function offerFloating() {
+  if (window !== top || !window.documentPictureInPicture?.requestWindow) return;
+  const button = $("on-top"), body = document.body;
+  button.hidden = button.disabled = false;
+  button.onclick = async () => {
+    if (button.disabled) return;
+    button.disabled = true;
+    const parked = document.createElement("body"), back = document.createElement("button");
+    back.textContent = "Return calculator to this tab";
+    parked.style.cssText = "display:grid;grid-template:auto auto/auto;place-content:center;gap:.75rem;text-align:center";
+    parked.append(back, "Closing this tab also closes the calculator.");
+    let child;
+    function restore() {
+      button.hidden = button.disabled = false;
+      if (!parked.isConnected) return;
+      // Moving a dialog drops its modal state. Keep edits and pending
+      // questions, without sending a close event or choosing an answer.
+      const dialogs = [...body.querySelectorAll("dialog[open]")];
+      parked.replaceWith(body);
+      for (const dialog of dialogs) {
+        dialog.removeAttribute("open");
+        dialog.showModal();
+      }
+      moveView(window);
+    }
+    try {
+      const ratio = canvas.width / canvas.height;
+      const width = Math.max(360, Math.min(560, Math.round(600 * ratio)));
+      const height = Math.min(610, Math.round(width / ratio)) + (LITE ? 48 : 86);
+      child = await window.documentPictureInPicture.requestWindow({ width, height });
+      const dest = child.document;
+      dest.title = document.title;
+      for (const attr of document.documentElement.attributes)
+        dest.documentElement.setAttribute(attr.name, attr.value);
+      for (const style of document.querySelectorAll("head style, head link[rel=stylesheet]")) {
+        const copy = style.cloneNode(true);
+        if (style.href) {
+          copy.href = style.href;
+          copy.onload = () => { if (surface === child) updateZoomMenu(); };
+          copy.onerror = () => { child.close(); status("Cannot load the On top window style.", true); };
+        }
+        dest.head.append(copy);
+      }
+      if (LITE) for (const font of document.fonts)
+        if (font.family === "TeX Gyre Heros") dest.fonts.add(font);
+      child.addEventListener("pagehide", restore, { once: true });
+      back.onclick = () => child.close();
+      button.hidden = true;
+      body.replaceWith(parked);
+      dest.body.replaceWith(body);
+      moveView(child);
+    } catch (error) {
+      child?.removeEventListener("pagehide", restore);
+      restore();
+      child?.close();
+      status("Cannot open On top. " + error.message, true);
+    }
+  };
+}
+
+let blitFrame;
 const canvas = $("screen"), ctx = canvas.getContext("2d");
 const faceFrame = $("face-frame"), faceLoading = $("face-loading");
 let Mod = null;
@@ -271,7 +387,7 @@ globalThis.emuBridge = {
     lastCopied = text;
 
   },
-  onHaptic() { if (navigator.vibrate) navigator.vibrate(8); },
+  onHaptic() { if (surface.navigator.vibrate) surface.navigator.vibrate(8); },
   chooseKmlForType(chipsetType, is48G = false) {
     // The core asks when a state file names a skin that is not here (a
     // retired one, or the user's own), then tries again with the skin in
@@ -306,16 +422,16 @@ const PASTE_TITLE = DIRECT_PASTE ? "Paste the clipboard's text into the calculat
   : "Paste text into the calculator (this page can't read the clipboard over plain http)";
 // Put text on the clipboard. Returns "api", "command" or "" (refused).
 async function copyText(text) {
-  if (window.isSecureContext && navigator.clipboard && navigator.clipboard.writeText) {
-    try { await navigator.clipboard.writeText(text); return "api"; } catch (e) { /* try the command */ }
+  if (window.isSecureContext && surface.navigator.clipboard && surface.navigator.clipboard.writeText) {
+    try { await surface.navigator.clipboard.writeText(text); return "api"; } catch (e) { /* try the command */ }
   }
   // Plain http: the copy command still works from a click; it fires a copy
   // event whose clipboard data the page may set.
   let done = false;
   const onCopy = (e) => { e.clipboardData.setData("text/plain", text); e.preventDefault(); done = true; };
-  document.addEventListener("copy", onCopy, true);
-  try { document.execCommand("copy"); } catch (e) { /* unsupported */ }
-  finally { document.removeEventListener("copy", onCopy, true); }
+  surface.document.addEventListener("copy", onCopy, true);
+  try { surface.document.execCommand("copy"); } catch (e) { /* unsupported */ }
+  finally { surface.document.removeEventListener("copy", onCopy, true); }
   return done ? "command" : "";
 }
 
@@ -378,7 +494,7 @@ function loadFailed(message, retry) {
     const route = LITE ? { family: LITE.family, modelId: LITE.model } : await startupRoute();
     await activateEngine(await loadEngine(route.family), route.modelId);
     wireUI();
-    requestAnimationFrame(blitLoop);
+    blitFrame = surface.requestAnimationFrame(blitLoop);
     if (!await startDefault()) {
       finishFaceLoading();
       if (!C.docAvail() && $("face-failed").hidden) faceFailed($("status").textContent);
@@ -386,6 +502,7 @@ function loadFailed(message, retry) {
     globalThis.__emuwebReady = true;
     if (LITE) LITE.ready();
     else window.addEventListener("hashchange", followModelHash);
+    offerFloating();
   } catch (error) {
     console.warn("calculator startup failed", error);
     faceFailed(`Could not start the calculator: ${loadProblem(error)}`);
@@ -662,12 +779,12 @@ let coopTimer = 0, coopQueued = false;
 const coopChannel = new MessageChannel();
 coopChannel.port1.onmessage = () => { coopQueued = false; coopTick(); };
 function coopTick() {
-  if (coopTimer) { clearTimeout(coopTimer); coopTimer = 0; }
+  if (coopTimer) { surface.clearTimeout(coopTimer); coopTimer = 0; }
   let wait;
   try { wait = Mod._coopRun(stackStartup ? COOP_STARTUP_BUDGET_MS : COOP_BUDGET_MS); }
   catch (e) { console.error("[coop] scheduler stopped", e); status("emulator stopped: " + e.message, true); return; }
   if (wait === 0) coopKick();
-  else coopTimer = setTimeout(coopTick, wait < 0 ? 50 : Math.min(Math.ceil(wait), 50));
+  else coopTimer = surface.setTimeout(coopTick, wait < 0 ? 50 : Math.min(Math.ceil(wait), 50));
 }
 function coopKick() {
   if (!COOP || !Mod || coopQueued) return;
@@ -1236,7 +1353,7 @@ function imageKept(path, copy) {
   setTimeout(tellImageNews);
 }
 async function tellImageNews() {
-  if (shownImages || document.visibilityState === "hidden") return;
+  if (shownImages || surface.document.visibilityState === "hidden") return;
   shownImages = readPref(IMAGE_NEWS, "");
   if (!shownImages) return;
   clearPref(IMAGE_NEWS);
@@ -1244,7 +1361,7 @@ async function tellImageNews() {
   shownImages = "";
   void tellImageNews();
 }
-document.addEventListener("visibilitychange", tellImageNews);
+onDocument("visibilitychange", tellImageNews);
 window.addEventListener("pagehide", () => {
   if (shownImages) writePref(IMAGE_NEWS, [shownImages, readPref(IMAGE_NEWS, "")].filter(Boolean).join("\n\n"));
   shownImages = "";
@@ -1690,7 +1807,7 @@ function resizeScreen(w, h) {
 }
 
 function blitLoop() {
-  requestAnimationFrame(blitLoop);
+  blitFrame = surface.requestAnimationFrame(blitLoop);
   drainPrinter();
   drawAdaptivePrinter();
   if (!LITE) { pollPane(); watchKeyboardView(); }
@@ -1820,8 +1937,8 @@ async function type39(text, gen) {
   const rects = faceButtonRects();
   const run = typing39 = { stop: false };
   const stop = (e) => { if (e.isTrusted && e.target !== $("b-paste")) run.stop = true; };
-  const events = ["pointerdown", "keydown"];
-  for (const type of events) window.addEventListener(type, stop, true);
+  const events = ["pointerdown", "keydown"], input = surface.document.body;
+  for (const type of events) input.addEventListener(type, stop, true);
   const label = $("b-paste").textContent;
   $("b-paste").textContent = "Stop";
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -1847,7 +1964,7 @@ async function type39(text, gen) {
       if (run.stop) break;
     }
   } finally {
-    for (const type of events) window.removeEventListener(type, stop, true);
+    for (const type of events) input.removeEventListener(type, stop, true);
     // Also for another calculator chosen meanwhile. One that is just starting sets its speed itself.
     if (Mod && !$("speed").disabled) cc("emuSetSpeed", null, ["number"], [speedChoice($("speed").value)]);
     $("b-paste").textContent = label;
@@ -1866,11 +1983,11 @@ function applyPrinterCharset() {
 }
 
 function syncPrinterTab() {
-  const tab = document.querySelector('[data-tab="printer"]');
+  const tab = surface.document.querySelector('[data-tab="printer"]');
   tab.hidden = !PRINTER_MODELS.has(currentModel?.modelId);
   $("printer-ir-help").hidden = !PRINTER_PORT_MODELS.has(currentModel?.modelId);
   if (LITE && tab.hidden && activeTab() === "printer") {
-    selectTab(document.querySelector('[data-tab="stackfiles"]'));
+    selectTab(surface.document.querySelector('[data-tab="stackfiles"]'));
     refreshTab();
   }
   syncPrinterAppearance();
@@ -1916,7 +2033,7 @@ function lanczosWeights(source, target) {
 function renderScaledPaper(paper, bitmap, start, inkTop, paperTop) {
   const output = $("printer-paper-scaled");
   // Size the backing canvas for physical display pixels on high-DPI screens.
-  const scale = $("printer-photo-frame").getBoundingClientRect().width * window.devicePixelRatio / 800;
+  const scale = $("printer-photo-frame").getBoundingClientRect().width * surface.devicePixelRatio / 800;
   output.hidden = !(scale > 0 && scale < 1);
   paper.hidden = !output.hidden;
   if (output.hidden) { scaledPaper = null; return; }
@@ -2000,9 +2117,9 @@ function fitPrinterPhoto() {
   const paneTop = $("side-pane").getBoundingClientRect().top;
   const beside = paneTop <= $("calc-pane").getBoundingClientRect().top + 1;
   const holderTop = holder.getBoundingClientRect().top;
-  const offset = beside ? holderTop + window.scrollY : holderTop - paneTop;
+  const offset = beside ? holderTop + surface.scrollY : holderTop - paneTop;
   // Leave room for the resize handle, status line and bottom padding.
-  const height = Math.max(160, window.innerHeight - offset - 44);
+  const height = Math.max(160, surface.innerHeight - offset - 44);
   holder.style.setProperty("--printer-fit-height", `${height}px`);
 }
 
@@ -2288,7 +2405,7 @@ async function skinFavicon(identity, entry) {
   const icon = iconUrl(entry);
   if (icon) { setFavicon(icon); return; }
   // The canvas is cleared for the new skin and filled by the next frame.
-  await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+  await new Promise((done) => surface.requestAnimationFrame(() => surface.requestAnimationFrame(done)));
   if (identity === identityGen) setFavicon(faceplateUrl() || FAVICON_DEFAULT);
 }
 
@@ -3290,7 +3407,7 @@ async function endLoad(kind, report = "") {
   guardedLoad = null;
   if (!guard?.running || guard.entry !== currentModel) return;
   let saved = false;
-  try { saved = await saveSession(document.visibilityState === "hidden") || checkpointKept; }
+  try { saved = await saveSession(surface.document.visibilityState === "hidden") || checkpointKept; }
   catch (err) { console.warn("the save after the load failed", err); }
   if (saved && !keptElsewhere()) {
     if (report) writePref(loadMark(guard.entry.modelId), JSON.stringify({ kind, report }));
@@ -3562,7 +3679,7 @@ function showQuestion(title, text, okLabel, cancelLabel, value, saveLabel) {
       // Give the keyboard back to the calculator, not to the button that
       // opened the dialog (a focused button never passes keys on). Under
       // another open dialog, such as the Cards dialog, focus stays there.
-      if (![...document.querySelectorAll("dialog")].some((open) => open.open))
+      if (![...surface.document.querySelectorAll("dialog")].some((open) => open.open))
         canvas.focus({ preventScroll: true });
       const ok = dlg.returnValue === "ok";
       resolve(typing ? (ok ? input.value : null) : saveLabel && dlg.returnValue === "save" ? "save" : ok);
@@ -3679,7 +3796,7 @@ const terminalHeld = new Set();
 let terminalHintHeld = false;
 let adaptiveLevels = [];
 const lcdCanvas = $("screen-lcd"), lcdContext = lcdCanvas.getContext("2d");
-const dpr = () => window.devicePixelRatio || 1;
+const dpr = () => surface.devicePixelRatio || 1;
 const zoomToFaceScale = (value) => adaptiveFace ? value / (lcdZoomUnit * dpr()) : value;
 const faceScaleToZoom = (scale) => adaptiveFace ? scale * lcdZoomUnit * dpr() : scale;
 const SEGMENT_MODELS = new Set(["10B", "20S", "21S"]);
@@ -3772,12 +3889,12 @@ const followsWindow = () => zoomPref === "fit" || zoomPref === "smart";
 
 // "Fit" scales the faceplate to the window (as the Android ports do);
 // any other value is a fixed scale from the menu or the resize handle.
-const narrowWindow = window.matchMedia("(max-width: 1100px)");
+
 // The room for the face: the calculator area beside (or, in a narrow window,
 // above) the open panel, inset a little for the shadow.
 function areaSize() {
   const area = $("calc-pane").getBoundingClientRect();
-  const inset = Math.min(window.innerWidth, window.innerHeight) * 0.007;
+  const inset = Math.min(surface.innerWidth, surface.innerHeight) * 0.007;
   return { width: Math.max(100, area.width - 2 * inset), height: Math.max(100, area.height - 2 * inset) };
 }
 
@@ -4013,20 +4130,20 @@ function resizeGrid() {
     width: 100 * width / canvas.width + "%", height: 100 * height / canvas.height + "%",
     transform: "", imageRendering: "auto",
   });
-  clearTimeout(gridTimer);
-  gridTimer = setTimeout(() => {
+  surface.clearTimeout(gridTimer);
+  gridTimer = surface.setTimeout(() => {
     gridTimer = null;
     placeSnappedLcd(LITE ? 1 : faceScale(), true);
   }, 120);
 }
 
 if (LITE) {
-  new ResizeObserver(resizeGrid).observe(canvas);
-  window.addEventListener("resize", resizeGrid);
+  observeSize(resizeGrid, canvas);
+  onView("resize", resizeGrid);
 }
 
 function placeGrid(immediate = false) {
-  clearTimeout(gridTimer);
+  surface.clearTimeout(gridTimer);
   gridTimer = null;
   const lcd = gridBounds();
   $("grid-label").hidden = !lcd;
@@ -4180,7 +4297,7 @@ function zoomLevels(factors) {
 }
 
 function suggestedFaceScale() {
-  return 2 * Math.min(window.innerWidth / canvas.width, window.innerHeight / canvas.height);
+  return 2 * Math.min(surface.innerWidth / canvas.width, surface.innerHeight / canvas.height);
 }
 
 // Emu42+ uses four source pixels per nominal 1× and offers quarter steps.
@@ -4188,8 +4305,8 @@ function segmentZoomLevels() {
   const minSide = adaptiveFace ? 64 : 32;
   const minScale = Math.max(0.1, minSide / Math.min(canvas.width, canvas.height));
   const pixels = adaptiveFace ? dpr() : 1;
-  const width = Math.min(8192, window.innerWidth * pixels);
-  const height = Math.min(8192, window.innerHeight * pixels);
+  const width = Math.min(8192, surface.innerWidth * pixels);
+  const height = Math.min(8192, surface.innerHeight * pixels);
   const levels = [];
   for (let n = Math.ceil(minScale * 16);
     Math.round(canvas.width * n / 16) <= width && Math.round(canvas.height * n / 16) <= height; n++)
@@ -4346,12 +4463,9 @@ function wireResizeHandle() {
     (scale, event) => terminalFace ? terminalDragZoom(scale, event) : faceDragZoom(scale, event),
     faceDragFree);
   const resize = () => updateZoomMenu();
-  window.addEventListener("resize", resize);
-  const watchResolution = () => window.matchMedia(`(resolution: ${dpr()}dppx)`)
-    .addEventListener?.("change", () => { resize(); watchResolution(); }, { once: true });
-  watchResolution();
+  onView("resize", resize);
   // Opening the panel or wrapping the top bar changes the room for the face.
-  new ResizeObserver(() => { if (followsWindow()) requestAnimationFrame(applyZoom); }).observe($("calc-pane"));
+  observeSize(() => { if (followsWindow()) surface.requestAnimationFrame(applyZoom); }, $("calc-pane"));
 }
 
 // The idle engines keep their staged assets and raster caches. Close the
@@ -4809,8 +4923,8 @@ function wireSdCards() {
     });
   };
   setInterval(flush, 1200);
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") flush();
+  onDocument("visibilitychange", () => {
+    if (surface.document.visibilityState === "hidden") flush();
   });
   window.addEventListener("pagehide", flush);
 }
@@ -4907,7 +5021,7 @@ function cardKept(name, copy, model = currentModel?.modelName || currentModel?.t
   setTimeout(tellCardNews);
 }
 async function tellCardNews() {
-  if (!HAS_CARDS || document.visibilityState === "hidden" || cardNewsShown) return;
+  if (!HAS_CARDS || surface.document.visibilityState === "hidden" || cardNewsShown) return;
   cardNewsShown = readPref(CARD_NEWS, "");
   if (!cardNewsShown) return;
   clearPref(CARD_NEWS);
@@ -4927,7 +5041,7 @@ function moveCard(path, copy) {
     const slots = isCardModel() ? cardsInfo() : null;
     if (slots && [slots.port1.file, slots.port2.file].includes(path)) {
       if (cc("emuCardsRename", "number", ["string", "string"], [path, copy]) !== 1) return false;
-      setTimeout(() => void saveSession(document.visibilityState === "hidden").catch(() => {}));   // with the card's new name
+      setTimeout(() => void saveSession(surface.document.visibilityState === "hidden").catch(() => {}));   // with the card's new name
     } else Mod.FS.rename(path, copy);
     return true;
   } catch (err) {
@@ -5517,10 +5631,10 @@ function placeStatus() {
   const line = $("status-line");
   if (!line?.parentNode) return;
   statusHome ??= line.parentNode;
-  const host = [...document.querySelectorAll("dialog")].filter((d) => d.open).at(-1) || statusHome;
+  const host = [...surface.document.querySelectorAll("dialog")].filter((d) => d.open).at(-1) || statusHome;
   if (line.parentNode !== host) host.append(line);
 }
-if (!LITE) document.addEventListener("close", () => placeStatus(), true);
+if (!LITE) onDocument("close", () => placeStatus(), true);
 
 // END HOSTED ONLY
 // ---- side pane (nonpareil-web's tool panel) ------------------------------
@@ -5538,21 +5652,21 @@ function setPanelOpen(open, remember) {
   if (remember) writePref(PANEL_PREFERENCE, open ? "open" : "closed");
   // Opening or closing changes the width Fit has to share with the pane;
   // re-fit after the layout settles (nonpareil-web's behavior).
-  if (followsWindow()) requestAnimationFrame(() => applyZoom());
+  if (followsWindow()) surface.requestAnimationFrame(() => applyZoom());
   if (open) refreshTab();
 }
 function selectTab(button) {
   if (!LITE) { openPanel(button.dataset.tab, false); return; }
   const previous = activeTab();
-  for (const other of document.querySelectorAll("#tabs button[data-tab]"))
+  for (const other of surface.document.querySelectorAll("#tabs button[data-tab]"))
     other.classList.toggle("active", other === button);
-  for (const tab of document.querySelectorAll(".tab"))
+  for (const tab of surface.document.querySelectorAll(".tab"))
     tab.classList.toggle("active", tab.id === "tab-" + button.dataset.tab);
   if (previous !== button.dataset.tab && (previous === "printer" || button.dataset.tab === "printer") &&
-      followsWindow()) requestAnimationFrame(applyZoom);
+      followsWindow()) surface.requestAnimationFrame(applyZoom);
 }
 function activeTab() {
-  const b = document.querySelector("#tabs button[data-tab].active");
+  const b = surface.document.querySelector("#tabs button[data-tab].active");
   return b ? b.dataset.tab : null;
 }
 function paneVisible(tab) {   // the pane is open and this tab is showing
@@ -5565,7 +5679,7 @@ function paneVisible(tab) {   // the pane is open and this tab is showing
 // In the web page KML log and About are dialogs, opened from Help's menu.
 const HELP_DIALOGS = { kmllog: "KML log", about: "About" };
 if (!LITE) for (const [name, label] of Object.entries(HELP_DIALOGS)) {
-  const item = document.querySelector(`#help-menu button[data-tab="${name}"]`);
+  const item = surface.document.querySelector(`#help-menu button[data-tab="${name}"]`);
   if (!item) continue;
   const dialog = document.createElement("dialog"), bar = document.createElement("div");
   const title = document.createElement("h3"), form = document.createElement("form");
@@ -5584,7 +5698,7 @@ if (!LITE) for (const [name, label] of Object.entries(HELP_DIALOGS)) {
   bar.append(title, form);
   body.classList.add("active");
   dialog.append(bar, body);
-  document.body.append(dialog);
+  surface.document.body.append(dialog);
 }
 function openHelpDialog(name) {
   releaseHeldKeys();
@@ -5717,7 +5831,7 @@ function openAppearance(tab) {
 }
 
 // END HOSTED ONLY
-for (const button of document.querySelectorAll("#tabs button[data-tab]"))
+for (const button of surface.document.querySelectorAll("#tabs button[data-tab]"))
   button.addEventListener("click", (event) => {
     if (!LITE) {      // the button opens and closes its own panel
       const name = button.dataset.tab;
@@ -5744,20 +5858,20 @@ let keyboardNeed = 0;          // the width the keyboard table takes
 const panelBoxes = new Map();   // name -> its <section>
 let openPanels = [];            // names, oldest first, also those this model hides
 
-const narrowPage = () => window.matchMedia("(max-width: 719px)").matches;
-const calculatorRoom = () => Math.max(360, window.innerWidth * 0.3);
+const narrowPage = () => surface.matchMedia("(max-width: 719px)").matches;
+const calculatorRoom = () => Math.max(360, surface.innerWidth * 0.3);
 function visiblePanels() {
   return openPanels.filter((name) => panelBoxes.has(name) && !panelButton(name).hidden);
 }
 function panelWidth(name) {
-  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  const rem = parseFloat(surface.getComputedStyle(surface.document.documentElement).fontSize) || 16;
   let width = Number(readPref(`panelWidth:${name}`, "0")) ||
-    Math.min((PANEL_REM[name] || 28) * rem, window.innerWidth * 0.45);
+    Math.min((PANEL_REM[name] || 28) * rem, surface.innerWidth * 0.45);
   const pane = $("side-pane");
   if (name === "keyboard" && !Number(readPref(`panelWidth:${name}`, "0"))) width = Math.max(width, keyboardNeed);
   if (name === "printer" && pane.classList.contains("printer-resized"))
     width = Math.max(width, (parseFloat(pane.style.getPropertyValue("--printer-width")) || 0) + 54);
-  return Math.max(PANEL_MIN, Math.min(width, window.innerWidth - calculatorRoom()));
+  return Math.max(PANEL_MIN, Math.min(width, surface.innerWidth - calculatorRoom()));
 }
 function buildPanel(name) {
   const box = document.createElement("section"), grip = document.createElement("div");
@@ -5798,7 +5912,7 @@ function wireGrip(name, grip) {
   const resize = (width) => {
     const others = visiblePanels().filter((other) => other !== name)
       .reduce((sum, other) => sum + panelWidth(other), 0);
-    const free = window.innerWidth - calculatorRoom() - others;
+    const free = surface.innerWidth - calculatorRoom() - others;
     writePref(`panelWidth:${name}`, String(Math.round(Math.max(PANEL_MIN, Math.min(width, free)))));
     renderPanels();
   };
@@ -5830,7 +5944,7 @@ function fitPanels() {
   for (;;) {
     const shown = visiblePanels();
     const total = shown.reduce((sum, name) => sum + panelWidth(name), 0);
-    if (shown.length < 2 || total <= window.innerWidth - calculatorRoom()) return;
+    if (shown.length < 2 || total <= surface.innerWidth - calculatorRoom()) return;
     const oldest = shown.slice(0, -1).find((name) => !panelBoxes.get(name).dataset.unapplied);
     if (!oldest) return;
     openPanels = openPanels.filter((name) => name !== oldest);
@@ -5853,7 +5967,7 @@ function renderPanels() {
     if (button.classList.contains("tool")) button.setAttribute("aria-expanded", String(visible));
   }
   $("side-pane").classList.toggle("collapsed", !shown.length);
-  if (followsWindow()) requestAnimationFrame(applyZoom);
+  if (followsWindow()) surface.requestAnimationFrame(applyZoom);
   if (!LITE) drawKeyLabels();
 }
 function rememberPanels() {
@@ -5861,7 +5975,7 @@ function rememberPanels() {
   writePref(PANEL_PREFERENCE, openPanels.length ? "open" : "closed");
 }
 function markActive(name) {
-  for (const button of document.querySelectorAll("#tabs button[data-tab]"))
+  for (const button of surface.document.querySelectorAll("#tabs button[data-tab]"))
     button.classList.toggle("active", button.dataset.tab === name);
 }
 function openPanel(name, remember) {
@@ -5892,7 +6006,7 @@ function closeAllPanels(remember) {
   if (remember) rememberPanels();
 }
 function restorePanels() {
-  for (const button of document.querySelectorAll("#tabs button[data-tab]"))
+  for (const button of surface.document.querySelectorAll("#tabs button[data-tab]"))
     if (!inAppearance(button.dataset.tab) && !inFiles(button.dataset.tab)) buildPanel(button.dataset.tab);
   if (!panelBoxes.size) return;
   let saved = null;
@@ -5904,7 +6018,7 @@ function restorePanels() {
   const hidden = new MutationObserver(() => { fitPanels(); renderPanels(); refreshTab(); });
   for (const name of panelBoxes.keys())
     hidden.observe(panelButton(name), { attributes: true, attributeFilter: ["hidden", "aria-label"] });
-  window.addEventListener("resize", () => { fitPanels(); renderPanels(); });
+  onView("resize", () => { fitPanels(); renderPanels(); });
   renderPanels();
 }
 
@@ -6011,7 +6125,7 @@ function refreshStackRegs() {
   }
   $("stack-regs").hidden = false;
 }
-setInterval(refreshStackRegs, 250);
+viewInterval(refreshStackRegs, 250);
 
 // ---- Debugger tab ----------------------------------------------------------
 // The bridge (shim/emscripten/emu-debug.c) exposes the Emu48-lineage engine
@@ -6078,10 +6192,10 @@ function refreshDebugger() {
       `${u32[170] ? "dec" : "hex"}  debugger=${dbgStateText(u32[176])}${u32[177] ? " STOPPED" : ""}`,
   ];
   $("registers").textContent = lines.join("\n");
-  if (document.activeElement !== $("reg-pc")) $("reg-pc").value = dbgHex(pc, 5);
-  if (document.activeElement !== $("reg-d0")) $("reg-d0").value = dbgHex(d0, 5);
-  if (document.activeElement !== $("reg-d1")) $("reg-d1").value = dbgHex(d1, 5);
-  if (document.activeElement !== $("reg-p")) $("reg-p").value = dbgHex(p, 1);
+  if (surface.document.activeElement !== $("reg-pc")) $("reg-pc").value = dbgHex(pc, 5);
+  if (surface.document.activeElement !== $("reg-d0")) $("reg-d0").value = dbgHex(d0, 5);
+  if (surface.document.activeElement !== $("reg-d1")) $("reg-d1").value = dbgHex(d1, 5);
+  if (surface.document.activeElement !== $("reg-p")) $("reg-p").value = dbgHex(p, 1);
   // Disassembly follows PC unless the viewer scrolled (dbgTop)
   $("disassembly").textContent = Mod.UTF8ToString(
     Mod._emuDbgDisasm(dbgTop == null ? pc : dbgTop, LITE ? 24 : linesIn("disassembly"), pc));
@@ -6152,7 +6266,7 @@ function refreshMemory(reread) {
 // The disassembly and the memory dump take the panel's height: ask for as many
 // lines as that shows.
 function linesIn(id) {
-  const box = $(id), style = getComputedStyle(box);
+  const box = $(id), style = surface.getComputedStyle(box);
   const line = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2;
   const room = box.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
   return Math.max(4, Math.floor(room / line));
@@ -6164,12 +6278,11 @@ function fitMemoryLength() {
 }
 function followListHeights() {
   $("mem-len").addEventListener("input", () => { $("mem-len").dataset.typed = "1"; });
-  const sized = new ResizeObserver(() => {
+  observeSize(() => {
     if (!Mod || !C.docAvail() || !paneVisible("debugger")) return;
     refreshDebugger();
     memRead();
-  });
-  for (const id of ["disassembly", "mem-dump"]) sized.observe($(id));
+  }, $("disassembly"), $("mem-dump"));
 }
 // END HOSTED ONLY
 function memRead() {
@@ -6196,7 +6309,7 @@ globalThis.__emuwebPane = {
     }
     // Memory is a section of the debugger's panel, HP-IL one of the Files panel.
     const holder = tab === "memory" ? "debugger" : inFiles(tab) ? "stackfiles" : tab;
-    const b = document.querySelector(`#tabs button[data-tab="${holder}"]`);
+    const b = surface.document.querySelector(`#tabs button[data-tab="${holder}"]`);
     if (b && !b.hidden) selectTab(b);
     if (LITE) setPanelOpen(true, false);
     refreshTab();
@@ -6242,7 +6355,7 @@ const STACK_PANELS = {
 };
 const stackPanelName = (modelId) =>
   Object.keys(STACK_PANELS).find((name) => STACK_PANELS[name].includes(modelId)) || "Stack";
-function panelButton(tab) { return document.querySelector(`#tabs button[data-tab="${tab}"]`); }
+function panelButton(tab) { return surface.document.querySelector(`#tabs button[data-tab="${tab}"]`); }
 
 function syncTopBar(entry) {
   const id = entry?.modelId;
@@ -6270,8 +6383,8 @@ function syncTopBar(entry) {
 // The light theme's shadow: the face's outline, drawn once per size.
 let shadowRequest = 0;
 function drawFaceShadow() {
-  cancelAnimationFrame(shadowRequest);
-  shadowRequest = requestAnimationFrame(() => {
+  surface.cancelAnimationFrame(shadowRequest);
+  shadowRequest = surface.requestAnimationFrame(() => {
     const shadow = $("face-shadow"), { width, height } = canvas.getBoundingClientRect();
     if (width < 8 || $("face-frame").hasAttribute("data-loading")) { shadow.hidden = true; return; }
     const margin = 8, bitmap = document.createElement("canvas");
@@ -6302,20 +6415,24 @@ function placeExpandButton() {
 }
 
 function collapseHeader(collapsed, remember = true) {
-  if (collapsed) document.documentElement.dataset.header = "hidden";
-  else delete document.documentElement.dataset.header;
+  for (const root of new Set([document.documentElement, surface.document.documentElement])) {
+    if (collapsed) root.dataset.header = "hidden";
+    else delete root.dataset.header;
+  }
   $("b-expand").hidden = !collapsed;
   if (remember) {
     writePref("hideHeader", collapsed ? "1" : "0");
     $(collapsed ? "b-expand" : "b-collapse").focus({ preventScroll: true });
   }
-  requestAnimationFrame(() => { applyZoom(); placeExpandButton(); });
+  surface.requestAnimationFrame(() => { applyZoom(); placeExpandButton(); });
 }
 
 const THEMES = ["auto", "light", "dark"];
 function applyTheme(choice) {
-  if (choice === "auto") delete document.documentElement.dataset.theme;
-  else document.documentElement.dataset.theme = choice;
+  for (const root of new Set([document.documentElement, surface.document.documentElement])) {
+    if (choice === "auto") delete root.dataset.theme;
+    else root.dataset.theme = choice;
+  }
   const name = `Theme: ${choice[0].toUpperCase()}${choice.slice(1)}`;
   $("b-theme").setAttribute("aria-label", name);
   $("b-theme").title = name;
@@ -6380,11 +6497,10 @@ function wireTopBar() {
     writePref(`${EMU}:orientationLock:${currentModel?.modelId}`, $("lock-orientation").checked ? "1" : "0");
   $("b-collapse").onclick = () => collapseHeader(true);
   $("b-expand").onclick = () => collapseHeader(false);
-  if (document.documentElement.dataset.header === "hidden") collapseHeader(true, false);
-  const bar = document.querySelector("header");
-  new ResizeObserver(() => document.documentElement.style.setProperty("--header-height", `${bar.offsetHeight}px`))
-    .observe(bar);
-  new ResizeObserver(() => { placeExpandButton(); drawFaceShadow(); }).observe($("face-frame"));
+  if (surface.document.documentElement.dataset.header === "hidden") collapseHeader(true, false);
+  const bar = surface.document.querySelector("header");
+  observeSize(() => surface.document.documentElement.style.setProperty("--header-height", `${bar.offsetHeight}px`), bar);
+  observeSize(() => { placeExpandButton(); drawFaceShadow(); }, $("face-frame"));
 
   wireAppearance();
   followListHeights();
@@ -6399,8 +6515,8 @@ function wireTopBar() {
       markPaused(Boolean(JSON.parse(Mod.UTF8ToString(Mod._emuDbgDescribe())).stopped));
   }, 1000);
   canvas.addEventListener("pointerdown", sayPaused);
-  document.addEventListener("keydown", (e) => {
-    if ((e.target === canvas || e.target === document.body) && !e.repeat) sayPaused();
+  onDocument("keydown", (e) => {
+    if ((e.target === canvas || e.target === surface.document.body) && !e.repeat) sayPaused();
   });
   for (const [button, dialog] of [["b-appearance", "appearancedlg"], ["b-settings", "settingsdlg"]])
     $(button).onclick = () => {
@@ -6429,12 +6545,12 @@ function wireTopBar() {
   const showMenu = (open) => { menu.hidden = !open; help.setAttribute("aria-expanded", String(open)); };
   help.onclick = () => { if (menu.hidden) buildManuals(); showMenu(menu.hidden); };
   menu.addEventListener("click", () => showMenu(false));
-  document.addEventListener("pointerdown", (event) => {
+  onDocument("pointerdown", (event) => {
     if (!event.target.closest(".menu-box")) showMenu(false);
   });
   // Escape closes the menu or the panel that has the focus; on the
   // calculator it stays a calculator key.
-  document.addEventListener("keydown", (event) => {
+  onDocument("keydown", (event) => {
     if (event.key !== "Escape") return;
     if (!menu.hidden) { showMenu(false); help.focus(); }
     else {
@@ -6448,6 +6564,20 @@ function wireTopBar() {
 // END HOSTED ONLY
 
 function wireUI() {
+  bindView(() => {
+    let query;
+    function watch() {
+      query = surface.matchMedia(`(resolution: ${dpr()}dppx)`);
+      query.addEventListener?.("change", changed, { once: true });
+    }
+    function changed() {
+      updateZoomMenu();
+      if (LITE) resizeGrid();
+      watch();
+    }
+    watch();
+    return () => query.removeEventListener("change", changed);
+  });
   $("b-rotate").onclick = () => {
     releaseHeldKeys();
     if (currentModel && cc("emuRotate", "number", [], [])) {
@@ -6525,15 +6655,15 @@ function wireUI() {
     } else if (closing && storageReady && currentModel && (HAS_LIF || isSdModel())) send();
     // END HOSTED ONLY
   };
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") { if (!left) saveOnHide(); }
+  onDocument("visibilitychange", () => {
+    if (surface.document.visibilityState === "hidden") { if (!left) saveOnHide(); }
     else if (hiddenSaveFailed) {
       hiddenSaveFailed = false;
       status(notSaved(), true);
     } else void checkOtherTabs();
     tellCardNews();
   });
-  window.addEventListener("focus", () => void checkOtherTabs());
+  onView("focus", () => void checkOtherTabs());
   // Firefox can lose what a page writes at pagehide while its tab closes; it
   // waits for beforeunload before it takes the tab away. A page that saved
   // there must not save again at pagehide and at the hide that follows: in
@@ -6605,7 +6735,7 @@ function wireUI() {
     const how = await copyText(lastCopied);
     if (how) { status(`${what} copied to the clipboard`); $("b-copy").dataset.copiedVia = how; return; }
     status("the browser blocked the clipboard — copy the text from this dialog", true);
-    prompt(`${what[0].toUpperCase() + what.slice(1)} text:`, lastCopied);
+    surface.prompt(`${what[0].toUpperCase() + what.slice(1)} text:`, lastCopied);
   };
   $("b-paste").textContent = DIRECT_PASTE ? "Paste" : "Paste…";
   $("b-paste").title = PASTE_TITLE;
@@ -6618,8 +6748,8 @@ function wireUI() {
     if (Mod._emuDebuggerHolds()) return;
     const gen = loadGen;
     let text = null;
-    if (DIRECT_PASTE) { try { text = await navigator.clipboard.readText(); } catch (e) { /* refused */ } }
-    if (!text) text = HAS_LIF ? await pasteBox71() : prompt("Paste text into the calculator:");
+    if (DIRECT_PASTE) { try { text = await surface.navigator.clipboard.readText(); } catch (e) { /* refused */ } }
+    if (!text) text = HAS_LIF ? await pasteBox71() : surface.prompt("Paste text into the calculator:");
     if (!text || gen !== loadGen || !C.docAvail()) return;
     const before = alerts;
     if (KEY_PASTE_MODELS.has(currentModel?.modelId)) {
@@ -6739,7 +6869,7 @@ function wireUI() {
       const [x, y] = expandTouch(...toSkin(e));
       calculatorChanged();
       if (cc("emuRightButtonDown", "number", ["number", "number"], [x, y]) === 1) {
-        if (navigator.vibrate) navigator.vibrate(8);
+        if (surface.navigator.vibrate) surface.navigator.vibrate(8);
         holdStatus(true);
       }
       return;
@@ -6759,7 +6889,7 @@ function wireUI() {
     calculatorChanged();
     pressOnKey = C.buttonDown(...expandTouch(x, y)) === 1;
     if (pressOnKey || mouseHold) heldPointer = e.pointerId;
-    if (pressOnKey && navigator.vibrate) navigator.vibrate(8);
+    if (pressOnKey && surface.navigator.vibrate) surface.navigator.vibrate(8);
   });
   function finishStartupPointer(e) {
     if (e.pointerId !== startupInput?.pointer) return false;
@@ -6797,8 +6927,8 @@ function wireUI() {
   // KMI runs the calculator button actions. Remember the selected scancode
   // until keyup, even when the user releases a modifier first.
   const keyEditable = (t) => ["SELECT", "INPUT", "TEXTAREA", "BUTTON"].includes(t?.tagName);
-  const modalOpen = () => [...document.querySelectorAll("dialog")].some(d => d.open);
-  window.addEventListener("keydown", (e) => {
+  const modalOpen = () => [...surface.document.querySelectorAll("dialog")].some(d => d.open);
+  onView("keydown", (e) => {
     if (emulatorSwitchPending && !startupInput) return;
     if (keyEditable(e.target) || e.target?.isContentEditable || modalOpen() || e.metaKey) return;
     if (e.target?.closest?.(LITE ? "#face-failed" : "header, #side-pane, #face-failed")) return;
@@ -6809,7 +6939,7 @@ function wireUI() {
       releaseHeldKeys();
       releaseTerminalKeys();
       if (LITE) LITE.focusToolbar();
-      else if (document.documentElement.dataset.header === "hidden") $("b-expand").focus({ preventScroll: true });
+      else if (surface.document.documentElement.dataset.header === "hidden") $("b-expand").focus({ preventScroll: true });
       else $("calc").focus({ preventScroll: true });
       return;
     }
@@ -6835,7 +6965,7 @@ function wireUI() {
     e.preventDefault();
     if (!e.repeat) sendCalculatorKey(e, true, code);
   });
-  window.addEventListener("keyup", (e) => {
+  onView("keyup", (e) => {
     if (startupInput?.keys.delete(physicalKey(e))) {
       e.preventDefault();
       startupInput.events.push({ keyCode: e.keyCode, code: e.code, preventDefault() {}, down: false });
@@ -6848,9 +6978,9 @@ function wireUI() {
   });
   const releaseInput = () => { releaseHeldKeys(); releaseTerminalKeys(); };
   canvas.addEventListener("blur", releaseInput);
-  window.addEventListener("blur", releaseInput);
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden) releaseInput();
+  onView("blur", releaseInput);
+  onDocument("visibilitychange", () => {
+    if (surface.document.hidden) releaseInput();
   });
 
   // Page controls must not keep keyboard focus: a focused button swallows
@@ -6859,7 +6989,7 @@ function wireUI() {
   // was (the click still fires); a model selection returns focus to the
   // calculator. Tab navigation to controls is unaffected.
   if (!LITE) wireTopBar();
-  for (const b of document.querySelectorAll("header button, #side-pane button"))
+  for (const b of surface.document.querySelectorAll("header button, #side-pane button"))
     b.addEventListener("mousedown", (e) => { if (e.button === 0) e.preventDefault(); });
 
   if (!LITE) {
@@ -6921,8 +7051,8 @@ function wirePrinter() {
     handle.setAttribute("aria-valuetext", `${zoom === "fit" ? "Fit, " : ""}${Math.round(scale() * 100)} percent`);
     if (printer && paneVisible("printer") && toggle.checked) renderPaper();
   };
-  new ResizeObserver(refreshPhoto).observe(frame);
-  window.addEventListener("resize", refreshPhoto);
+  observeSize(refreshPhoto, frame);
+  onView("resize", refreshPhoto);
 
   const showView = () => {
     $("printer-photo-holder").hidden = !toggle.checked;
@@ -8234,7 +8364,7 @@ function watchKeyboardView() {
 function fitKeyboardPanel() {
   const table = $("kbd-table"), tab = $("tab-keyboard"), box = panelBoxes.get("keyboard");
   if (!box || box.hidden || narrowPage()) return;
-  const pad = getComputedStyle(tab), around = box.offsetWidth - tab.clientWidth +
+  const pad = surface.getComputedStyle(tab), around = box.offsetWidth - tab.clientWidth +
     parseFloat(pad.paddingLeft) + parseFloat(pad.paddingRight);
   const need = Math.ceil(table.offsetWidth + around) + 2;
   if (need !== keyboardNeed) { keyboardNeed = need; renderPanels(); }
@@ -8610,7 +8740,7 @@ async function runSelfTest() {
     t("pane-collapsed-default-style", $("side-pane").classList.contains("collapsed"));
     globalThis.__emuwebPane.show("stackfiles");
     t("pane-tab-opens", !globalThis.__emuwebPane.collapsed() && globalThis.__emuwebPane.active() === "stackfiles");
-    const tabs = [...document.querySelectorAll("#tabs button[data-tab]:not([hidden])")].map((b) => b.dataset.tab);
+    const tabs = [...surface.document.querySelectorAll("#tabs button[data-tab]:not([hidden])")].map((b) => b.dataset.tab);
     t("pane-tab-order", tabs.join(",") === (PRINTER_MODELS.has(currentModel?.modelId)
       ? "stackfiles,printer,debugger,memory,keyboard" : "stackfiles,debugger,memory,keyboard") +
       (LITE ? ",kmllog,about" : ""), tabs.join(","));
@@ -8728,14 +8858,14 @@ function readTerminalState() {
 // resize handle serve the Large Screen as every other face.
 function emu71FaceChanged(wasTerminal) {
   if (terminalFace === wasTerminal && !terminalFace) return;
-  document.querySelector('#tabs button[data-tab="largescreen"]').hidden = !terminalFace;
+  surface.document.querySelector('#tabs button[data-tab="largescreen"]').hidden = !terminalFace;
   if (!LITE) {
     $("large-screen-group").hidden = $("ls-copy").hidden = !terminalFace;
     syncKeyboardMap();
   }
   canvas.classList.toggle("terminal", terminalFace);
   if (LITE && !terminalFace && activeTab() === "largescreen") {
-    selectTab(document.querySelector('#tabs button[data-tab="stackfiles"]'));
+    selectTab(surface.document.querySelector('#tabs button[data-tab="stackfiles"]'));
     refreshTab();
   }
   if (terminalFace) {
@@ -8769,7 +8899,7 @@ function terminalZoomLevels() {
   if (!t.designW || !t.designH) return [];
   const [least, most] = terminalZoomBounds();
   // up to twice the window, as the menus of the other faces
-  const room = Math.min(2 * window.innerWidth * dpr() / t.designW, 2 * window.innerHeight * dpr() / t.designH) / native;
+  const room = Math.min(2 * surface.innerWidth * dpr() / t.designW, 2 * surface.innerHeight * dpr() / t.designH) / native;
   const levels = [];
   for (let i = 1; i <= 64 && i / 2 <= Math.min(most, room) + 1e-9; i++)
     if (i / 2 >= least - 1e-9) levels.push({ value: i / 2, label: i % 2 ? `${i}/2×` : `${i / 2}×` });
@@ -9319,7 +9449,7 @@ function wireHpil() {
     if (paneVisible("hpil")) updateDoslink();
     if (!LITE && HAS_PORTS && paneVisible("modules")) renderModules();
   }, 1500);
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") persistDrives(); });
+  onDocument("visibilitychange", () => { if (surface.document.visibilityState === "hidden") persistDrives(); });
   window.addEventListener("pagehide", persistDrives);
 }
 
@@ -9634,7 +9764,7 @@ function pasteBox71() {
     dlg.innerHTML = '<h3 id="paste-title">Paste</h3><p class="dialog-note">Paste text into the calculator:</p>' +
       '<textarea id="paste-text" rows="10" cols="50" spellcheck="false" aria-labelledby="paste-title" style="max-width:100%;box-sizing:border-box"></textarea>' +
       '<form method="dialog" class="dialog-actions"><button value="cancel" id="paste-cancel">Cancel</button><button value="ok" id="paste-ok">Paste</button></form>';
-    document.body.append(dlg);
+    surface.document.body.append(dlg);
   }
   $("paste-text").value = dlg.returnValue = "";
   return new Promise((resolve) => {
@@ -9666,7 +9796,7 @@ function wireLoadProgram() {
 // on another family.
 let emu71Wired = false;
 function wireEmu71Web() {
-  const hpilTab = document.querySelector('#tabs button[data-tab="hpil"]');
+  const hpilTab = surface.document.querySelector('#tabs button[data-tab="hpil"]');
   if (hpilTab) hpilTab.hidden = !HAS_LIF;
 // BEGIN HOSTED ONLY
   if (!LITE) {
@@ -9695,7 +9825,7 @@ function wireEmu71Web() {
 // END HOSTED ONLY
   if (!HAS_LIF) {
     if (LITE && hpilTab && activeTab() === "hpil") {
-      selectTab(document.querySelector('#tabs button[data-tab="stackfiles"]'));
+      selectTab(surface.document.querySelector('#tabs button[data-tab="stackfiles"]'));
       refreshTab();
     }
     return;
@@ -9709,7 +9839,7 @@ function wireEmu71Web() {
   // a changed control gives the keyboard back to the calculator
   for (const id of ["ls-size", "ls-keyboard", "ls-dos", "ls-hints", "ls-font", "ls-order", "ls-internal", "dl-on"])
     $(id).addEventListener("change", () => {
-      if (![...document.querySelectorAll("dialog")].some(d => d.open)) canvas.focus({ preventScroll: true });
+      if (![...surface.document.querySelectorAll("dialog")].some(d => d.open)) canvas.focus({ preventScroll: true });
     });
 }
 
