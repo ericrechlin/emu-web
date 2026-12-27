@@ -3785,7 +3785,7 @@ function gridShares(starts, size, scale, pixels) {
   return { at, dots: Int32Array.from(dots), shares: Float32Array.from(shares) };
 }
 
-function gridPicture({ cells, cols, rows, spacing, dx, dy, width, height, glass }) {
+function gridPicture({ cells, cols, rows, spacing, dx, dy, width, height, colors }) {
   const w = lcdCanvas.width, h = lcdCanvas.height, scaleX = w / width, scaleY = h / height;
   const starts = (count, pitch) => Array.from({ length: count }, (_, i) => i * pitch);
   const left = starts(cells, spacing).flatMap((cell) => starts(cols, dx).map((x) => cell + x));
@@ -3801,12 +3801,15 @@ function gridPicture({ cells, cols, rows, spacing, dx, dy, width, height, glass 
     alpha[x] = Math.round(255 * cover);
     if (cover) for (let n = across.at[x]; n < across.at[x + 1]; ++n) across.shares[n] /= cover;
   }
-  const paper = new Uint32Array(w).fill(glass);
-  if (EMU === "emu71") {
-    const colors = new Uint32Array(Mod.HEAPU8.buffer, Mod._emuLcdGrid() + 8 * 4, cols);
-    for (let x = 0; x < w; x++) paper[x] = colors[Math.floor((x + .5) * cols / w)];
+  // The 28C drives rows independently. The 71B has shaded glass.
+  const byRow = EMU === "emu28", span = byRow ? h : w;
+  const paper = Uint32Array.from({ length: span }, (_, i) => colors[Math.floor((i + .5) * colors.length / span)]);
+  const unlit = new Uint32Array(left.length * rows);
+  for (let i = 0; i < unlit.length; i++) {
+    const rgb = colors[byRow ? Math.floor(i / left.length) : i % colors.length];
+    unlit[i] = 0xff000000 | (rgb & 255) << 16 | rgb & 0xff00 | rgb >> 16;
   }
-  return { across, down, alpha, paper, left: left.map((x) => x + (dx >> 1)),
+  return { across, down, alpha, paper, byRow, unlit, left: left.map((x) => x + (dx >> 1)),
     seen: new Uint32Array(left.length * rows), changed: new Uint8Array(rows),
     lines: new Float32Array(rows * w * 3), image: lcdContext.createImageData(w, h) };
 }
@@ -3815,30 +3818,37 @@ function gridPicture({ cells, cols, rows, spacing, dx, dy, width, height, glass 
 // look the same at any zoom. Only the lines of dots that changed are painted.
 function drawGrid(lcd) {
   if (!screenImg) return;
-  // Both families can change the off-dot color with their contrast register.
-  if (EMU === "emu48" || EMU === "emu71") {
-    const ptr = Mod._emuLcdGrid();
-    if (!ptr) return;
-    const glass = new Int32Array(Mod.HEAPU8.buffer, ptr, 9)[8];
-    if (lcd.glass !== glass) { lcd.glass = glass; lcd.picture = null; }
+  // A contrast change can affect the gaps even if the size stays the same.
+  const ptr = Mod._emuLcdGrid();
+  if (!ptr) return;
+  const count = EMU === "emu28" ? lcd.rows : EMU === "emu71" ? lcd.cols : 1;
+  const live = new Uint32Array(Mod.HEAPU8.buffer, ptr + 8 * 4, count);
+  if (!lcd.colors || live.some((color, i) => color !== lcd.colors[i])) {
+    lcd.colors = live.slice();
+    lcd.glass = live[0];
+    lcd.picture = null;
   }
   const fresh = !lcd.picture;
-  const { across, down, alpha, paper, left, seen, changed, lines, image } = lcd.picture ??= gridPicture(lcd);
+  const { across, down, alpha, paper, byRow, unlit, left, seen, changed, lines, image } = lcd.picture ??= gridPicture(lcd);
   const { width: w, height: h, data } = image, { rows, x, y, dy } = lcd;
   const source = new Uint32Array(screenImg.data.buffer), dots = new Uint8Array(seen.buffer);
+  let blank = true;
   for (let row = 0; row < rows; ++row) {
     const from = (y + row * dy + (dy >> 1)) * screenW + x, first = row * left.length;
     let differs = fresh;
     for (let n = 0; n < left.length; ++n) {
       const dot = source[from + left[n]];
+      if (blank && dot !== unlit[first + n]) blank = false;
       if (seen[first + n] !== dot) { seen[first + n] = dot; differs = true; }
     }
     changed[row] = differs;
     if (differs) for (let pixel = 0, n = 0, to = 3 * row * w; pixel < w; ++pixel) {
-      const glass = paper[pixel], red = glass >> 16, green = glass >> 8 & 255, blue = glass & 255;
+      const glass = byRow ? lcd.colors[row] : paper[pixel];
+      const red = glass >> 16, green = glass >> 8 & 255, blue = glass & 255;
       let r = 0, g = 0, b = 0;
       for (const end = across.at[pixel + 1]; n < end; ++n) {
         const dot = 4 * (first + across.dots[n]), share = across.shares[n];
+        if (seen[first + across.dots[n]] === unlit[first + across.dots[n]]) continue;
         r += (dots[dot] - red) * share;
         g += (dots[dot + 1] - green) * share;
         b += (dots[dot + 2] - blue) * share;
@@ -3846,10 +3856,18 @@ function drawGrid(lcd) {
       lines[to++] = r; lines[to++] = g; lines[to++] = b;
     }
   }
+  // With no lit dots, leave even the outer edges and the gradient exactly
+  // as they appear without the grid. Restore the whole layer on the next dot.
+  const wasBlank = lcd.picture.blank;
+  lcd.picture.blank = blank;
+  if (blank) {
+    if (!wasBlank) drawPlainLcd();
+    return;
+  }
   let top = h, bottom = 0;
   for (let line = 0; line < h; ++line) {
     const start = down.at[line], end = down.at[line + 1];
-    let differs = fresh;
+    let differs = fresh || wasBlank;
     for (let n = start; n < end; ++n) if (changed[down.dots[n]]) differs = true;
     if (!differs) continue;
     top = Math.min(top, line);
@@ -3862,7 +3880,7 @@ function drawGrid(lcd) {
       continue;
     }
     for (let pixel = 0; pixel < w; ++pixel) {
-      const glass = paper[pixel];
+      const glass = paper[byRow ? line : pixel];
       let r = glass >> 16, g = glass >> 8 & 255, b = glass & 255;
       for (let n = start; n < end; ++n) {
         const at = 3 * (down.dots[n] * w + pixel), share = down.shares[n];
@@ -3924,7 +3942,7 @@ $("lcd-grid").onchange = () => {
 function placeSnappedLcd(scale, settled = false) {
   if (gridLayout && !settled) return resizeGrid();
   const lcd = gridLayout || lcdMatrix;
-  const snapped = !LITE && lcdMatrix?.contiguous && zoomPref !== "fit" && faceStretch === 1;
+  const snapped = snappedZoom();
   lcdCanvas.hidden = true;
   if (!gridLayout && !snapped) return;
   const bounds = canvas.getBoundingClientRect();
@@ -3956,8 +3974,17 @@ function drawSnappedLcd() {
   lcdNeedsPaint = false;
   if (lcdCanvas.hidden) return;
   if (gridLayout) return drawGrid(gridLayout);
+  drawPlainLcd();
+}
+
+function snappedZoom() {
+  return !LITE && lcdMatrix?.contiguous && zoomPref !== "fit" && faceStretch === 1;
+}
+
+function drawPlainLcd() {
   lcdContext.imageSmoothingEnabled = false;
   lcdContext.clearRect(0, 0, lcdCanvas.width, lcdCanvas.height);
+  if (!snappedZoom()) return;
   const { x, y, width, height } = lcdMatrix;
   lcdContext.drawImage(canvas, x, y, width, height, 0, 0, lcdCanvas.width, lcdCanvas.height);
 }

@@ -282,6 +282,8 @@ EMSCRIPTEN_KEEPALIVE unsigned emuLcdPitch(void) {
 EMSCRIPTEN_KEEPALIVE const int *emuLcdGrid(void) {
 #if EMUXX == 71
     static int geometry[8 + 132];
+#elif EMUXX == 28
+    static int geometry[8 + 32];
 #else
     static int geometry[9];
 #endif
@@ -296,20 +298,19 @@ EMSCRIPTEN_KEEPALIVE const int *emuLcdGrid(void) {
     geometry[5] = lcd.cellX;
     geometry[6] = lcd.cellY;
     geometry[7] = lcd.cellPitch;
-#if EMUXX == 48
-    geometry[8] = lcd.off & 0xffffff;
-#else
-    // The 71B has a horizontal gradient behind its 132 columns. Its higher
-    // contrast settings can replace that glass with a solid off color.
-    const int count = EMUXX == 71 ? lcd.cols : 1;
+    // After the bounds, return the current background of the unlit dots.
+    // Only driven rows change color on a 28C. The 71B glass varies by column.
+    const int count = EMUXX == 71 ? lcd.cols : EMUXX == 28 ? lcd.rows : 1;
     if (count > (int) (sizeof geometry / sizeof *geometry) - 8) return NULL;
     for (int i = 0; i < count; ++i) {
-        int x = nLcdX + i * lcd.zoomX + lcd.zoomX / 2;
-        COLORREF glass = hMainDC && hMainDC->selectedBitmap ? GetPixel(hMainDC, x, nLcdY + lcd.zoomY / 2) : CLR_INVALID;
+        int row = EMUXX == 28 ? i : 0, col = EMUXX == 71 ? i : 0;
+        int x = nLcdX + lcd.cellX + col * lcd.zoomX + lcd.zoomX / 2;
+        int y = nLcdY + lcd.cellY + row * lcd.zoomY + lcd.zoomY / 2;
+        int opaque = lcd.cells > 1 ? lcd.opaqueCells : lcd.hasOff && (!lcd.rowOn || lcd.rowOn[row]);
+        COLORREF glass = !opaque && hMainDC && hMainDC->selectedBitmap ? GetPixel(hMainDC, x, y) : CLR_INVALID;
         // The web bitmap is RGBA. GetPixel reads it as BGR, so its low
         // 24 bits already have the same order as KML (0xRRGGBB).
-        geometry[8 + i] = ((EMUXX == 71 && lcd.hasOff) || glass == CLR_INVALID ? lcd.off : glass) & 0xffffff;
+        geometry[8 + i] = (glass == CLR_INVALID ? lcd.off : glass) & 0xffffff;
     }
-#endif
     return geometry;
 }

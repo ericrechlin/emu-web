@@ -53,7 +53,12 @@ EVEN = """() => {
       drawSnappedLcd();
       return lcdContext.getImageData(0, 0, width, height).data;
     };
-    const blank = paint(() => paper);
+    // Fit and Lite leave the original face visible when no dots are lit.
+    const off = g.colors.map(rgb => 0xff000000 | (rgb & 255) << 16 | rgb & 0xff00 | rgb >> 16);
+    const clear = paint((x, y) => off[(EMU === 'emu28' ? y : x) % off.length]);
+    if (clear.some(byte => byte !== 0)) throw Error('visible grid on a blank LCD');
+    // Keep one dot outside the two measured strips to wake the overlay.
+    const blank = paint((x, y) => x || y ? paper : 0xff000000);
     // The least and the greatest width of the black dots, in canvas pixels.
     const widths = (data, at, count, pitch) => {
       const sums = [0];
@@ -97,6 +102,30 @@ def check_one_to_one(page):
         $('lcd-grid').click();
         return same;
     }"""), '1x changed the HP 48GX LCD with grid lines enabled'
+
+
+def check_lewis_contrast(page):
+    """Darken and lighten a running 42S without changing the size."""
+    for level, color in ((30, 0x414642), (31, 0x3b3e3a), (30, 0x414642)):
+        page.evaluate("""n => {
+            const write = (addr, v) => cc('emuMemWrite', 'number', ['number', 'string'], [addr, v.toString(16)]);
+            const control = parseInt(Mod.UTF8ToString(Mod._emuMemRead(0x40303, 1)), 16);
+            write(0x40303, control | 2);
+            write(0x40301, n & 15);
+        }""", level)
+        wait_condition(page, """(() => {
+            const { x, y, width } = gridLayout;
+            const i = 4 * ((y + 4) * screenW + x + width - 4);
+            return screenImg.data[i+1] === %d;
+        })()""" % (color >> 8 & 255))
+        glass, cached, blank = page.evaluate("""() => {
+            const p = Mod._emuLcdGrid(), w = lcdCanvas.width, h = lcdCanvas.height;
+            const a = lcdContext.getImageData(w - Math.floor(w / 8), 0, Math.floor(w / 8), h).data;
+            const colors = new Set();
+            for (let i = 0; i < a.length; i += 4) colors.add((a[i]<<16) | (a[i+1]<<8) | a[i+2]);
+            return [new Int32Array(Mod.HEAPU8.buffer, p, 9)[8], gridLayout.glass, [...colors]];
+        }""")
+        assert (glass, cached, blank) == (color, color, [color]), (level, glass, cached, blank[:5])
 
 
 def check_blank_glass(page):
@@ -163,11 +192,13 @@ def check(browser, args, base, model, width, height, ratio):
                 glass, cache, line = page.evaluate("""() => {
                     drawSnappedLcd();
                     const p = Mod._emuLcdGrid();
-                    // With all dots clear the whole picture has the color of the glass.
+                    // One lit dot in the far corner keeps the overlay active.
                     const blank = Object.assign({}, gridLayout, { picture: null });
                     const real = screenImg.data, g0 = blank.glass;
                     const clear = new Uint32Array(real.length / 4);
                     clear.fill((0xff000000 | (g0 & 255) << 16 | g0 & 0xff00 | g0 >> 16) >>> 0);
+                    clear[(blank.y + blank.height - Math.ceil(blank.dy/2)) * screenW + blank.x + (blank.dx >> 1)] =
+                        0xff000000;
                     screenImg = new ImageData(new Uint8ClampedArray(clear.buffer), screenW, screenH);
                     drawGrid(blank);
                     const [r,g,b] = lcdContext.getImageData(Math.round(lcdCanvas.width / blank.cols), 1, 1, 1).data;
@@ -190,6 +221,7 @@ def check(browser, args, base, model, width, height, ratio):
                 page.screenshot(path=args.pictures / f"{name}-terminal.png")
         if model == "42s":
             if not args.lite:
+                check_lewis_contrast(page)
                 page.evaluate("$('compact-mode').click()")
                 wait_condition(page, "currentModel.kml.includes('compact') && !faceStarting()")
                 page.evaluate("$('b-rotate').click()")
