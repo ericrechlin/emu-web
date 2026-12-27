@@ -65,9 +65,17 @@ def finish_memory_recovery(page, rpn=False):
     if page.evaluate("rplStackInitialized(currentModel.model)"):
         return
     screen = page.locator("#screen")
+    # The question stands when the calculator waits. While it still starts,
+    # the firmware does not take a key.
+    wait_condition(page, "Mod._emuIsAsleep()", timeout=60000)
     screen.focus()
     page.keyboard.press("F6", delay=150)  # No
-    wait_condition(page, "rplStackInitialized(currentModel.model) && Mod._emuIsAsleep()")
+    try:
+        wait_condition(page, "rplStackInitialized(currentModel.model) && Mod._emuIsAsleep()", timeout=60000)
+    except Exception:
+        print("no stack after No:", page.evaluate("""() => JSON.stringify([rplStackInitialized(currentModel.model),
+            Mod._emuIsAsleep(), Mod._getState?.(), document.activeElement?.id, document.visibilityState, $("status").textContent])"""), flush=True)
+        raise
     page.keyboard.press("Escape" if model in ("S", "G") else "F6", delay=150)
     wait_condition(page, "Mod._emuIsAsleep()")
     if rpn and model not in ("S", "G"):
