@@ -722,6 +722,9 @@ def desktop_and_phone(browser, name, size):
     apart = (restore["x"] + restore["width"] <= after["x"] or restore["x"] >= after["x"] + after["width"]
              or restore["y"] + restore["height"] <= after["y"] or restore["y"] >= after["y"] + after["height"])
     check(apart or phone, f"{where}: the restore button is off the calculator")
+    page.set_viewport_size({"width": 240, "height": 62})
+    page.wait_for_function("document.querySelector('#screen').getBoundingClientRect().height <= 62", timeout=5000)
+    page.set_viewport_size({"width": size[0], "height": size[1]})
     page.reload()
     ready(page)
     check(not page.locator("header").is_visible(), f"{where}: collapsed is remembered")

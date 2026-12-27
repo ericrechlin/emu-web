@@ -68,6 +68,11 @@
   }
   a { color: var(--focus) }
   main { grid-area: 2 / 1; display: grid; place-items: center; overflow: hidden; min-width: 0; position: relative }
+  @media (display-mode: picture-in-picture) and (max-height: 240px) {
+    header { max-height: 50dvh; overflow: auto; scrollbar-width: thin; padding-block: 0 }
+    header strong { display: none }
+    .toolbar { min-width: 0 }
+  }
   canvas { display: block; touch-action: none; outline: none }
   main #screen { position: relative }
   #face-shadow { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); pointer-events: none }

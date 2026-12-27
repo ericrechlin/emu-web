@@ -383,6 +383,9 @@ html:not(.web) #side-pane.printer-resized:not(.collapsed):has(#tab-printer.activ
 .web header { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem;
   padding: .35rem .55rem; border-bottom: 0; }
 :root.web[data-header="hidden"] header { display: none; }
+@media (display-mode: picture-in-picture) and (max-height: 240px) {
+  .web header { max-height: 50dvh; overflow: auto; scrollbar-width: thin; padding-block: 0; }
+}
 .web #tabs { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .15rem;
   margin-left: auto; padding: 0; border: 0; background: none; }
 .web .tool { display: inline-grid; place-items: center; flex: none; width: 2rem; height: 2rem; padding: 0;
