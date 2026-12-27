@@ -57,7 +57,9 @@ def last_save(tabs, port, refuse=True, room=True):
     if refuse:
         page.evaluate(REFUSE)
     if not room:
+        # A save of the first text can be under way: its copy would then stay.
         page.evaluate(NO_ROOM)
+        page.evaluate("() => { for (const key of Object.keys(localStorage)) if (/:checkpoint/.test(key)) localStorage.removeItem(key); }")
     tabs.store(page, port, "B", SECOND)
     return page
 
