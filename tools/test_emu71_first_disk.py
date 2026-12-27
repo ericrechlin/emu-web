@@ -101,7 +101,12 @@ def one_face(page, address, face, name):
         load(page, address)
         said = boxes(page, 6, close=True)
         check(said == [FOREIGN % 1, FOREIGN % 2], f"{name}: control, a disk with a file cut off is refused and told of {said}")
-        check(cut.stored(page, "/persist/hpil/HDRIVE1.DAT") == bytes(image), f"{name}: control, and that disk is kept as it was")
+        # The core completes what its journal still holds, in 1.0 too; nothing else of the file changes.
+        done = bytearray(image)
+        for place, data in ((at, sector), (end, bytes(256))):
+            done[place * 256:place * 256 + 256] = data
+        now = cut.stored(page, "/persist/hpil/HDRIVE1.DAT")
+        check(now in (bytes(image), bytes(done)), f"{name}: control, and that disk is kept: {'untouched' if now == bytes(image) else 'with the journal applied' if now == bytes(done) else 'CHANGED'}")
     return on
 
 
