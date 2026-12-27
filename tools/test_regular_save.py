@@ -1011,8 +1011,17 @@ def taking(browser, _):
         asleep(page)
         print(f"      {name} is out: {value(page)!r}", flush=True)
     card(page, 128, "last.bin")
-    enter(page, "444")
     count = page.evaluate("clearInterval(globalThis.often), globalThis.done")
+    assert count, "no saves attempted during the card changes"
+    # A port change resets the calculator. The 40 ms saves can prolong a
+    # temporary sleep during that reset, so finish them before the final
+    # ON and entry. The normal save timer must store the new stack.
+    page.evaluate(SETTLED)
+    asleep(page)
+    page.locator("#screen").focus()
+    page.keyboard.press("Escape", delay=120)
+    asleep(page)
+    enter(page, "444")
     before = value(page)
     settled(page)
     print(f"      before the kill: {before!r}, then {value(page)!r}, stored {page.evaluate(HELD, 444)}", flush=True)
