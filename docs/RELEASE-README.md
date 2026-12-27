@@ -174,10 +174,7 @@ open an HP 48GX file, the question is about your saved HP 48GX.
 - **Open Without Saving** replaces that calculator without downloading it.
 - **Cancel** leaves the calculator in place.
 
-The browser has one place for **Resume state**. If a state is stored there
-that this page did not write or open during the visit, or that **Resume state** couldn’t open, **Save state as**
-keeps it as well. Settings offers each kept state as a download. They take
-room in the browser until you delete the data of the site.
+**Resume state** has one slot per emulator family. For example, the HP 48GX and HP 50g share one slot. If this tab hasn’t saved or opened the previous state, or if **Resume state** couldn’t open it, **Save state as** keeps the previous state too. You can download it in **Settings**. These copies use browser storage until you clear the site’s data.
 
 If version 1.0 left two different saves of one calculator, the website
 keeps both. One opens automatically. Find the other under **Settings** →

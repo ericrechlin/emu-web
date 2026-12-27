@@ -16,10 +16,10 @@
 ### Faceplates, keyboard and display
 
 - **Grid lines between the LCD's dots** are on by default on dot-matrix displays. Turn them off in **Appearance** on the website or **Settings** in Lite. The browser remembers your choice. Screen copies are unchanged.
-- On the website, the HP-27S Photo faceplate fits its picture. The HP-14B, HP-22S, HP-32S and HP 32SII Photo faceplates show the full height of the display indicators.
+- On the website, the HP-27S Photo faceplate fits its picture.
 - On the HP-22S, HP-32S and HP 32SII Adaptive faceplates, GRAD mode now shows GRAD instead of RAD. Flag 1 matches the other flags. The HP 48G, 48G+ and 48GX have a centered DEL label. Rounded faceplate corners no longer have a light rim.
 - Type a double quote on the HP-28C or HP-28S to start a string. On the HP-20S, type A through F in hexadecimal mode.
-- Lite’s register panel shows numbers and fractions as you type and reads the HP-14B payment and future value from the correct registers.
+- Lite’s register panel shows numbers and fractions as you type, preserves the digits of very small values such as `3e-324` and reads the HP-14B payment and future value from the correct registers.
 - **Paste** recognizes symbols such as π and ≤ on the HP-28C, HP-28S, HP-42S and HP 48, 49 and 50 series. An unsupported character becomes one `?`. A complex number with mismatched separators, such as `(1.5;2.5)`, now stays text. In 1.0 it could become `(15,25)`. An exponent longer than three digits also leaves the entry as text.
 
 ### Memory, cards and files
@@ -44,7 +44,7 @@
 ### Website
 
 - **Load ROM…** checks the size of your ROM against the included one. **Use included ROM** removes your custom ROM from this browser and keeps your saved calculators.
-- Changing settings or faceplates leaves a calculator stopped in the debugger. Commands such as **Copy**, **Paste** and **Load object** tell you when you need to let it run first. Reopening a calculator restores up to 256 breakpoints.
+- If you stop the calculator in the debugger, changing settings or faceplates no longer starts it again. Commands such as **Copy**, **Paste** and **Load object** tell you when you need to let it run first. Reopening a calculator restores up to 256 breakpoints.
 - Startup messages are readable in light mode and distinguish an interrupted download from a missing ROM.
 
 ## [1.0]
