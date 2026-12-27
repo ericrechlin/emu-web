@@ -4,18 +4,22 @@ emu-web runs the Windows Emu28+, Emu42+, Emu48+ and Emu71+ cores in WebAssembly.
 
 ## ROMs are included
 
-The HP ROM images for every supported model are in `bundled-roms/`, so
-nothing has to be uploaded: pick a model and it starts. `BUNDLED-ROMS.txt`
-lists each file with its SHA-256 and where it came from. The page checks
-each ROM against that hash before using it.
+Choose a calculator to start it. The website checks each included HP ROM against the SHA-256 hash in `BUNDLED-ROMS.txt`, which also lists the sources. HP owns the ROMs and has allowed their distribution for decades. They are outside the GPL. See `ROMS-NOTICE.txt`.
 
-The ROM images are copyright by HP, and HP has allowed their distribution for decades.
-The ROMs remain HP's copyright
-and are not covered by the GPL. See `ROMS-NOTICE.txt`.
+To use a ROM of your own, start the model and choose **Load ROM…** in **Appearance** or, on the HP-71B, in **Files**. You can also drop the ROM on the calculator. Use a filename from the table or a file ending in `.rom`. If prompted, choose **Use that name** to match the model. The page checks the file size. Reload the calculator to use the new ROM.
 
-You can still use your own ROM: drop the file on the calculator to replace
-the included one for that file name, and your ROM is remembered by this browser (IndexedDB)
-and never uploaded anywhere.
+| Calculator | ROM filename |
+|---|---|
+| HP-28C | `HP28C.ROM` |
+| HP-10B through HP-42S in Emu42 | Model name without spaces or hyphens, such as `HP10B.ROM`, `HP32SII.ROM` or `HP42S.ROM` |
+| HP 38G | `rom.38g` |
+| HP 39G, 39g+, 39gs, 40G and 40gs | `rom.39g` |
+| HP 48S and 48SX | `rom.48s` |
+| HP 48G, 48G+ and 48GX | `rom.48g` |
+| HP 48gII, 49G, 49g+ and 50g | `rom.49g` |
+| HP-71B | `HP71B.ROM` |
+
+The browser stores your ROM locally. Models that look for the same filename share your override. **Use included ROM** beside **Load ROM…** removes that override and reloads the page. Your saved calculators stay in the browser. Keep the original ROM with any state that needs it. With a custom Flash ROM on an HP 49G, 49g+ or 50g, reopening the calculator can clear the stack. Store important results in variables first.
 
 ## Running it
 
@@ -103,12 +107,11 @@ HP 50g.
    model loads its engine automatically.
 2. **Faceplate**, under the **Appearance** button, groups the model's Adaptive and Photo skins. Each calculator opens with its Adaptive faceplate until you choose a different one. Photo images download when selected. Use **Rotate** where the faceplate supplies an alternate orientation, or choose a compact entry. The browser scales the prepared Windows layout to fit the screen. Switching between compatible faceplates keeps the calculator's memory.
 
-Each model also keeps its calculator: switching to another model or
-emulator, or closing the page, saves it in this browser, and choosing that
-model again continues where you left off. The **Reset** button offers **Reset**,
+The browser keeps a separate calculator for each model. It saves soon after you use the calculator and periodically while a program runs. A crash can still cost you recent work. Use **Settings → Save state as** for important work.
+
+The **Reset** button offers **Reset**,
 which presses the calculator's reset button, and **Factory reset**, which
-starts the model over with cleared memory. Both ask first. What Reset leaves
-depends on the calculator, and its question says so. **The HP-10B, HP-20S,
+starts the model over with cleared memory. Both ask first and explain what the calculator will lose. **The HP-10B, HP-20S,
 HP-21S and HP-71B lose everything in their memory**: use **Save state as** first
 if you want to keep it. The HP-28C, 28S, 32S and 32SII and the HP 48, 49 and 50
 series lose the stack, and the HP 38G, 39 and 40 series the list of
@@ -146,51 +149,33 @@ handle to enlarge the face further and scroll to reach the rest. Photo zoom
 is relative to the source bitmap, with quarter steps for seven-segment models.
 Use **Rotate** in the top bar to switch the orientation of a supported face.
 
-The **Printer** panel supports the HP 82240B on calculators with a printer.
-In **Real Printer** view, Adaptive calculator skins use the HP82240B+
-vector artwork with a moving printhead and a translucent cover. Photo
-calculator skins show the photo printer. Click the power switch to turn
-the printer on or off, the advance button to feed paper, or the paper to
-confirm tear-off.
+The **Printer** panel shows the HP 82240B on models that can print. With **Real printer** selected, an Adaptive faceplate shows a moving printhead under a translucent cover. A Photo faceplate shows the printer photograph. Drag the corner to resize the printer and double-click it to fit again. Click the power switch to turn the printer on or off, **Paper advance** to feed paper or the exposed paper to tear it off after confirmation. Clear **Real printer** to see the full tape and decoded text. **Save PNG** downloads the full tape in either view.
 
 **Auto** selects the printer character set for the active calculator.
 **Authentic** starts in Roman-8 and follows the calculator's printer commands.
 **Always 82240A** and **Always 82240B** keep a fixed character set. The browser
 remembers the selection.
 
-Holding keys with the mouse works as in Emu48 for Windows: right-click a key
-to keep it pressed, then click another key; that click releases both. So
-right-click Right Shift, then click 9, is "Right Shift held + 9" on the
-49/50 series. Pressing a key and dragging off it before letting go holds it
-the same way (also on touch screens).
+On the HP 39g+, enter `PRHISTORY` in HOME to print the calculation history. On the HP 48gII, HP 49g+ and HP 50g, open **APPS → I/O functions → Print** on the calculator and set **Port** to **Infrared**. In RPN mode, run `-34 CF`. Then use `PR1` to print stack level 1.
 
-Every ROM is included. To use your own ROM instead, drag the file onto the calculator while that model is running and accept
-the "store as" prompt, or name the file as in the table below; that model's
-faceplates then say `(your ROM)`.
+Use the keyboard or click the calculator keys. On the HP-20S, type A through F in hexadecimal mode. On the HP-28C and HP-28S, type a double quote to start a string. Right-click a key to hold it down, then click another key to release both. You can also hold a key by dragging off it before letting go. This works on touch screens too.
 
-Files are fetched only when needed: the faceplate, keyboard map and ROM of
-the KML you choose. The browser keeps them (Cache Storage on https or
-localhost, IndexedDB on plain http), so switching back is quick. After an
-update, a kept file the new release no longer lists is deleted.
+## Saving and opening calculators
 
-| Family | Models | ROM file |
-|---|---|---|
-| Emu42 | HP-10B, HP-14B, HP-17B, HP 17BII, HP 19BII, HP-20S, HP-21S, HP-22S, HP-27S, HP-28S, HP-32S, HP 32SII, HP-42S | `HP10B.ROM` … `HP42S.ROM` |
-| Emu28 | HP-28C | `HP28C.ROM` |
-| Emu48 | HP 38G, HP 39G, HP 39g+, HP 39gs, HP 40G, HP 40gs, HP 48SX, HP 48G, HP 48GX, HP 48gII, HP 49G, HP 49g+, HP 50g skins | `rom.48s`, `rom.48g`, `rom.38g`, `rom.39g`, `rom-1196.49g`, `rom-210.49g`, `rom-215.49g` |
-| Emu71 | HP-71B | `HP71B.ROM` |
+**Save state as** starts a download. If the browser also stores a copy,
+**Resume state** can reopen it. **Open state** reads a state file from
+your device. You can also drop a state file on the calculator.
 
-You can type on the PC keyboard or click the keys on the faceplate.
-**Save state as** starts a file download. If the browser also stores a copy,
-**Resume state** can reopen it. Check that the download finished before
-clearing memory. **Open state** loads a state file from disk; a state file
-dropped on the calculator opens too, under any of the names the Windows
-programs give them (`.e28`, `.e42`, `.e48`, `.e49`, `.e71` and the others).
-Each model has one calculator that opens automatically. Before replacing
-it with a state file, emu-web asks and offers to download the current one.
+Before replacing a calculator you’ve used or saved, the page names the
+model that would be replaced. For example, if you’re using an HP 50g and
+open an HP 48GX file, the question is about your saved HP 48GX.
+
+- **Save as a File** starts a download of the calculator named in the question. Check that the file is in your downloads, then choose **Open the Other File**.
+- **Open Without Saving** replaces that calculator without downloading it.
+- **Cancel** leaves the calculator in place.
 
 The browser has one place for **Resume state**. If a state is stored there
-that this page did not write or open during the visit, **Save state as**
+that this page did not write or open during the visit, or that **Resume state** couldn’t open, **Save state as**
 keeps it as well. Settings offers each kept state as a download. They take
 room in the browser until you delete the data of the site.
 
@@ -202,35 +187,28 @@ leaves the copy in the browser until you choose **Delete…** and confirm.
 If the browser cannot keep both, automatic saving pauses. Download the
 other save from the status line and reload to try again.
 
-On the HP 38G, 39G, 40G, 48, 49 and 50 series, version 1.0 could reset
-the calculator and clear its stack or history if it saved while the
-calculator was reading its clock. Version 1.1 normally saves while the
-calculator runs. If a save is refused, let it run a little longer and try
-again. When the calculator resumes during a clock read, the page waits
-until the read finishes before setting the clock. A file saved after a
-reset cannot bring back lost entries. If the debugger has stopped one of these
-calculators in the middle of reading the clock, the page does not save it.
-It keeps the last save and says so. Let the calculator run on, or step a
-little further, and save again.
+If 1.0 saved part of an HP-28C’s memory in the wrong place, the stack or variables may be missing. Choose **Save as a File** to keep the original. If the browser could store it, you can also download it later from **Settings**. Version 1.1 prevents the problem on new saves but can’t reconstruct missing data.
 
-On the HP-71B, saving during a `WAIT` no longer leaves the program waiting
-forever. If you close the page or save a file during a `WAIT`, the program
-can stand still when you open it again. Press ON to stop it, then start it
-again.
+On the HP 38G, 39, 40, 48, 49 and 50 series, a save during a clock read could clear the stack or history in 1.0. Version 1.1 lets the clock read finish. If the debugger stopped the calculator during that read, the page keeps the last save and warns you. Run or step ahead and save again. A state saved after a reset can’t bring back lost entries.
+
+On the HP-71B, automatic saves let a program continue through `WAIT`. A program can still stall if you reopen a calculator saved during `WAIT`. Press ON to stop it, then restart it.
+
+## Copy and paste
 
 **Copy stack** (Emu71: **Copy display**) puts the text straight on the
 clipboard. **Paste** reads the clipboard directly on https and localhost.
 Over plain http browsers don't let a page read the clipboard, so there the
 button says **Paste…** and asks for the text.
 
-On the HP-28C, HP-28S, HP-42S and HP 48 and 49 families, **Paste**
+On the HP-28C, HP-28S, HP-42S and HP 48, 49 and 50 series, **Paste**
 uses the calculator’s own symbols where possible. Each character above
 U+00FF without a match becomes one `?`, even for an emoji. The HP-71B
 checks all the text first. It names any unsupported character and leaves
 the input line untouched.
 
-On the HP-71B, **Paste** and **Load program** wait for the blinking cursor. While a program or
-a command runs, the page says that the calculator is busy.
+On the HP-71B, wait for the blinking cursor before using **Paste** or **Load program**. Paste a single line at the cursor or several lines at an empty prompt. Each line can contain up to 95 characters. For multiple lines, the page presses END LINE after each one. If the page can’t save before loading a program or pasting multiple lines, it asks whether to continue.
+
+## Troubleshooting
 
 If the page ever hangs or crashes while it resumes a model's saved
 calculator, the next load asks whether to start a new calculator instead;
@@ -238,14 +216,16 @@ the old one is set aside, not deleted, and can be downloaded from the
 status line. Adding `?fresh` to the address skips all saved calculators
 once.
 
-Emu42 extras: as on the real calculators, holding ON and pressing the 4th or
+## Calculator features
+
+**Emu42.** as on the real calculators, holding ON and pressing the 4th or
 5th key of the top row starts the built-in self-test (the 5th runs until
 stopped, showing a blank or patterned display); hold ON and press the 3rd
 key of the top row to end it.
 The browser tab shows the running calculator: the icon of its faceplate,
 or a small picture of the faceplate where it has none.
 
-Emu48 extras:
+**Emu48.**
 
 - **Load object…** puts a file on the stack, as Emu48's Edit ▸ Load Object:
   an HP binary object (`HPHP48-`/`HPHP49-` header) becomes that object, any
@@ -266,7 +246,7 @@ Emu48 extras:
   include the inserted cards, their names, data, and write protection. Use
   **Download** in the Cards dialog to get a standalone Emu48 `.bin` image.
 
-  Changing this card restarts the calculator and clears the stack. If the
+  Changing a RAM card restarts the calculator and clears the stack. If the
   card is merged with the calculator memory, your variables can be lost too.
   If you still need them, cancel and save the calculator to a file first.
   Before removing, replacing or write-protecting a merged card, unmerge it
@@ -282,7 +262,7 @@ Emu48 extras:
   state stores the image name. Use **Download** to back up the image
   separately or transfer it with the state.
 
-Emu71 extras:
+**Emu71.**
 
 - **Large Screen.** *Eric's Real HP-71B, Large Screen* shows the screen of
   the HP-IL video device on the glass (`DISPLAY IS DISPLAY`). The glass is
@@ -391,18 +371,6 @@ results read back from the emulated calculators. The tested models are:
   mounted LIF drive with `CAT :HDRIVE1`, a Doslink round trip with Clear
   input, and J-F Garnier's Reversi after a change to the Large Screen face.
 
-The **Printer** panel displays the HP 82240B, photographed by Eric Rechlin.
-Drag the corner to resize it, double-click the corner to fit it again, or
-click the triangle or **Paper advance** to feed the paper. Click the exposed paper and confirm to tear it off. Clear **Real Printer**
-to see the full tape and decoded text. **Save PNG** downloads the full plain
-tape in either view.
-
-On the HP 39g+, enter `PRHISTORY` in HOME to print the calculation history.
-
-On the HP 48gII, HP 49g+ and HP 50g, open **APPS › I/O functions › Print** on the
-calculator and set **Port** to **Infrared**. In RPN mode, run `-34 CF`.
-You can then print stack level 1 with `PR1`.
-
 ## Known limits
 
 - **Emu71 HP-IL stays inside the page.** Browsers cannot open the network
@@ -428,17 +396,13 @@ You can then print stack level 1 with `PR1`.
   page shows **Module report**, please save it and send it with your report.
 - Over plain http from a network address the faster threaded build is
   unavailable (see above). Each browser profile
-  keeps its own added ROMs and saved state. To go back to an included ROM
-  on the website, choose **Use included ROM** beside **Load ROM…** to remove
-  your own ROM. Lite has no button to choose a ROM.
+  keeps its own custom ROMs and saved calculators.
 - If two tabs use the same calculator, the first to save keeps the main
   save. In the other tab, choose **Stay here** and **Save state as** to
   download your work. When you close or reload the other tab, the website
   also tries to keep a separate copy under **Settings** → **Saved calculators**.
   A browser that runs out of space or stops suddenly may miss that last save.
-- If both tabs change the same card or disk, the page gives the second
-  image its own name, such as `work-1.dat`. The message names both files.
-  Select the copy in the card or drive settings to continue using it.
+- If two tabs save different versions of a RAM card, SD card or HP-IL disk, the page gives the second image its own name, such as `work-1.dat`. The message names both files. Select the copy in the card or drive settings to keep using it.
 
 Please report problems with the browser name and version, the family and
 model, and what you pressed.

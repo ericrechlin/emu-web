@@ -2,45 +2,50 @@
 
 ## [1.1]
 
-- **Grid lines between the LCD's dots** are on by default for dot-matrix displays. Change them in **Appearance** on the website or **Settings** in Lite. Your choice is remembered. Screen copies are unchanged.
-- The HP-28C, HP-28S, HP-42S and HP 48 and 49 families accept pasted calculator symbols such as π and ≤. An unsupported character becomes one `?`. For example, `12″` becomes `12?`. The HP-71B names an unsupported character before typing anything.
-- In Lite, a second **Paste** on the HP 48S/SX and HP 48G/G+/GX emptied the stack. The page saved the calculator at a moment when it was not ready for that. The website could do the same when a save came right after **Paste**.
-- Lite shows numbers and fractions as you enter them and reads the HP-14B payment and future value from the correct registers.
-- Opening a state file asks before it replaces a calculator. Each model has one saved calculator, and an opened state took its place without a word, also when it was the state of another model than the one on the screen. Now **Open state**, a dropped state file and **Resume state** ask, and **Save as a File** starts a download of the calculator that would be replaced. Check the downloaded file before continuing.
-- A state file from Emu+ for Windows with a rotated faceplate loads a second faceplate. When the page was hidden or closed just then, the opened calculator was saved in the place of the one that ran before.
-- The page saves a calculator soon after it was used. Before, it was saved when its tab was hidden or closed, so a browser that crashed or a computer that lost its power took everything since then. While a program runs, it is saved from time to time.
-- Saving normally lets the calculator continue running. On the HP 38G, 39G, 40G, 48, 49 and 50 series, saving while the calculator read its clock could clear the stack or calculation history. When the calculator resumes during a clock read, the page waits until the read finishes before setting the clock. A file saved after a reset cannot bring back lost entries. When the debugger has stopped one of these calculators in the middle of reading the clock, nothing is saved: the last save is kept and the page says so.
-- While the debugger has stopped the calculator, changing a setting or the faceplate, **Copy** and **Paste** let it run on, although the debugger still showed the stop. Now the stop stays. Copy, Paste, Load object, Save object, Load program, LIF export and port changes need a calculator that is not stopped in the middle of its work, and say so.
-- On the HP-28C, HP-28S, HP-42S, 48, 49 and 50 series, pasting a complex number with a semicolon and decimal points, such as `(1.5;2.5)`, gave `(15,25)`. Text that does not fit its separator, or has an exponent of more than three digits, now stays text.
-- **Save state as** no longer replaces a saved state that the page did not write or open during the same visit. The earlier state can be one that **Resume state** cannot open, for example because it needs another ROM, or one from another tab. It is kept in this browser, and Settings offers it as a download.
-- A calculator saved in the browser whose main memory is missing is set aside and offered as a download. Before, it was started without memory.
-- On the HP-71B, saving during `WAIT` could leave the program stuck. It now goes on. A calculator that was closed or saved to a file during a `WAIT` can still stand there when it is opened again: press ON to stop the program. A pasted program that ends with `RUN` no longer reports that pasting stopped just because the program is still running.
-- After the first successful save, the page asks the browser to protect saved calculators when disk space runs low. The browser can decline. Firefox would show a prompt, so the page omits the request there. Keep a file of important work with **Save state as**.
-- Opening an HP 49G, 50g or 48gII file no longer briefly reports a Port 1 card error for the calculator's internal memory.
-- Terminal keys, key hints and keyboard pastes now trigger automatic saves. During a switch to another family the page waits for the new calculator before accepting input.
-- If another tab has saved the same calculator, its save stays in place. The website tries to keep this tab’s calculator as a separate copy when you close or reload the tab.
-- If version 1.0 left two different saves for a calculator, one opens and the other is available for download in **Settings**. On the website, you can delete each extra copy separately. Lite offers a download for each copy.
-- If two tabs change the same RAM card, SD card or HP-IL disk, a separate copy is kept and a message gives both names. This holds for the website and for Lite. Before, the second tab could replace the image of the first without a word. On the website both are also kept when the second tab is closed at that moment.
-- On the HP 48SX and 48GX, **Apply** now asks before a RAM card change restarts the calculator and clears the stack. **Cancel** leaves both ports unchanged. Giving the same card a different name no longer causes a restart.
-- HP 48SX and 48GX: a RAM card stays one card when the page is closed before the browser has stored the last save. The library could get a second, nearly equal card.
-- HP-28C: a new or reset calculator no longer loses its stack when the page first saves it. A stack that version 1.0 lost this way does not come back, but the page recognizes such a saved calculator or file, keeps the original as it was before it saves anything over it, and offers it as a download in **Settings**.
-- HP-71B, HP-IL drives: writing to a disk image (`INITIALIZE`, `COPY`, `CREATE DATA`) could stop or crash the page, show a wrong drive status, and leave a damaged disk.
-- HP-71B: when a disk image cannot be opened at the start, a message now names it. The file is kept as it is.
-- HP-71B: an HP-IL drive whose disk image does not exist is now on the loop without a medium, as in Emu71+ for Windows, and `INITIALIZE` makes the disk. Before, the drive was refused.
-- HP-71B: **Paste** while a program or a command was running broke it off, and a disk could list a file that was not completely written. Paste now waits until the cursor blinks. When it does not, the page says that the calculator is busy and nothing is pasted. **Load program** does the same.
-- HP-71B: **Paste** takes a text of several lines, for example a BASIC program. Each line is typed and followed by END LINE; before, everything went into one line and the rest was cut off without a word. Pasting stops at a line that the calculator refuses, and the message names it. A text of one line goes into the display as before.
-- Closing the page while **Load program** was typing an HP-71B program could leave a partial program in place of the original. The page now saves the calculator before loading or pasting several lines and suspends automatic saves until the operation ends. If the browser crashes, the calculator can reopen at that save without the interruption notice.
-- The HP-71B keeps the SECURE and PRIVATE flags when exporting files to a LIF disk. A warning appears if the browser cannot save a disk.
-- A ROM file of the wrong size is refused, and the message names the right size. **Use included ROM** removes a ROM file of your own again; the saved calculators stay.
-- When the connection breaks while a calculator loads, the message says so. Before, the page could ask for a ROM file that the site has, or show the text of a programming error in Firefox.
-- When emu-web cannot start, for example because the page was opened as a file, the message that says why can be read in the light color scheme too. Its text was dark on a dark background.
-- HP-22S, HP-32S and HP-32SII, Adaptive faceplates: in GRAD mode the display showed RAD. It now shows GRAD, and the flag 1 annunciator matches its neighbors.
-- HP 48G, 48G+ and 48GX: the DEL legend is centered on its key.
-- The rounded corners of the photo-realistic faceplates no longer have a light rim. The pixels at the edge now have the color of the case.
-- HP 38G to 50g: a damaged state file without main memory is refused.
-- Changing Port 2 cards repeatedly no longer uses up memory. SD images with long names keep their names when you transfer a calculator.
-- A saved calculator can reopen with all 256 breakpoints.
-- The page's self test for developers no longer runs on a released page, where a link with `?selftest=1` replaced the saved calculator.
+### Saving and opening calculators
+
+- The website and Lite save soon after you use the calculator and periodically while a program runs. This includes input from key hints, the terminal keyboard and keyboard pastes. A crash can still cost you recent work. Use **Save state as** to keep a file.
+- When you open or drop a state file, the page asks before replacing a calculator you’ve used or saved. **Resume state** on the website asks too. The question names the model, even if a different one is on the screen. Choose **Save as a File**, check your downloads, then choose **Open the Other File**.
+- Opening a Windows state with a rotated faceplate no longer risks saving it under the previous model if you leave the page while it loads. The page waits for the new calculator before accepting input when you switch families.
+- If another tab has saved the same calculator, this tab stops saving over it. Choose **Stay here**, then **Save state as** to keep your work. On the website, the browser also tries to keep a separate copy when you close or reload the tab.
+- If 1.0 left two different saves for one calculator, one opens and you can download the other in **Settings**. On the website, you can also delete individual copies.
+- On the website, **Save state as** keeps the previous **Resume state** copy if this tab hasn’t opened or saved it during this visit, or if **Resume state** couldn’t open it. You can download it in **Settings**, even if it needs a different ROM.
+- Where supported, the page asks the browser to protect saved calculators when storage runs low. The browser can decline. The page skips this request in Firefox to avoid a prompt.
+- Following a link to the website’s diagnostic test can no longer replace your saved calculator.
+
+### Faceplates, keyboard and display
+
+- **Grid lines between the LCD's dots** are on by default on dot-matrix displays. Turn them off in **Appearance** on the website or **Settings** in Lite. The browser remembers your choice. Screen copies are unchanged.
+- On the website, the HP-27S Photo faceplate fits its picture. The HP-14B, HP-22S, HP-32S and HP 32SII Photo faceplates show the full height of the display indicators.
+- On the HP-22S, HP-32S and HP 32SII Adaptive faceplates, GRAD mode now shows GRAD instead of RAD. Flag 1 matches the other flags. The HP 48G, 48G+ and 48GX have a centered DEL label. Rounded faceplate corners no longer have a light rim.
+- Type a double quote on the HP-28C or HP-28S to start a string. On the HP-20S, type A through F in hexadecimal mode.
+- Lite’s register panel shows numbers and fractions as you type and reads the HP-14B payment and future value from the correct registers.
+- **Paste** recognizes symbols such as π and ≤ on the HP-28C, HP-28S, HP-42S and HP 48, 49 and 50 series. An unsupported character becomes one `?`. A complex number with mismatched separators, such as `(1.5;2.5)`, now stays text. In 1.0 it could become `(15,25)`. An exponent longer than three digits also leaves the entry as text.
+
+### Memory, cards and files
+
+- **HP-28C.** A new or reset calculator keeps its stack on the first save. If 1.0 saved part of memory in the wrong place, 1.1 keeps the original and offers it for download in **Settings**. It cannot recover missing entries.
+- **HP 48S, 48SX, 48G, 48G+ and 48GX.** A second paste in Lite or a save right after a paste on the website could clear the stack. Saving now lets the paste finish.
+- **HP 38G, 39, 40, 48, 49 and 50 series.** Saving during a clock read could clear the stack or history. The page lets the read finish before updating the clock, even when reopening a state saved at that point in 1.0. A later save made after a reset can’t restore lost entries. If the debugger stops during the read, the page warns you and keeps the last save. Run or step ahead and save again.
+- These models also reject state files that lack main memory. If the damaged state is already in the browser, you can download it.
+- **HP 48SX and 48GX.** **Apply** asks before a RAM card change restarts the calculator and clears the stack. **Cancel** leaves both ports alone. Renaming a card no longer restarts the calculator. Closing the page during a save no longer creates a duplicate RAM card.
+- Repeatedly changing Port 2 cards no longer uses up memory. Long SD card image names survive a transfer. Download the SD card image separately from the calculator state.
+- If two tabs save different versions of a RAM card, SD card or HP-IL disk, a message identifies the separate copies.
+- Opening an HP 49G, 50g or 48gII state no longer flashes a Port 1 error for internal memory.
+
+### HP-71B
+
+- **Paste** enters multiple lines one at a time at an empty prompt, pressing END LINE after each. Each line can contain up to 95 characters. A single line goes at the cursor. The page identifies unsupported characters and lines the calculator refuses. A final `RUN` can start your program without a false warning.
+- **Paste** and **Load program** wait for the blinking cursor and report when the calculator is busy. Before loading a program or pasting several lines, the page tries to save the calculator. If it can’t, it asks whether to continue. After an interruption, check the program before trying again.
+- Automatic saves let a running program continue through `WAIT`. If you reopen a calculator saved during `WAIT`, the program can still stall. Press ON to stop it, then restart it.
+- Writing to an HP-IL disk image could freeze or crash the page and damage the disk. This is fixed. The page reports failed saves and names any image it can’t open at startup. A drive with a missing image joins the loop empty. Use `INITIALIZE` to create the disk.
+- Downloading a mounted disk includes recent changes. LIF export keeps the SECURE and PRIVATE flags.
+
+### Website
+
+- **Load ROM…** checks the size of your ROM against the included one. **Use included ROM** removes your custom ROM from this browser and keeps your saved calculators.
+- Changing settings or faceplates leaves a calculator stopped in the debugger. Commands such as **Copy**, **Paste** and **Load object** tell you when you need to let it run first. Reopening a calculator restores up to 256 breakpoints.
+- Startup messages are readable in light mode and distinguish an interrupted download from a missing ROM.
 
 ## [1.0]
 

@@ -7,35 +7,42 @@ HP-20S, HP-21S, HP-22S, HP-27S, HP-28S, HP-32S, HP 32SII, HP-42S),
 HP 48G, HP 48GX, HP 49G and the ARM-based HP 39g+, HP 39gs, HP 40gs, HP 48gII, HP 49g+,
 HP 50g family) and **Emu71** (HP-71B) — with a web front-end modeled on Régis Cosnier's Android ports.
 
-The four Windows “+” cores run in WebAssembly. Eric Rechlin’s Adaptive faceplates open by default. The Faceplate menu groups the optional Photo set separately and downloads each picture when selected. Each model keeps its last selection. The larger display and landscape choices use the Windows face artwork and button geometry.
+The website and [emu-web Lite](lite/README.md) use the same Windows emulators as 1.0. See [what changed in 1.1](CHANGELOG.md) and the [website guide](docs/RELEASE-README.md). **Help → About** lists the versions. [Upstream sources](docs/UPSTREAM.md) lists the licenses and source revisions.
 
-`docs/UPSTREAM.md` lists the four source revisions, licenses and rendering details. Open About to see the emu-web and emulator versions.
+## Getting started
+
+Choose a model, then open **Appearance → Faceplate** to switch from Adaptive to Photo. The website downloads each photo when you select it and remembers your choice for that model. Lite uses Adaptive faceplates. On dot-matrix displays, turn **Grid lines between the LCD's dots** on or off in **Appearance** on the website or **Settings** in Lite. The lines start out on and don’t affect screen copies.
+
+## Keeping your work
+
+The browser saves soon after you use the calculator and periodically while a program runs. Use **Settings → Save state as** to download important work, especially before moving or renaming a Lite page. Check that the file arrived. Clearing browser data removes local saves.
+
+- Opening or dropping a state file asks before replacing a saved calculator or one you’ve used. The website’s **Resume state** asks too. Check the model in the question. **Save as a File** downloads the calculator that would be replaced. Check your downloads before choosing **Open the Other File**. **Cancel** keeps your calculator.
+- If another tab has saved the same model, choose **Stay here**, then **Save state as** to keep this tab’s work. If 1.0 left two saves, one opens and you can download the other in **Settings**.
+- To use a custom ROM on the website, choose **Load ROM…** in **Appearance** (**Files** on the HP-71B). Reload the calculator after storing the ROM. **Use included ROM** removes your copy from this browser. Keep your original ROM file with any states that depend on it.
 
 ## HP-71B: Large Screen, HP-IL drives and Load program
 
-**Large Screen.** Choose *Eric's Real HP-71B, Large Screen*. The glass shows the screen of the HP-IL video device. Select it on the calculator with `DISPLAY IS DISPLAY`. The glass is the display of an HP-IL loop, so a calculator with this face always has the HP-IL interface: a new one starts with it in Port 1, and a calculator that gets the face from the skin list, or a saved one without the interface, gets it in its first free port (the HP-71B then shows "Module Pulled" until the next key). **Large Screen** in Appearance has every item of the Large Screen menu of Emu71+ for Windows: screen size (40 x 25 to 80 x 60), keyboard (full, partially collapsed, collapsed), key hints, the Emu71/DOS keyboard, **Show internal screen** (on by default: the last row of the screen shows the display line of the HP-71B in a color of its own, as Emu71/DOS does, and the HP-IL display has the rows above it, 24 of 25), the font (Spleen, Terminus, Inconsolata, JetBrains Mono, Emu71 Terminal Code, or a TrueType or OpenType file of your own) and the HP-IL display order. The zoom menu and the resize handle work as on the other faces, with the zoom steps of Emu71+ for Windows: half steps of the font's own size (1/2×, 1×, 3/2×, 2×…), at which a bitmap font stays sharp. **Fit (Smart)**, the default, takes the largest step that fits the window; **Fit** takes any size that fits; the face keeps its own zoom, apart from the other faces. **Copy screen text**, in Files, puts the glass on the clipboard. What the glass shows is saved with the calculator: after **Save state as** and **Resume state**, or when the page resumes a model, the screen is as it was, cursor included.
+**Large Screen.** Choose *Eric's Real HP-71B, Large Screen*. To send output to the HP-IL video display, enter `DISPLAY IS DISPLAY`. A new calculator with this faceplate has the HP-IL interface in Port 1. Selecting the faceplate on an existing calculator adds the interface to the first free port if needed. Press a key to clear “Module Pulled.”
 
-**Load program.** *Load program (LIF, LEX, BIN, BASIC, hex)…* in the Files panel (it offers HP-71B Files: `*.dat;*.lif;*.bin;*.b71;*.lex;*.txt`), or files dropped on the calculator, put programs into the HP-71B with the code of the Windows program: LIF volumes (including those with the directory in sector 1 that the PIL-Box makes), transfer files, hex dumps with checksums, BASIC text and module images. It says what went in. A single program goes into RAM if it fits. A disk with several files, or with a program that will not fit, can be mounted read-only and is then kept with the HP-IL drive images. Use the drive named in the report. For example, for `:HDRIVE1` use `CAT :HDRIVE1` and `COPY name:HDRIVE1`. Nothing changes when a file is bad, too large, or the calculator is running a program, and the replace questions answer No unless you choose Yes. Its messages are titled by what they are: Information, Question, Warning.
+In **Appearance → Large Screen**, choose the screen size (40 × 25 to 80 × 60), keyboard layout, key hints, font and HP-IL display order. You can use the Emu71/DOS keyboard and load your own TrueType or OpenType font. **Show internal screen** puts the calculator’s own display on the last row by default. **Fit (Smart)** uses the largest half-step of the font size that fits. **Fit** uses any size that fits. The faceplate remembers its zoom. **Files → Copy screen text** copies the display to the clipboard.
 
-**HP-IL drives** (Files). The two drives of the loop, `:HDRIVE1` and `:HDRIVE2`, take LIF images that this browser keeps: upload, create (128 KB to 16 MB), attach, detach, read-only, download, delete. The checks are those of the Windows program. When a drive or Doslink joins or leaves the loop, the calculator addresses the loop again by itself before its next HP-IL command, so `CAT :HDRIVE1` works right after Attach, with no `RESET HPIL`. **Doslink** serves a file of your computer to the HP-71B and keeps what the HP-71B sends: choose the input file, switch Doslink on, and then `COPY :DOSLINK TO name` reads the file and `COPY name TO :DOSLINK` fills the output file, which you download. **Clear input** takes the input file away; choosing a file again, the same one too, starts it from its beginning. **Clear pointer** does what the C button of ILDoslink (and `CLEAR :DOSLINK`) does: the next read starts the input file from its beginning again, and the next write starts the output file over; both files stay chosen. `COPY` clears Doslink by itself; Clear pointer matters for `ENTER` and for `PRINT` with `PRINTER IS :DOSLINK`.
+**Paste.** Wait for the blinking cursor. Paste one line at the cursor or several lines at an empty prompt. The calculator accepts up to 95 characters per line. If it’s busy, try again when the cursor returns.
 
-**Ports.** *Ports…* plugs modules into ports 0 to 5, as the Port Configuration of Emu71 does: nineteen included modules, listed by name (HP 5061-7246 Diagnostic ROM, HP 5953-5622 Demonstration ROM, HP 82401A HP-IL Interface, HP 82441A FORTH/Assembler ROM, HP 82479A Data Acquisition Pac, HP 82480A Math Pac, HP 82481A Circuit Analysis Pac, HP 82482A Finance Pac, HP 82483A Surveying Pac, HP 82484A Curve Fitting Pac, HP 82485A Text Editor, HP 82488A Data Communications Pac, HP 82489A AMPI Statistics Library, HP 82490A HP-41 Translator Pac, CMT Tools, Zengrange Zenwand, JPC ROM Version F, Joe Horn's Symbolix ROM and Scott Adams's Pirate Adventure ROM). The HP-IL Interface, FORTH/Assembler ROM and Math Pac images are from hpcalc.org's `rom71.zip`; the other HP modules, CMT Tools and Zengrange Zenwand are from Sylvain Côté's HP-71 Compendium (the Diagnostic ROM goes in Port 1, where it replaces the system ROM and shows its SELECT TEST menu; empty Port 1 and press ON to get the HP-71B back); the JPC ROM, Symbolix and Pirate Adventure are from [J-F Garnier's site](https://www.jeffcalc.hp41.eu/emu71/index.html); RAM from 512 bytes to 192K; a module file you upload, once in the list, with a ROM or HRD choice beside it (a hard-wired ROM at 00000 or E0000); the number of chips, Auto or 1 to 8. **Remove** takes an uploaded file out of this browser; a file that a port holds stays until that port is emptied. Apply switches the calculator off, changes the modules and switches it on again. The HP-IL interface module must be in a port; the Large Screen calculator has it.
+**Load program.** In **Files**, choose **Load program (LIF, LEX, BIN, BASIC, hex)…** or drop the file on the calculator. A single program goes into RAM if it fits. You can mount a disk with several files or an oversized program as a read-only disk. Use the drive named in the report. For example, enter `CAT :HDRIVE1` and `COPY name:HDRIVE1`. If the page can’t save before loading a program or pasting several lines, it asks whether to continue. After an interruption, check the program before trying again.
+
+**HP-IL drives.** In **Files**, create or import LIF disk images and attach them to `:HDRIVE1` and `:HDRIVE2`. You can create images from 128 KB to 16 MB. **Doslink** transfers a file between the calculator and your computer. **Ports…** lets you configure ports 0 through 5 with RAM, the 19 included modules or your own module files. See the [website guide](docs/RELEASE-README.md#calculator-features) for commands, module names and sources.
 
 ## Model bookmarks
 
 The calculator picker updates the bookmark for the running model. Open a
 model directly by adding its hash to the app URL, for example `#48gx`,
 `#42s` or `#49gplus`. A bare URL opens the last calculator used in this
-browser, or the HP 50g on a first visit. The test tools also open a family
-or model with `?emu=` and `?model=`.
+browser, or the HP 50g on a first visit.
 
 ## HP 82240B printer
 
-The **Printer** panel opens with Eric Rechlin’s 82240B photo and the paper
-at the slot. Drag the corner to resize the printer and double-click the corner
-to fit it again. Click the triangle to feed one pass (eight dot rows). Click the exposed paper and confirm to tear off the tape. **Paper advance** feeds the same printer in either view. Clear
-**Real printer** to see the full tape and decoded text. **Save PNG** downloads
-the full plain tape in either view.
+In the **Printer** panel, **Real printer** shows the HP 82240B as an illustration with a moving printhead on Adaptive faceplates or as a photo on Photo faceplates. Drag the corner to resize the printer. Double-click the corner to fit it again. Click the exposed paper and confirm to tear it off. **Paper advance** feeds the paper. Clear **Real printer** to see the full tape and decoded text. **Save PNG** downloads the full tape in either view.
 
 The character set menu defaults to **Auto** and selects the printer character
 set when you switch calculators. **Authentic** starts in Roman-8 and follows
@@ -48,7 +55,7 @@ On the HP 48gII, HP 49g+ and HP 50g, open **APPS › I/O functions › Print** o
 calculator and set **Port** to **Infrared**. In RPN mode, run `-34 CF`.
 Then print normally (for example, `PR1` prints stack level 1).
 
-## ROM images — bundled, user ROMs override
+## Included ROMs and custom ROM files
 
 Release packages include the HP ROM image for every supported model, so
 users do not need to upload anything. Apart from the five images inside the
@@ -79,12 +86,7 @@ SHA-256 of every skin file), so the page loads only the chosen KML's files
 and keeps them, and the ROMs, in Cache Storage (secure origins) or
 IndexedDB (plain http), current by hash: each listed file is requested by
 its hash (`?sha=`), and a kept file the site no longer lists with that hash
-is deleted. A ROM dropped on the calculator
-(size/extension caps, packed and nibble-expanded
-formats, asset-name collision rejection) is stored in IndexedDB and always
-takes precedence over the bundled one; the KML list marks that model's
-entries `(your ROM)`. The `local-roms/` channel (gitignored,
-served at `/roms/`) still feeds the acceptance self-tests.
+is deleted. The website checks the size of a custom ROM and accepts packed or nibble-expanded files. A matching custom ROM in this browser takes precedence over the included one. Several models can share a ROM filename. See the [guide to ROM files](docs/RELEASE-README.md#roms-are-included).
 
 The browser tab uses the running calculator’s skin icon — the Icon line of its KML, listed as `icon`
 in the catalog and loaded with the skin's other files — or, for a skin
