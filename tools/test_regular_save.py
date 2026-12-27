@@ -22,7 +22,7 @@ after-paste   a save as soon as Paste finishes must leave the stack intact
 other     two tabs, each with a card of its own: the closing one takes nothing from the other
 held      a key that is held while the page saves is neither released nor doubled
 typing    fast typing and pasting while the page saves
-sound     a tone and the calculator's clock while the page saves (Chromium)
+sound     a tone and the calculator's clock while the page saves
 unopened  a saved calculator that cannot be opened (no ROM file, damaged) is never written over
 question  a question or a dialog that stands open while a save is due: Cancel leaves what was there
 taking    cards are put in and taken out while the page saves (disk images are not covered)
@@ -30,6 +30,7 @@ refused   a save that fails is said once
 time      how long a save holds up the page, and how long it takes, also on a processor four times slower (Chromium)
 """
 import argparse
+from contextlib import nullcontext
 import os
 import re
 import shutil
@@ -44,6 +45,7 @@ from playwright.sync_api import sync_playwright
 from browser_helpers import click_key, stack_x, upload_state
 from test_back_to_1_0 import REFUSE, displays
 from test_emu48_flash import download
+from test_sound_output import private_sound_server
 from test_two_tabs import SETTLED, enter, value
 from test_two_tabs_card import TOLD, Tabs, apply_cards, asleep, card_answer, cards_panel
 
@@ -58,13 +60,14 @@ WATCH = """() => { globalThis.saves = []; const save = C.fileSaveAs;
 class Browser:
     """A browser with a profile that stays, and that can be killed as a power cut does it."""
 
-    def __init__(self, kind, base):
+    def __init__(self, kind, base, env=None):
         self.kind, self.base = kind, base
+        self.env = env
         self.profile = tempfile.mkdtemp(prefix="emu-web-kill-")
         self.start()
 
     def start(self):
-        self.ctx = self.kind.launch_persistent_context(self.profile, viewport=dict(width=1200, height=900))
+        self.ctx = self.kind.launch_persistent_context(self.profile, viewport=dict(width=1200, height=900), env=self.env)
         self.tabs = Tabs(self.ctx, self.base)
 
     def processes(self):
@@ -805,10 +808,8 @@ def typing(browser, _):
 
 def sound(browser, _):
     """The longest silence in a tone of five seconds, and the calculator's clock, with and without saves."""
-    if browser.kind.name != "chromium":
-        print("      SKIPPED in Firefox: it has no sound output here", flush=True)
-        return
-    for size, rate in ((2048, 4), (4096, 1)):
+    # Only Chromium exposes the test's CPU throttling control.
+    for size, rate in ((2048, 4 if browser.kind.name == "chromium" else 1), (4096, 1)):
         tone(browser, size, rate)
 
 
@@ -828,7 +829,10 @@ def tone(browser, size, rate):
         page.evaluate("on => { regularSave.running = !on; }", saving)
         page.evaluate("""async code => { const a = globalThis.__emuwebAudio; if (!globalThis.gap) {
             await a.ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([code], { type: "text/javascript" }))); }
-            globalThis.gap = new AudioWorkletNode(a.ctx, "gap"); a.node.connect(gap); }""", SILENT)
+            if (a.ctx.state !== "running") throw new Error("no running audio context");
+            globalThis.gap = new AudioWorkletNode(a.ctx, "gap");
+            a.node.connect(gap);
+            gap.connect(a.ctx.destination); }""", SILENT)
         if saving:
             page.evaluate(SAVING, 1000)
         run_text(page, "1000 5 BEEP")
@@ -1083,9 +1087,10 @@ def main():
 
     signal.signal(signal.SIGALRM, stop)
     names = args.only or list(CASES)
-    with sync_playwright() as playwright:
+    server = private_sound_server() if args.browser == "firefox" and "sound" in names else nullcontext()
+    with server as env, sync_playwright() as playwright:
         for name in names:
-            browser = Browser(getattr(playwright, args.browser), args.base.rstrip("/") + "/")
+            browser = Browser(getattr(playwright, args.browser), args.base.rstrip("/") + "/", env if name == "sound" else None)
             signal.alarm(LIMIT)
             try:
                 CASES[name](browser, args.rounds)
