@@ -25,6 +25,7 @@ from test_two_tabs import SETTLED, start, value
 
 HOOK = """(() => {
   const open = IDBFactory.prototype.open, held = [];
+  globalThis.heldOpens = held;
   globalThis.realOpen = name => open.call(indexedDB, name);
   try { globalThis.silent = sessionStorage.getItem("silent") === "1"; } catch { globalThis.silent = false; }
   globalThis.answer = () => { globalThis.silent = false; held.splice(0).forEach(go => go()); };
@@ -46,6 +47,11 @@ READY = "() => { try { return Boolean((LITE || globalThis.__emuwebReady) && C.do
 TOLD = """() => { const box = document.getElementById("face-failed");
     return !box.hidden && box.querySelector("p").textContent.includes("storage does not answer"); }"""
 RINGS = '() => !document.getElementById("face-loading").hidden'
+# What the page is doing, for a failure.
+STATE = """() => { const say = f => { try { return String(f()); } catch (error) { return "error " + error.message; } }, by = id => document.getElementById(id);
+    return JSON.stringify({ now: Math.round(performance.now()), loaded: document.readyState, visible: document.visibilityState, silent: say(() => globalThis.silent), held: say(() => heldOpens.length),
+        ring: say(() => !by("face-loading").hidden), message: say(() => by("face-failed").hidden ? "" : by("face-failed").textContent.trim().replace(/\\s+/g, " ")),
+        runs: say(() => C.docAvail()), storage: say(() => storageReady), status: say(() => by("status").textContent), dialogs: [...document.querySelectorAll("dialog[open]")].map(d => d.id) }); }"""
 # Every file in the storage with its time, read past the silence.
 FILES = """async () => { const out = {};
     for (const { name } of await indexedDB.databases()) if (name.endsWith("/persist")) {
@@ -145,6 +151,10 @@ def main():
             except Exception as error:
                 failed += 1
                 print(f"FAIL {case}: {(str(error).splitlines() or [repr(error)])[0][:400]}", flush=True)
+                for page in (page for ctx in browser.contexts for page in ctx.pages):
+                    print("  page:", page.evaluate(STATE), flush=True)
+                for ctx in browser.contexts:
+                    ctx.close()
     print(f"{len(cases) - failed} passed, {failed} failed, {args.browser}{', Lite' if args.lite else ''}", flush=True)
     return failed
 
