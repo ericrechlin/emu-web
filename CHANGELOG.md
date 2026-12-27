@@ -11,6 +11,7 @@
 - If 1.0 left two different saves for one calculator, one opens and you can download the other in **Settings**. On the website, you can also delete individual copies.
 - Lite keeps your latest changes when the browser database can’t save and the clock is set back between visits.
 - On the website, **Save state as** keeps the previous **Resume state** copy if this tab hasn’t opened or saved it during this visit, or if **Resume state** couldn’t open it. You can download it in **Settings**, even if it needs a different ROM.
+- When two tabs open together, the page checks whether the first is still running. During an HP-71B load, the second tab tells you to use **Save state as** to keep your changes.
 - Where supported, the page asks the browser to protect saved calculators when storage runs low. The browser can decline. The page skips this request in Firefox to avoid a prompt.
 - Following a link to the website’s diagnostic test can no longer replace your saved calculator.
 - The browser tests check that a damaged disk leaves the previous drive alone, an empty state file is refused and cancelling a load shows a report.

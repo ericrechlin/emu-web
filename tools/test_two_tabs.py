@@ -211,6 +211,31 @@ def start_after_other_save(page, number):
     assert not page.evaluate("$('confirmdlg').open"), "the same save was announced twice"
 
 
+def case_resuming(tabs):
+    """One calculator is still starting when a second tab resumes the same save."""
+    a = tabs.open()
+    start(a, "123")
+    leave(a)
+    first = tabs.open()
+    assert first.evaluate("resumeGuardTripped('42S')"), "the first resume already ended"
+
+    def until_question_or_ready():
+        page = tabs.ctx.new_page()
+        page.on("pageerror", lambda error: tabs.errors.append(str(error)[:200]))
+        page.goto(tabs.base + ("/42s.html" if tabs.lite else "#42s"))
+        page.wait_for_function("() => document.getElementById('confirmdlg')?.open || globalThis.__emuwebReady")
+        return page
+
+    b = until_question_or_ready()
+    assert not question(b, "did not start", .3), "a live tab was mistaken for a failed resume"
+    tabs.wait(b)
+    expect(value(b), "123", "the second tab")
+    # A stranded note from a failed start still gives a way out.
+    b.evaluate("""() => writePref(RESUME_GUARD, JSON.stringify({modelId:"42S", t:Date.now(), owner:"gone"}))""")
+    c = until_question_or_ready()
+    assert question(c, "did not start"), "missing recovery question after a failed resume"
+
+
 def case_both_new(tabs):
     """Nothing is stored yet; the first tab that saves is kept."""
     a, b = tabs.open(), tabs.open()
@@ -496,6 +521,9 @@ BOTH = {"stay": case_stay, "reload": case_reload, "untold": case_untold, "both-n
         "storage-fails": case_storage_fails, "storage-fails-killed": case_storage_fails_killed}
 HOSTED = {"old-copy": case_old_copy, "switch": case_switch, "leave-model": case_leave_model, "leave-family": case_leave_family,
           "other-files": case_other_files, "reset": case_reset, "reset-here": case_reset_here}
+
+
+BOTH["resuming"] = case_resuming
 
 
 def run(playwright, name, cases, base, lite=False):
