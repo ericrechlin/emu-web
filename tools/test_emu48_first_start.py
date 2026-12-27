@@ -22,6 +22,11 @@ def check(page, label):
     page.wait_for_function(AT_QUESTION, timeout=60000)
     note = page.evaluate("document.getElementById('memory-recovery-toast').textContent")
     assert note == NOTE, (label, note)
+    if label == "48GX":
+        page.wait_for_timeout(350)
+        bar = page.locator("header").first.bounding_box()
+        hint = page.locator("#memory-recovery-toast").bounding_box()
+        assert hint["y"] >= bar["y"] + bar["height"] - .5, (bar, hint)
     # Nothing answers it: the question is still there after the note is gone.
     page.wait_for_timeout(9000)
     assert page.evaluate(AT_QUESTION), label + ": the question was answered or left"
@@ -44,6 +49,8 @@ def main():
             for model in MODELS:
                 ctx = browser.new_context()
                 page = open_page(ctx, args.base + "?emu=emu48&sessions=off")
+                if model == "48GX":
+                    page.set_viewport_size(dict(width=390, height=844))
                 pick(page, model)
                 check(page, model)
                 ctx.close()
