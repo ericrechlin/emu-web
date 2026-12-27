@@ -284,6 +284,28 @@ def case_rightful(tabs):
     expect(value(tabs.open()), "444", "the next visit")
 
 
+def case_typing(tabs):
+    """The question waits for a pause in the typing: Enter goes to the calculator and does not answer it. The status line says it at once."""
+    a = overtaken(tabs)
+    a.evaluate("""() => {
+        Object.defineProperty(document, "visibilityState", { get: () => "visible", configurable: true });
+        globalThis.answered = 0;
+        $("confirmdlg").addEventListener("close", () => answered++);
+    }""")
+    a.locator("#screen").focus()
+    for key in "55555":
+        a.keyboard.press(key, delay=90)
+        a.wait_for_timeout(350)
+    assert not a.evaluate("answered || $('confirmdlg').open"), "the question came between two keys"
+    assert a.locator("#status").is_visible() and "not saved" in a.locator("#status").text_content(), "typing on, and nothing says that it is not saved"
+    a.keyboard.press("Enter", delay=90)
+    a.wait_for_timeout(300)
+    assert not a.evaluate("answered"), "typing answered the question"
+    told(a)
+    answer(a, False)
+    expect(value(a), "55555", "what was typed")
+
+
 def case_after_key(tabs):
     """Once the calculator rests, save soon even if the preceding entry was just saved."""
     page = tabs.open()
@@ -517,7 +539,7 @@ def case_reset_here(tabs):
 
 BOTH = {"stay": case_stay, "reload": case_reload, "untold": case_untold, "both-new": case_both_new,
         "same-moment": case_same_moment, "rightful": case_rightful, "own-saves": case_own_saves, "killed": case_killed,
-        "clock-back": case_clock_back, "after-key": case_after_key,
+        "clock-back": case_clock_back, "after-key": case_after_key, "typing": case_typing,
         "storage-fails": case_storage_fails, "storage-fails-killed": case_storage_fails_killed}
 HOSTED = {"old-copy": case_old_copy, "switch": case_switch, "leave-model": case_leave_model, "leave-family": case_leave_family,
           "other-files": case_other_files, "reset": case_reset, "reset-here": case_reset_here}

@@ -3463,8 +3463,16 @@ async function checkOtherTabs(again = true) {
     if (again) setTimeout(checkOtherTabs, 1500, false);
     return;
   }
-  toldElsewhere.add(path);
   const name = entry.modelName || entry.title;
+  const unsaved = `The ${name} in this tab is not saved: another tab has saved it. Save state as lets you download a copy of this one, ` +
+    "a reload shows the other one.";
+  // While somebody types, the next Enter would answer the question. Say it at once, ask after a pause.
+  if (performance.now() - changedAt < 1000) {
+    if ($("status").textContent !== unsaved) status(unsaved, !LITE);   // in Lite a key takes an error away
+    setTimeout(checkOtherTabs, 250, false);
+    return;
+  }
+  toldElsewhere.add(path);
   let message = `The ${name} was saved in another tab after this tab loaded it. The one in this tab still runs, ` +
     `but it is not saved any more, so that the other one is not lost. Reload shows the ${name} of the ` +
     `other tab, and the one in this tab is gone. To keep this one too, choose Stay here and then Save state as.`;
@@ -3473,8 +3481,7 @@ async function checkOtherTabs(again = true) {
     "the browser will try to keep a separate copy in Settings. Choose Stay here and then Save state as to download your own file.";
   // END HOSTED ONLY
   if (await confirmDialog(`Another tab has saved the ${name}`, message, "Reload", "Stay here")) location.reload();
-  else status(`The ${name} in this tab is not saved: another tab has saved it. Save state as lets you download a copy of this one, ` +
-    "a reload shows the other one.", true);
+  else status(unsaved, true);
 }
 // A model is opened with what is stored now, not with what was stored when the page was loaded.
 async function refreshSession(modelId) {
@@ -4419,9 +4426,10 @@ async function changeEmulator(family, modelId) {
 function newModel(kml) { return selectKml(kml, { fresh: true }); }
 
 // Has somebody done something with the calculator that runs, since it began?
-let calculatorUsed = false;
+let calculatorUsed = false, changedAt = -1000;
 function calculatorChanged() {
   calculatorUsed = true;
+  changedAt = performance.now();
   if (!LITE) queueSave();
 }
 
