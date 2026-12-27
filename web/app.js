@@ -1775,7 +1775,7 @@ async function rehydratePersisted() {
 // snapshot over a newer one; queued, the last sync always carries the
 // latest files. A state file holds the calculator's RAM and its port
 // configuration together, so each one is written (and replaced) whole.
-let persistQueue = Promise.resolve();
+let persistQueue = Promise.resolve(), lastFinishedWrite = persistQueue;
 let sessionDriveMark;
 function driveMark() {
   if (!SESSIONS || !currentModel?.modelId || !C.docAvail()) return null;
@@ -1787,7 +1787,7 @@ function driveMark() {
     return [name, +fs.stat(path).mtime, fs.analyzePath(journal).exists ? +fs.stat(journal).mtime : 0];
   }).join("|");
 }
-function syncPersist() {
+function syncPersist(immediate = false) {
   const fs = Mod.FS, generation = calculatorGen, before = driveMark();
   const flush = () => new Promise((res) => {
     fs.syncfs(false, (err) => {
@@ -1795,7 +1795,7 @@ function syncPersist() {
       res(!err);
     });
   });
-  const run = persistQueue.then(() => {
+  const run = immediate && lastFinishedWrite === persistQueue ? flush() : persistQueue.then(() => {
     // syncfs reads the live images now. If the calculator wrote again
     // while waiting, refresh RAM in this pass unless a newer save did so.
     if (before === null || generation !== calculatorGen || fs !== Mod.FS) return flush();
@@ -1803,7 +1803,8 @@ function syncPersist() {
     if (now === null || now === before || now === sessionDriveMark) return flush();
     return syncDrive(true, flush);
   });
-  persistQueue = run.catch(() => false);
+  const queued = persistQueue = run.catch(() => false);
+  queued.then(() => { lastFinishedWrite = queued; });
   return run;
 }
 
@@ -3268,9 +3269,10 @@ const followsKey = key => key.replace(/:(checkpoint|packed-card)(?=:[^:]*$|$)/, 
 // but leave the header and any other non-nibble data intact. Closing a
 // page cannot wait for a compression stream or depend on a second file.
 const BLOCK = 4096;
+const largeCardState = bytes => bytes.length > 3840 * 1024 && bytes.length <= 16 * 1024 * 1024 && isCardModel();
 function checkpointData(bytes) {
   let prefix = "";
-  if (bytes.length > 3840 * 1024 && bytes.length <= 16 * 1024 * 1024 && isCardModel()) {
+  if (largeCardState(bytes)) {
     const packed = new Uint8Array(bytes.length + Math.ceil(bytes.length / BLOCK));
     let n = 0;
     for (let at = 0; at < bytes.length; at += BLOCK) {
@@ -3758,12 +3760,17 @@ async function saveSession(leaving = false, closing = null, sync = syncPersist) 
   addOwnTimes(path, timestamp);
   noteMisplaced(timestamp);
   const checkpoint = originalUnstored() ? undefined : LITE?.checkpoint(bytes, timestamp, follows);
+  const save = flush => persistBytes(path.slice(PERSIST.length + 1), bytes, timestamp, flush);
+  let early;
   if (!LITE && leaving && !originalUnstored()) {
+    // Give the browser the large file before packing it. Never wait for
+    // an earlier write or a reply from IndexedDB to make the quick copy.
+    if (closing && largeCardState(bytes)) early = save(() => syncPersist(true));
     writeCheckpoint(copyKey, bytes, timestamp, follows);
     if (closing) closing.stamp = timestamp;
   }
   sessionDriveMark = driveMark();
-  const persisted = await persistBytes(path.slice(PERSIST.length + 1), bytes, timestamp, sync) && !savedElsewhere.has(path);
+  const persisted = await (early || save(sync)) && !savedElsewhere.has(path);
   if (persisted && keptOriginal) keptOriginal.stored = true;
   checkpointKept = !persisted && checkpoint !== undefined;
   if (HAS_LIF && (persisted || checkpointKept)) storedState = bytes;

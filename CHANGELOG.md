@@ -12,6 +12,7 @@
 - If another tab has saved the same calculator, this tab stops saving over it. The status line says so at once, and the page asks when you pause typing. Choose **Stay here**, then **Save state as** to keep your work. On the website, the browser also tries to keep a separate copy when you close or reload the tab.
 - If 1.0 left two different saves for one calculator, one opens and you can download the other in **Settings**. On the website, you can also delete individual copies.
 - Lite keeps your latest changes when the browser database can’t save and the clock is set back between visits.
+- When you close the website with a large HP 48GX RAM card, the browser can start saving while the page makes its quick copy.
 - On the website, **Save state as** keeps the previous **Resume state** copy if this tab hasn’t opened or saved it during this visit, or if **Resume state** couldn’t open it. You can download it in **Settings**, even if it needs a different ROM.
 - When two tabs open together, the page checks whether the first is still running. During an HP-71B load, the second tab tells you to use **Save state as** to keep your changes.
 - Where supported, the page asks the browser to protect saved calculators when storage runs low. The browser can decline. The page skips this request in Firefox to avoid a prompt.
