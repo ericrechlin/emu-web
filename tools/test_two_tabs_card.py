@@ -77,7 +77,7 @@ class Tabs:
         self.ctx = browser if hasattr(browser, "new_page") and not hasattr(browser, "new_context") else browser.new_context(viewport=dict(width=1200, height=900))
         self.ctx.add_init_script(TOLD)
         self.base, self.errors, self.naming = base, [], 0
-        self.killed, self.asked = False, 0
+        self.killed, self.asked, self.answer = False, 0, "Resume anyway"
 
     def open(self, model, soon=False):
         """soon: do not wait for the end of the start."""
@@ -93,7 +93,7 @@ class Tabs:
             # that is killed may not have stored that yet, so the next visit asks.
             assert self.killed, "the page says that the calculator did not start, and the browser was not killed"
             self.asked += 1
-            page.locator("#confirm-cancel", has_text="Resume anyway").click()
+            page.locator("#confirmdlg button", has_text=self.answer).click()
             wait_condition(page, started, arg=[model, lite], timeout=120000)
         page.wait_for_timeout(1000)
         if soon:

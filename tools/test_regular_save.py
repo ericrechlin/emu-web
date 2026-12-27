@@ -6,6 +6,7 @@ GPL-2.0-or-later.
 
 killed-*  a number is typed, the browser is killed a few seconds later: the next visit has the number
 half      the browser is killed in the middle of a save with a 4 MB card: the old or the new calculator, whole
+asked     after a kill the page asks whether to resume: Resume anyway has all of it, Start new keeps the old one and offers it
 program   a program that runs is saved from time to time, not without end
 killed-program*  the same, killed after one to three minutes without a key: at most the last ten seconds are lost, with a large card the last minute
 same      a program that counts gives the same result in the same time while the page saves
@@ -216,15 +217,66 @@ def half(browser, rounds):
         seen.append("new" if got == new else "old")
         old = got
         settled(page)
-    # The note of the start is still there, as when the browser was killed before it stored the removal.
-    page.evaluate("""() => writePref(RESUME_GUARD, JSON.stringify({ modelId: "48GX", t: Date.now(), owner: "gone" }))""")
-    page.close()
-    asked = browser.tabs.asked
+    print(f"      killed during the save, found: {seen}; the page asked whether to resume {browser.tabs.asked} times after the last kill", flush=True)
+
+
+# A card with something in every part of it, and its sum.
+FILL = """path => { const fs = Mod.FS, bytes = fs.readFile(path); for (let i = 0; i < bytes.length; i++) bytes[i] = (i * 7 + (i >> 9)) & 15;
+    fs.writeFile(path, bytes); }"""
+CARD_SUM = """async () => { const file = cardsInfo().port2.file, bytes = file && Mod.FS.analyzePath(file).exists && Mod.FS.readFile(file);
+    return bytes ? [file.split("/").pop(), bytes.length, [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map(b => b.toString(16).padStart(2, "0")).join("")] : [file]; }"""
+FILE_SUM = CARD_SUM.replace("cardsInfo().port2.file", '"/persist/cards/large.bin"')
+SAVED = "() => { const path = sessionPath('48GX'); return Mod.FS.analyzePath(path).exists ? [...Mod.FS.readFile(path)] : null; }"
+ASIDE = "() => Mod.FS.readdir('/persist/sessions').filter(name => name.includes('set-aside')).map(name => [name, [...Mod.FS.readFile('/persist/sessions/' + name)]])"
+NOTE = """() => writePref(RESUME_GUARD, JSON.stringify({ modelId: "48GX", t: Date.now(), owner: "gone" }))"""
+
+
+def asked(browser, _):
+    """The note of the start is still there, as when the browser was killed before it stored the removal."""
     page = browser.tabs.open("48gx")
-    assert browser.tabs.asked == asked + 1, "the page did not ask"
-    got = value(page), page.evaluate("""() => { const file = cardsInfo().port2.file; return file && Mod.FS.stat(file).size; }""")
-    assert got == (old, 4096 * 2048), f"after Resume anyway: {got}, not {old} and the card"
-    print(f"      killed during the save, found: {seen}; asked whether to resume: {asked} after the last kill, then once on purpose", flush=True)
+    card(page, 4096)
+    page.evaluate(FILL, "/persist/cards/large.bin")
+    page.evaluate("async () => { await syncPersist(); }")
+    for number in ("111", "222", "333"):
+        enter(page, number)
+    settled(page)
+    page.evaluate("async () => { await saveSession(); await persistQueue; }")
+    stack, large = levels(page), page.evaluate(CARD_SUM)
+    assert large[:2] == ["large.bin", 4096 * 2048], large
+    for way in ("Resume anyway", "Start new"):
+        page.evaluate(NOTE)
+        page.wait_for_timeout(8000)     # stored before the kill
+        old = page.evaluate(SAVED)
+        browser.kill()
+        browser.tabs.answer = way
+        page = browser.tabs.open("48gx")
+        assert browser.tabs.asked == 1, f"{way}: the page did not ask"
+        if way == "Resume anyway":
+            assert levels(page) == stack, f"{way}: {levels(page)}, not {stack}"
+            assert page.evaluate(CARD_SUM) == large, f"{way}: the card is {page.evaluate(CARD_SUM)}, not {large}"
+            settled(page)
+            page.evaluate("async () => { await saveSession(); await persistQueue; }")
+    assert levels(page) != stack, "Start new: it is the old calculator"
+    aside = page.evaluate(ASIDE)
+    assert len(aside) == 1 and aside[0][1] == old, f"Start new: set aside {[(name, len(data)) for name, data in aside]}, not the {len(old)} bytes of the old calculator"
+    assert page.evaluate(FILE_SUM) == large, "Start new: the card's file was changed"
+    link = page.locator("#set-aside-link")
+    said = page.locator("#status").text_content()
+    assert link.is_visible() and "set aside" in said, f"Start new: the page says {said!r}"
+    with page.expect_download() as exported:
+        link.click()
+    state = exported.value.path().read_bytes()
+    assert state == bytes(old), "Start new: the download is not the old calculator"
+    settled(page)
+    page.close()
+    page = browser.tabs.open("48gx")
+    assert [one[1] for one in page.evaluate(ASIDE)] == [old], "Start new: the old calculator is gone after a reload"
+    upload_state(page, "old.e48", state)
+    page.wait_for_function("$('status').textContent.includes('opened old.e48')", timeout=60000)
+    asleep(page)
+    assert levels(page) == stack, f"the downloaded calculator has {levels(page)}, not {stack}"
+    assert page.evaluate(CARD_SUM) == large, f"the downloaded calculator's card is {page.evaluate(CARD_SUM)}, not {large}"
+    print(f"      Resume anyway: stack {stack} and the card of {large[1]} nibbles; Start new: {aside[0][0]}, {len(old)} bytes, the same as the download, which opens with both", flush=True)
 
 
 def counted(page, seconds):
@@ -1089,7 +1141,7 @@ def times(browser, _):
 CASES = {"killed-42s": killed("42s"), "killed-48gx": killed("48gx"), "killed-50g": killed("50g"), "killed-71b": killed_71b, "killed-28c": killed("28c"),
          "killed-1s": killed("48gx", wait=1), "killed-2mb": killed("48gx", 2048, 10), "killed-4mb": killed("48gx", 4096, 10),
          "card-restarts": card_restarts,
-         "half": half, "program": program, "killed-program": killed_program(), "killed-program-2mb": killed_program(2048, 150, 60), "killed-program-4mb": killed_program(4096, 150, 60), "same": same, "off": off, "clock": clock, "idle": idle, "refused": refused, "other": other, "held": held, "typing": typing,
+         "half": half, "asked": asked, "program": program, "killed-program": killed_program(), "killed-program-2mb": killed_program(2048, 150, 60), "killed-program-4mb": killed_program(4096, 150, 60), "same": same, "off": off, "clock": clock, "idle": idle, "refused": refused, "other": other, "held": held, "typing": typing,
          "clock-read": clock_read, "debugger": debugger, "unsafe-stop": unsafe_stop, "resume-at-clock": resume_at_clock, "stopped-commands": stopped_commands, "storage": storage, "after-paste": after_paste, "sound": sound, "unopened": unopened, "question": question, "taking": taking, "time": times}
 
 
