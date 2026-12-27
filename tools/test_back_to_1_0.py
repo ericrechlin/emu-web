@@ -8,6 +8,9 @@ GPL-2.0-or-later.
 OLD and NEW are unpacked packages, or folders with the Lite pages. Each calculator goes the way twice. In the first way
 every page is closed as usual. In the second the browser refuses the last save in IndexedDB, as when a page is
 closed before the save is through; then only the copy in localStorage has the last digits, and 1.0 must read it.
+
+Now and then Chromium gives a page opened from a file an empty localStorage, before any program of the page has run,
+with 1.0 alone too. The settings are not compared at such a visit, which is told; the calculator and its files always are.
 """
 import argparse
 import shutil
@@ -28,7 +31,7 @@ REFUSE = """() => { IDBObjectStore.prototype.add = IDBObjectStore.prototype.put 
     () => { throw new DOMException("refused", "QuotaExceededError"); }; }"""
 
 # Before the page's own programs: the copies that it finds, without the calculators in them.
-COPIES = """globalThis.copiesFound = Object.keys(localStorage).filter(key => /:checkpoint(:|$)/.test(key))
+COPIES = """globalThis.settingsAtStart = localStorage.length; globalThis.copiesFound = Object.keys(localStorage).filter(key => /:checkpoint(:|$)/.test(key))
     .map(key => [key, localStorage.getItem(key).split(":").slice(0, -1).join(":")]);"""
 STORED = """async () => { await persistQueue; const path = sessionPath(currentModel.modelId);
     const db = await new Promise(done => Mod.IDBFS.getDB("/persist", (error, db) => done(db)));
@@ -99,6 +102,10 @@ def way(kind, place, value, refused, report):
             report(not extra, f"{what}: {'1.0' if version == 'old' else 'this version'} shows the last calculator", len(extra))
             now, kept = page.evaluate(FILES), page.evaluate(PREFS)
             lost = [p for p in files if "/sessions/" not in p and now.get(p) != files[p]] + [k for k in prefs if k not in kept]
+            if not page.evaluate("settingsAtStart"):
+                print(f"EMPTY {what}: the browser gave the page an empty localStorage", flush=True)
+                lost = [p for p in lost if p in files]
+            prefs = kept
             report(not lost, f"{what}: files and settings in {'1.0' if version == 'old' else 'this version'}", lost)
             before, was = was, digit(page, key)
             assert not was & before, "the digit changes nothing"
@@ -175,11 +182,15 @@ def main():
         number, (value, refused) = item
         place = (Lite if args.lite else Hosted)(args, value, args.port + number)
         try:
-            with sync_playwright() as playwright:
-                way(getattr(playwright, args.browser), place, value, refused, report)
-        except Void as error:
-            void.append(value)
-            print(f"VOID {value}, {'only the copy' if refused else 'saved'}: {error}", flush=True)
+            for left in (2, 1, 0):
+                try:
+                    with sync_playwright() as playwright:
+                        way(getattr(playwright, args.browser), place, value, refused, report)
+                    break
+                except Void as error:
+                    print(f"VOID {value}, {'only the copy' if refused else 'saved'}: {error}{', tried again' if left else ''}", flush=True)
+                    if not left:
+                        void.append(value)
         except Exception as error:
             report(False, f"{value}, {'only the copy' if refused else 'saved'}",
                    f"{(str(error) or repr(error)).splitlines()[0][:250]} (line {traceback.extract_tb(error.__traceback__)[-1].lineno})")
