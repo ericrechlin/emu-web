@@ -486,6 +486,55 @@ function saved42() {
   return tab;
 }
 
+test('a quick calculator copy survives without either database write, with its own disk changes', () => {
+  for (const cut of ['close', 'next note', 'already stored', 'another tab', 'bad block', 'quota']) {
+    const {run} = saved42();
+    run(`
+      configureEngine('emu48');
+      C.model = () => 'Q';
+      const image = SD_DIR + '/work.img', slot = checkpointKey(EMU, '50g');
+      Mod._emuSdCardImage = () => image;
+      const base = new Uint8Array(BLOCK * 3).fill(7), changed = base.slice();
+      changed[BLOCK] = 9;
+      Mod.sessionFiles = { timeOf: file => file === image ? 100 : 0, imageAt: () => ({
+        sum: cardSum(base), blocks: typeof imageBlocks === 'function' && imageBlocks(base)
+      }) };
+      const read = Mod.FS.readFile;
+      Mod.FS.readFile = path => read(path).slice();
+      Mod.FS.writeFile(image, changed);
+      stamps.set(image, 200);
+      const mode = '${cut}', put = localStorage.setItem;
+      if (mode === 'quota') localStorage.setItem = (k,v) => {
+        if (k.includes('follows') && v.length > 200) throw Error('full');
+        put.call(localStorage, k, v);
+      };
+      writeCheckpoint(slot, Uint8Array.of(2), 200, '100:');
+      const first = readPref(slot);
+      if (mode === 'next note') {
+        changed[BLOCK] = 10;
+        writeCheckpoint(slot, Uint8Array.of(3), 300, '100:');
+        writePref(slot, first); // interrupted after the note, before the calculator
+      }
+      if (mode === 'bad block') {
+        const k = followsKey(slot);
+        writePref(k, readPref(k).replace(checkpointData(changed.subarray(BLOCK, 2 * BLOCK)), 'AA=='));
+      }
+      const disk = base.slice();
+      if (mode === 'already stored') disk[BLOCK] = 9;
+      if (mode === 'another tab') disk[0] = 8;
+      Mod.FS.writeFile(image, disk);
+      let warning = '';
+      askDialog = (_, text) => { warning = text; };
+      restoreCheckpoints();
+    `);
+    assert.equal(run("Mod.FS.readFile(sessionPath('50g'))[0]"), 2, cut);
+    const refused = ['another tab', 'bad block', 'quota'].includes(cut);
+    assert.equal(run('Mod.FS.readFile(image)[0]'), cut === 'another tab' ? 8 : 7, cut);
+    assert.equal(run('Mod.FS.readFile(image)[BLOCK]'), refused ? 7 : 9, cut);
+    assert.equal(run('warning.includes("SD card")'), refused, cut);
+  }
+});
+
 test('a second restore after a failed write keeps the only durable copy', async () => {
   const {run} = saved42();
   await run(`

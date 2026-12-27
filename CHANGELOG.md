@@ -46,7 +46,8 @@
 - On the HP 48GX, the quick copy made when you leave uses less space for large RAM cards. If that copy is damaged, you can download the original text and keep saving the calculator. A very full card can still exceed the browser’s limit. Use **Save state as** to keep a file.
 - Repeatedly changing Port 2 cards no longer uses up memory. Long SD card image names survive a transfer. Download the SD card image separately from the calculator state.
 - The card test now lets the HP 48GX finish restarting after repeated saves before checking the last stack entry.
-- On the HP 49g+ and 50g, the browser starts saving a changed SD card as soon as the calculator is idle. Closing the page right after storing a value can still lose it.
+- On the HP 49g+ and 50g, the browser starts saving a changed SD card as soon as the calculator is idle.
+- If the browser closes during a save, the calculator’s quick copy can also recover small changes to an SD card or HP-71B disk. If the changes don’t fit or the image has changed, the page warns you to check the files.
 - The Lite test now waits for both the calculator and the SD card to finish saving, then checks the stack and recalls the stored value.
 - If two tabs save different versions of a RAM card, SD card or HP-IL disk, a message identifies the separate copies.
 - Opening an HP 49G, 50g or 48gII state no longer flashes a Port 1 error for internal memory.

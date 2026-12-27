@@ -1566,9 +1566,9 @@ function sessionFileSystem(idbfs) {
       const write = (dest, copy = false) => {
         for (const { path, suffix, entry, changed, sum } of parts) {
           if (!copy && !changed) continue;
-          writes.set(path, entry && { sum, time: +entry.timestamp });
           if (entry) idbfs.storeRemoteEntry(files, dest + suffix, entry, check);
           else if (!copy) idbfs.removeRemoteEntry(files, dest + suffix, check);
+          writes.set(path, entry && { sum, time: +entry.timestamp, blocks: imageBlocks(entry.contents) });
         }
       };
       for (const part of parts) {
@@ -1661,8 +1661,10 @@ function sessionFileSystem(idbfs) {
               baseline = local.entries;
               copies.clear();
               savedImages.clear();
-              for (const path of Object.keys(baseline)) if (imageRoot(path))
-                savedImages.set(path, { sum: cardSum(Mod.FS.readFile(path)), time: +baseline[path].timestamp });
+              for (const path of Object.keys(baseline)) if (imageRoot(path)) {
+                const bytes = Mod.FS.readFile(path);
+                savedImages.set(path, { sum: cardSum(bytes), time: +baseline[path].timestamp, blocks: imageBlocks(bytes) });
+              }
               mounted = mount;
               savedElsewhere.clear();
               toldElsewhere.clear();
@@ -1690,6 +1692,7 @@ function sessionFileSystem(idbfs) {
       });
     },
     savedImage: path => copies.get(path) || path,
+    imageAt: path => copies.has(path) ? null : savedImages.get(path),
     openingState(path) {
       const sum = originalSum(Mod.FS.readFile(path));
       ownStates.delete(path);
@@ -3296,26 +3299,107 @@ function checkpointBytes(data) {
   if (n !== bytes.length || cardSum(result) !== sum) throw new Error("Damaged quick copy");
   return result;
 }
+// A quick copy can outlive both IndexedDB writes. Keep a short list of
+// changed blocks beside it. The block sums only select the parts to keep.
+// Check the whole file both before and after applying them to a copy.
+function imageBlocks(bytes) {
+  const words = new Uint32Array(bytes.buffer, bytes.byteOffset, bytes.length >> 2);
+  const sums = new Uint32Array(Math.ceil(bytes.length / BLOCK));
+  for (let block = 0, i = 0; block < sums.length; ++block) {
+    const end = Math.min(words.length, i + BLOCK / 4);
+    let sum = 0;
+    for (; i < end; ++i) sum = Math.imul(sum ^ words[i], 16777619);
+    sums[block] = sum;
+  }
+  return sums;
+}
+
+function quickImages(state) {
+  if (!storageReady || !(HAS_LIF || isSdModel())) return "";
+  try {
+    if (HAS_LIF) cc("emuDriveFlush", null, [], []);
+    const paths = HAS_LIF ? hpilLibrary().map(name => HPIL_DIR + "/" + name) : [sdImage()];
+    const edits = [], fs = Mod.FS;
+    let left = 32;    // at most 128 KiB of data across the drives
+    for (const path of paths) {
+      if (!path) continue;
+      if (fs.analyzePath(path + ".journal").exists) return "!";
+      if (+fs.stat(path).mtime === storedTime(path)) continue;
+      const saved = Mod.sessionFiles.imageAt(path), bytes = fs.readFile(path), sum = cardSum(bytes);
+      if (saved?.sum === sum) continue;
+      if (!saved || storedTime(path + ".journal") || edits.length === 2) return "!";
+      const blocks = imageBlocks(bytes), changes = [];
+      for (let i = 0; i < blocks.length; ++i) if (blocks[i] !== saved.blocks[i]) {
+        if (!left--) return "!";
+        changes.push([i, checkpointData(bytes.subarray(i * BLOCK, (i + 1) * BLOCK))]);
+      }
+      edits.push([path, saved.sum, sum, bytes.length, changes]);
+    }
+    return edits.length ? JSON.stringify([cardSum(state), edits]) : "";
+  } catch { return "!"; }
+}
+
+function restoreImages(copy) {
+  if (!copy.images) return;
+  try {
+    const [state, edits] = JSON.parse(copy.images);
+    if (state !== cardSum(copy.bytes) || !edits.length || edits.length > 2) throw Error();
+    const fs = Mod.FS, ready = [];
+    for (const [path, before, after, size, changes] of edits) {
+      const folder = HAS_LIF ? HPIL_DIR : SD_DIR;
+      if (!path.startsWith(folder + "/") || !/^[a-z0-9_-][a-z0-9_.-]*$/i.test(path.slice(folder.length + 1)) ||
+          imageRoot(path) !== path || fs.analyzePath(path + ".journal").exists || !Mod.sessionFiles.imageAt(path)) throw Error();
+      const old = fs.readFile(path), sum = cardSum(old);
+      if (sum === after) continue;
+      if (sum !== before || !Number.isInteger(size) || size < old.length || size > SD_LIMIT * SD_MIB) throw Error();
+      const bytes = size === old.length ? old : new Uint8Array(size);
+      if (bytes !== old) bytes.set(old);
+      for (const [i, data] of changes) bytes.set(checkpointBytes(data), i * BLOCK);
+      if (cardSum(bytes) !== after) throw Error();
+      ready.push([path, bytes]);
+    }
+    for (const [path, bytes] of ready) {
+      fs.writeFile(path, bytes);
+      const time = Math.max(Date.now(), storedTime(path) + 1);
+      fs.utime(path, time, time);
+    }
+  } catch {
+    void askDialog("Interrupted save", "The calculator was recovered, but the last changes to its " +
+      (HAS_LIF ? "HP-IL disk" : "SD card") + " may be missing. Check the files before continuing.", "OK", null);
+  }
+}
+
 function saveQuickCopy(checkpointKey, data, timestamp, follows) {
   try {
     const text = checkpointData(data), saved = `${timestamp}:${text}`;
     if (text.startsWith("!")) checkpointKey = packedKey(checkpointKey);
     if (protectedCopies.has(checkpointKey)) return;
     const key = followsKey(checkpointKey), previous = localStorage.getItem(key);
-    const note = `${timestamp}:${follows}`;
-    localStorage.setItem(key, note);
-    try {
-      localStorage.setItem(checkpointKey, saved);
-    } catch (error) {
-      // A failed setItem leaves the previous data intact. Put its note
-      // back too, unless a different writer has already replaced ours.
-      if (localStorage.getItem(key) === note) {
-        if (previous === null) localStorage.removeItem(key);
-        else localStorage.setItem(key, previous);
-      }
-      throw error;
+    const images = quickImages(data);
+    const parent = `${timestamp}:${follows}` + (images ? (HAS_LIF ? "::" : ":") : "");
+    // A cut between the two setItem calls must leave the previous copy
+    // with its own blocks. Never carry more than one previous note.
+    let prior = "";
+    if (previous && (HAS_LIF || isSdModel())) {
+      const time = parseInt(localStorage.getItem(checkpointKey), 10);
+      const line = previous.split("\n").find(s => parseInt(s, 10) === time);
+      if (line) prior = "\n" + line;
     }
-    return saved;
+    // Keep the calculator even if the additional blocks use too much space.
+    for (const changes of images.startsWith("[") ? [images, "!"] : [images]) {
+      const note = parent + changes + prior;
+      try {
+        localStorage.setItem(key, note);
+        localStorage.setItem(checkpointKey, saved);
+        return saved;
+      } catch {
+        const current = localStorage.getItem(key);
+        if (current === note) {
+          if (previous === null) localStorage.removeItem(key);
+          else localStorage.setItem(key, previous);
+        } else if (current !== previous) return;
+      }
+    }
   } catch { /* the save can still reach IndexedDB */ }
 }
 
@@ -3325,11 +3409,14 @@ function saveQuickCopy(checkpointKey, data, timestamp, follows) {
 // an earlier build wrote them into the copy, between the time and the state file).
 function readCheckpoint(text, beside, key) {
   if (protectedCopies.get(key) === text) return null;
-  const parts = (text || "").split(":"), timestamp = Number(parts[0]), [of, times, cards] = (beside || "").split(":");
+  const parts = (text || "").split(":"), timestamp = Number(parts[0]);
   if (parts.length < 2 || !(timestamp > 0) || !parts.at(-1)) return null;
   if (/:packed-card(:|$)/.test(key) && !parts.at(-1).startsWith("!")) return null;
-  const follows = parts.length > 2 ? parts[1] : of === parts[0] ? times : "";
-  return { timestamp, follows: follows ? follows.split(",").map(Number) : null, data: parts.at(-1), cards: of === parts[0] && cards || "" };
+  const line = (beside || "").split("\n").find(s => s.startsWith(parts[0] + ":"));
+  const [, times, cards, images] = (line || "").split(":");
+  const follows = parts.length > 2 ? parts[1] : times;
+  return { timestamp, follows: follows ? follows.split(",").map(Number) : null, data: parts.at(-1),
+    cards: cards || "", images: images || "" };
 }
 // After the times stand the RAM cards of the calculator, each with the sum of its image in
 // the library as the last finished save left it. If the library still has that image, the
@@ -3462,6 +3549,7 @@ function restoreCheckpoints(modelId = "") {
       fs.writeFile(path, bytes);
       fs.utime(path, timestamp, timestamp);
       addOwnTimes(path, ...copy.follows || [], timestamp);
+      restoreImages(copy);
       if (HAS_CARDS) keepCardNote(key.slice(start.length), path, copy);
       restored.push([key, timestamp]);
     } catch (error) {
@@ -9271,6 +9359,7 @@ function tellDriveNews() {
   }
 }
 const imageName = path => cardBase(Mod?.sessionFiles?.savedImage?.(path) || path);
+// BEGIN EMU71 ONLY
 const imageStamp = new Map();   // the images' last write the page has stored
 
 function describeDrive(s) {
@@ -9618,7 +9707,6 @@ function wireHpil() {
   window.addEventListener("pagehide", persistDrives);
 }
 
-// BEGIN EMU71 ONLY
 // ---- Load Program (LOADPROG.C) --------------------------------------------------
 let loadBusy = false;
 // The dialog of a load or paste stays while it runs. Esc counts as Cancel; a browser lets a

@@ -421,6 +421,7 @@
       fs.utime(path, copy.timestamp, copy.timestamp);
       misplacedRestored(copy.timestamp, +fs.stat(path).mtime);
       addOwnTimes(path, ...copy.follows || [], copy.timestamp);
+      restoreImages(copy);
       if (HAS_CARDS) keepCardNote(payload.model, path, copy);
     } catch (error) {
       console.warn("Could not restore the local checkpoint", error);
