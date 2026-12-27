@@ -30,7 +30,7 @@
 - These models also reject state files that lack main memory. If the damaged state is already in the browser, you can download it.
 - **HP 48SX and 48GX.** **Apply** asks before a RAM card change restarts the calculator and clears the stack. **Cancel** leaves both ports alone. Renaming a card no longer restarts the calculator. Closing the page during a save no longer creates a duplicate RAM card.
 - Repeatedly changing Port 2 cards no longer uses up memory. Long SD card image names survive a transfer. Download the SD card image separately from the calculator state.
-- On the HP 49g+ and 50g, a value stored on the SD card is saved in the browser as soon as the calculator is idle.
+- On the HP 49g+ and 50g, the browser starts saving a changed SD card as soon as the calculator is idle. Closing the page right after storing a value can still lose it.
 - If two tabs save different versions of a RAM card, SD card or HP-IL disk, a message identifies the separate copies.
 - Opening an HP 49G, 50g or 48gII state no longer flashes a Port 1 error for internal memory.
 
