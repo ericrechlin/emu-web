@@ -210,6 +210,7 @@ let kmiScancodes = null;   // Set of DOM keyCodes the core handles (KMI)
 let screenW = 0, screenH = 0, screenImg = null;
 let lcdNeedsPaint = false, faceGeometryReady = false;
 let identityGen = 0;       // changes only when the running skin is replaced
+let calculatorGen = 0;     // a change of faceplate keeps the same calculator
 let loadGen = 0;           // transactional guard for async model switching
 let stackStartup = null;   // fresh Emu48 firmware startup in progress
 let heldPointer = null;
@@ -1775,21 +1776,40 @@ async function rehydratePersisted() {
 // latest files. A state file holds the calculator's RAM and its port
 // configuration together, so each one is written (and replaced) whole.
 let persistQueue = Promise.resolve();
-function syncPersist() {
+let sessionDriveMark;
+function driveMark() {
+  if (!SESSIONS || !currentModel?.modelId || !C.docAvail()) return null;
+  if (HAS_CARDS) return Mod._emuSdCardWrites?.() ?? null;
+  if (!HAS_LIF) return null;
   const fs = Mod.FS;
-  const run = persistQueue.then(() => new Promise((res) => {
+  return hpilLibrary().map(name => {
+    const path = HPIL_DIR + "/" + name, journal = path + ".journal";
+    return [name, +fs.stat(path).mtime, fs.analyzePath(journal).exists ? +fs.stat(journal).mtime : 0];
+  }).join("|");
+}
+function syncPersist() {
+  const fs = Mod.FS, generation = calculatorGen, before = driveMark();
+  const flush = () => new Promise((res) => {
     fs.syncfs(false, (err) => {
       if (err) console.warn("syncfs failed", err);
       res(!err);
     });
-  }));
+  });
+  const run = persistQueue.then(() => {
+    // syncfs reads the live images now. If the calculator wrote again
+    // while waiting, refresh RAM in this pass unless a newer save did so.
+    if (before === null || generation !== calculatorGen || fs !== Mod.FS) return flush();
+    const now = driveMark();
+    if (now === null || now === before || now === sessionDriveMark) return flush();
+    return syncDrive(true, flush);
+  });
   persistQueue = run.catch(() => false);
   return run;
 }
 
 // Persist bytes under /persist and RESOLVE true only when the IndexedDB
 // sync completed successfully (callers report real persistence state).
-function persistBytes(relPath, bytes, timestamp) {
+function persistBytes(relPath, bytes, timestamp, sync = syncPersist) {
   if (!storageReady) return Promise.resolve(false);
   try {
     const full = `${PERSIST}/${relPath}`;
@@ -1797,7 +1817,7 @@ function persistBytes(relPath, bytes, timestamp) {
     Mod.FS.writeFile(full, bytes);
     if (timestamp !== undefined) Mod.FS.utime(full, timestamp, timestamp);
   } catch (e) { console.warn("persist failed", e); return Promise.resolve(false); }
-  return syncPersist();
+  return sync();
 }
 
 // Save state as, for Resume state. If the browser has no room for it, the earlier one is what
@@ -2287,8 +2307,12 @@ function syncModelName(entry) {
 // Identity (currentModel + keymap + selector + localStorage) commits only
 // after the core accepted the document, guarded against overlapping loads.
 let shownModel;              // the model that the page around the calculator is set up for
-async function commitIdentity(gen, entry, { restoreLiteLayout = false } = {}) {
+async function commitIdentity(gen, entry, { restoreLiteLayout = false, sameCalculator = false } = {}) {
   if (gen !== loadGen) return;
+  if (!sameCalculator) {
+    ++calculatorGen;
+    sessionDriveMark = undefined;
+  }
   // The new calculator runs already. A save while its faceplate loads must not
   // store it under the name of the model before.
   const modelBefore = currentModel?.modelId;
@@ -3154,7 +3178,7 @@ async function changeFace(entry) {
   const r = cc("emuChangeKml", "number", ["string", "string"], [entry.kml, ""]);
   if (gen !== loadGen) return false;
   if (r === 1) {
-    await commitIdentity(gen, entry);
+    await commitIdentity(gen, entry, { sameCalculator: true });
     // a Large Screen face brings the HP-IL interface its display needs (FILES.C, EnsureTerminalHpil)
     const hpilNow = hpilBefore < 0 ? hpilPort() : -1;
     const added = hpilNow >= 0 ? `; the HP-IL interface for the Large Screen is in Port ${hpilNow} now` : "";
@@ -3693,7 +3717,7 @@ let checkpointKept = false;   // Lite: the last save reached only the page's che
 const SAVE_REFUSED = "Not saved: the calculator stands at a place where it cannot be saved. The last save is kept. Let the calculator go on, then save again.";
 const notSaved = () => C.docAvail() && Mod._emuSaveRefused() ? SAVE_REFUSED :
   `The browser could not save this calculator. In Settings, choose Save state as to download a copy.`;
-async function saveSession(leaving = false, closing = null) {
+async function saveSession(leaving = false, closing = null, sync = syncPersist) {
   const entry = currentModel;
   if (guardedLoad?.running || readingNotice) return false;           // keep the pre-load save until the report is read
   if (!SESSIONS || !entry || !entry.modelId || !Mod || (!storageReady && !LITE) || !C.docAvail()) return false;
@@ -3702,7 +3726,10 @@ async function saveSession(leaving = false, closing = null) {
   if (!LITE && unmerged.has(path)) return false;
   // END HOSTED ONLY
   if (foreignCheckpoint(entry.modelId)) savedElsewhere.add(path);   // another tab is saving this calculator
-  if (savedElsewhere.has(path) && !closing) { if (HAS_CARDS) await preserveCards(); return false; }
+  if (savedElsewhere.has(path) && !closing) {
+    if (HAS_CARDS && sync === syncPersist) await preserveCards();
+    return false;
+  }
   const tmp = `/tmp/session.${STATE_EXT}`;
   if (C.fileSaveAs(tmp) !== 1) return false;
   const bytes = savedStateBytes(tmp);
@@ -3735,7 +3762,8 @@ async function saveSession(leaving = false, closing = null) {
     writeCheckpoint(copyKey, bytes, timestamp, follows);
     if (closing) closing.stamp = timestamp;
   }
-  const persisted = await persistBytes(path.slice(PERSIST.length + 1), bytes, timestamp) && !savedElsewhere.has(path);
+  sessionDriveMark = driveMark();
+  const persisted = await persistBytes(path.slice(PERSIST.length + 1), bytes, timestamp, sync) && !savedElsewhere.has(path);
   if (persisted && keptOriginal) keptOriginal.stored = true;
   checkpointKept = !persisted && checkpoint !== undefined;
   if (HAS_LIF && (persisted || checkpointKept)) storedState = bytes;
@@ -5018,11 +5046,11 @@ function sdImage() {
 // drive. The drive timer can run before the next calculator save. Capture
 // RAM for that same transaction. Closing and explicit saves already have
 // their own snapshot, and a competing tab can only save its media.
-async function syncDrive(periodic) {
+async function syncDrive(periodic, sync = syncPersist) {
   if (!periodic || !SESSIONS || !currentModel?.modelId || !C.docAvail() ||
       guardedLoad || readingNotice || keptElsewhere() || foreignCheckpoint(currentModel.modelId) ||
-      (!LITE && unmerged.has(sessionPath(currentModel.modelId)))) return syncPersist();
-  return await saveSession() || (keptElsewhere() && syncPersist());
+      (!LITE && unmerged.has(sessionPath(currentModel.modelId)))) return sync();
+  return await saveSession(false, null, sync) || (keptElsewhere() && sync());
 }
 
 function persistSdWrites(periodic = false) {

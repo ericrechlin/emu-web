@@ -425,6 +425,32 @@ test('a drive save includes the calculator after a file moves into memory', asyn
     api.storage((_, done) => { saved.push(files.get(path)[0]); done(null); });
     assert.ok(await run(model === '71B' ? 'persistDrives(true)' : 'persistSdWrites(true)'), model);
     assert.deepEqual(saved, [2], model);
+
+    // Another move finishes after the snapshot, while a preceding transaction
+    // still holds the queue. The file system will see the second deletion.
+    run('let release; persistQueue = new Promise(f => {release = f;})');
+    const saving = api.saveSession();
+    api.native('fileSaveAs', file => { files.set(file, Uint8Array.of(3)); return 1; });
+    run(`
+      Mod._emuSdCardWrites = () => 2;
+      Mod.FS.stat = () => ({size: 1024, mtime: new Date(300)});
+      release();
+    `);
+    assert.ok(await saving);
+    assert.deepEqual(saved, [2, 3], model);
+
+    // A different faceplate still displays the same running calculator.
+    run('persistQueue = new Promise(f => {release = f;})');
+    const changing = api.saveSession();
+    api.native('fileSaveAs', file => { files.set(file, Uint8Array.of(4)); return 1; });
+    run(`
+      Mod._emuSdCardWrites = () => 3;
+      Mod.FS.stat = () => ({size: 1024, mtime: new Date(400)});
+      ++identityGen;
+      release();
+    `);
+    assert.ok(await changing);
+    assert.deepEqual(saved, [2, 3, 4], model);
   }
 });
 
