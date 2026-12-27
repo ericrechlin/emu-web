@@ -352,10 +352,13 @@ def case_two_tabs(tabs):
     a = tabs.open()
     enter(a, "222")
     leave(a)
+    # Both editions can warn on an idle save. Return to the tab and answer
+    # its question before typing or opening the file.
+    show(b)
+    told(b)
+    answer(b, False)
     enter(b, "333")
-    if tabs.lite:   # it saves after a key and says at once that another tab has saved
-        assert question(b, "Another tab has saved"), "the tab does not say that another tab has saved"
-        answer(b, False)
+    expect(value(b), "333", "the 42S still running in tab B")
     give(b, state)
     assert question(b, "without saving"), "tab B does not say that another tab has saved"
     answer(b, True)
