@@ -3296,8 +3296,8 @@ globalThis.saveSession = saveSession;
 // ends within two seconds looks the same: it is saved with the next use or when the page is
 // left. While the use or the program goes on, the pause between two saves is longer where a
 // save takes longer; once the calculator rests, it is saved after the shortest pause.
-const SAVE_IDLE = 450, SAVE_PAUSE = 3000, SAVE_PAUSE_MOST = 30000, SAVE_LATEST = 5000;
-const regularSave = { timer: 0, first: 0, last: 0, ended: 0, pause: SAVE_PAUSE, running: false, failed: false, awake: 0 };
+const SAVE_IDLE = 250, SAVE_PAUSE = 3000, SAVE_PAUSE_MOST = 30000, SAVE_LATEST = 5000;
+const regularSave = { timer: 0, first: 0, last: 0, ended: 0, pause: SAVE_PAUSE, rest: 0, running: false, failed: false, awake: 0 };
 function queueSave() {
   const now = performance.now();
   regularSave.last = now;
@@ -3311,12 +3311,14 @@ function saveWhenDue() {
   if (!C.docAvail() || emulatorSwitchPending || guardedLoad || regularSave.running || (currentModel && resumeGuardTripped(currentModel.modelId))) return later(500);
   const busy = heldKeys.size || heldPointer !== null || !Mod._emuIsAsleep() || now - regularSave.last < SAVE_IDLE;
   if (busy && now - regularSave.first < SAVE_LATEST) return later(100);
-  if (regularSave.ended && now < regularSave.ended + (busy ? regularSave.pause : SAVE_PAUSE)) return later(100);
+  if (regularSave.ended && now < regularSave.ended + (busy ? regularSave.pause : regularSave.rest)) return later(100);
   regularSave.first = 0;
   regularSave.running = true;
   const saving = saveSession();       // up to here nothing else runs in the page
   const took = performance.now() - now;
   regularSave.pause = Math.min(SAVE_PAUSE_MOST, Math.max(SAVE_PAUSE, 50 * took));
+  // A short pause after a key, longer when a large card made saving costly.
+  regularSave.rest = Math.min(SAVE_PAUSE, Math.max(750, 5 * took));
   saving.catch((err) => { console.warn("the regular save failed", err); return false; }).then((saved) => {
     regularSave.running = false;
     regularSave.ended = performance.now();

@@ -463,7 +463,7 @@
           if (!saved && Mod._emuSaveRefused()) setTimeout(queueCheckpoint, pause);
         });
     };
-    saveTimer = setTimeout(saveWhenIdle, Math.max(0, Math.min(450, checkpointDeadline - now)));
+    saveTimer = setTimeout(saveWhenIdle, Math.max(0, Math.min(250, checkpointDeadline - now)));
   }
 
   function placeHeaderControl() {

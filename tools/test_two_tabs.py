@@ -259,6 +259,25 @@ def case_rightful(tabs):
     expect(value(tabs.open()), "444", "the next visit")
 
 
+def case_after_key(tabs):
+    """Once the calculator rests, save soon even if the preceding entry was just saved."""
+    page = tabs.open()
+    start(page, "37")
+    page.wait_for_timeout(800)
+    page.evaluate("""() => {
+        const save = C.fileSaveAs;
+        globalThis.times = [];
+        C.fileSaveAs = path => { times.push(performance.now() - lastUp); return save(path); };
+        addEventListener("keyup", () => globalThis.lastUp = performance.now(), true);
+    }""")
+    page.locator("#screen").focus()
+    page.keyboard.press("4", delay=100)
+    page.wait_for_timeout(700)
+    times = page.evaluate("times")
+    print("    save after key release (ms)", times)
+    assert times and 0 < times[0] < 350, "no prompt save after the key"
+
+
 def case_own_saves(tabs):
     """A tab never stands in its own way."""
     # Without threads: saves as close as these can hang the build with threads.
@@ -444,6 +463,7 @@ def case_reset_here(tabs):
 BOTH = {"stay": case_stay, "reload": case_reload, "untold": case_untold, "both-new": case_both_new,
         "same-moment": case_same_moment, "rightful": case_rightful, "own-saves": case_own_saves, "killed": case_killed,
         "storage-fails": case_storage_fails, "storage-fails-killed": case_storage_fails_killed}
+BOTH["after-key"] = case_after_key
 HOSTED = {"old-copy": case_old_copy, "switch": case_switch, "leave-model": case_leave_model, "leave-family": case_leave_family,
           "other-files": case_other_files, "reset": case_reset, "reset-here": case_reset_here}
 
