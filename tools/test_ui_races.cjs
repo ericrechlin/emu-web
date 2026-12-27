@@ -115,7 +115,8 @@ function fixture(globals = {}) {
     readdir: () => ['.', '..', 'HP28S.ROM'],
     rename(from, to) { assert.ok(files.has(from)); files.set(to, files.get(from)); files.delete(from); },
     unlink: name => files.delete(name)
-  }, _getCurrentFilename: () => '', _isDocumentAvailable: () => 0, _emuPrinterDrain: () => 0, UTF8ToString: x => x});
+  }, _getCurrentFilename: () => '', _isDocumentAvailable: () => 0, _emuPrinterDrain: () => 0,
+    _emuSaveRefused: () => 0, _emuDebuggerHolds: () => 0, UTF8ToString: x => x});
   return {api, files, events, forwarded, served, fetched, nodes, document, sync: err => syncCallback(err),
     run: code => vm.runInContext(code, context)};
 }
