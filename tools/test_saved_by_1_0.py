@@ -292,7 +292,11 @@ STORED = """async () => { await persistQueue; const name = (await indexedDB.data
 SESSION = """async () => { const db = await new Promise(done => Mod.IDBFS.getDB(PERSIST, (error, db) => done(db)));
     return new Promise(done => { const ask = db.transaction("FILE_DATA").objectStore("FILE_DATA").get(sessionPath("28C"));
         ask.onsuccess = () => done([...ask.result.contents]); }); }"""
-QUICK = "Object.keys(localStorage).filter(key => /:checkpoint(:|$)/.test(key))"
+COPIES = "Object.entries(localStorage).filter(([key]) => /:checkpoint(:|$)/.test(key)).map(([, text]) => text.split(':').pop())"
+# Everything of a calculator that the browser has stored: the saved one and those set aside.
+ALL = """async () => { const db = await new Promise(done => Mod.IDBFS.getDB(PERSIST, (error, db) => done(db)));
+    return new Promise(done => { const ask = db.transaction("FILE_DATA").objectStore("FILE_DATA").getAll();
+        ask.onsuccess = () => done(ask.result.map(entry => entry.contents || entry.state).filter(Boolean).filter(bytes => bytes.length < 1e6).map(bytes => [...bytes])); }); }"""
 REFUSE = """() => { IDBObjectStore.prototype.put = () => { throw new DOMException("refused", "QuotaExceededError"); }; }"""
 
 
@@ -351,7 +355,7 @@ def stack_28c(playwright, args, port, report):
     def visit(folder, refuse=False, query=""):
         page = ctx.new_page()
         if refuse:
-            page.add_init_script("globalThis.closingCopies = Object.entries(localStorage).filter(([key]) => /:checkpoint/.test(key) && !/follows/.test(key)).map(([, text]) => text.split(':').pop());")
+            page.add_init_script(f"globalThis.closingCopies = {COPIES};")
             page.add_init_script(f"({REFUSE})()")
         page.goto(site.address + query + ("" if args.lite else "#28c"), wait_until="domcontentloaded")
         ready(page, "28C")
@@ -387,27 +391,26 @@ def stack_28c(playwright, args, port, report):
         # The browser refuses to store anything: the original stays what is stored.
         page = visit(args.new, True)
         stored = bytes(page.evaluate(SESSION))       # not saved again yet
-        # 1.0 can leave a later copy of the same calculator beside it, made as its tab closed: that one opens then.
-        copies_1_0 = []
-        for text in page.evaluate("closingCopies"):
-            try:
-                copies_1_0.append(base64.b64decode(text, validate=True))
-            except ValueError:
-                pass                                 # a note of times, no calculator
+        # 1.0 can leave a later copy of the calculator beside it, made as its tab closed. This page cannot
+        # store both, so it opens one of them and leaves both. The next visit opens the later one.
+        copies_1_0 = [base64.b64decode(text) for text in page.evaluate("closingCopies")]
         page.wait_for_function("() => $('confirmdlg').open", timeout=30000)
         said = page.evaluate("$('confirm-text').textContent")
         with page.expect_download() as download:
             page.locator("#confirm-save").click()
         file = Path(download.value.path()).read_bytes()
         hide(page)
-        copies = page.evaluate(QUICK)
-        session = file
-        report("could not store" in said and file in [stored, *copies_1_0] and not copies, "28C, storage refused: the original is offered as a file, and no quick copy takes its place",
-               [said, file == stored, [copy == file for copy in copies_1_0], copies])
+        copies = [base64.b64decode(text) for text in page.evaluate(COPIES)]
+        report("could not store" in said and file in [stored, *copies_1_0] and copies == copies_1_0, "28C, storage refused: the original is offered as a file, and no quick copy takes its place",
+               [said, file == stored, len(copies_1_0), len(copies)])
         print(f"      1.0 left {1 + len({*copies_1_0} - {stored})} different saves", flush=True)
         report(bytes(page.evaluate(SESSION)) == stored, "28C, storage refused: the original is still what is stored")
         page.close()
         page = visit(args.new)
+        everything = list(map(bytes, page.evaluate(ALL)))
+        report(all(old in everything for old in (stored, *copies_1_0)), "28C, the next visit has each save that 1.0 left", [len(copies_1_0), [old in everything for old in (stored, *copies_1_0)]])
+        kept = [bytes(data) for _, data in page.evaluate(STORED)]
+        session = next((old for old in (*copies_1_0, stored) if old in kept), stored)
 
         at = 20 + int.from_bytes(state[16:20], "little") + 4        # the window's place, the first field of the calculator
         # Another file than the calculator in the browser: what is kept already is not told again.
