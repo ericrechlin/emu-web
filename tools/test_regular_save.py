@@ -32,6 +32,7 @@ time      how long a save holds up the page, and how long it takes, also on a pr
 """
 import argparse
 from contextlib import nullcontext
+import hashlib
 import os
 import re
 import shutil
@@ -226,8 +227,11 @@ FILL = """path => { const fs = Mod.FS, bytes = fs.readFile(path); for (let i = 0
 CARD_SUM = """async () => { const file = cardsInfo().port2.file, bytes = file && Mod.FS.analyzePath(file).exists && Mod.FS.readFile(file);
     return bytes ? [file.split("/").pop(), bytes.length, [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map(b => b.toString(16).padStart(2, "0")).join("")] : [file]; }"""
 FILE_SUM = CARD_SUM.replace("cardsInfo().port2.file", '"/persist/cards/large.bin"')
-SAVED = "() => { const path = sessionPath('48GX'); return Mod.FS.analyzePath(path).exists ? [...Mod.FS.readFile(path)] : null; }"
-ASIDE = "() => Mod.FS.readdir('/persist/sessions').filter(name => name.includes('set-aside')).map(name => [name, [...Mod.FS.readFile('/persist/sessions/' + name)]])"
+# Sums, not the bytes: the calculator with this card has 9 MB.
+SUM = """const sum = async path => { const bytes = Mod.FS.readFile(path);
+    return [bytes.length, [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map(b => b.toString(16).padStart(2, "0")).join("")]; };"""
+SAVED = "async () => { " + SUM + " return sum(sessionPath('48GX')); }"
+ASIDE = "async () => { " + SUM + " const names = Mod.FS.readdir('/persist/sessions').filter(name => name.includes('set-aside')); return Promise.all(names.map(async name => [name, await sum('/persist/sessions/' + name)])); }"
 NOTE = """() => writePref(RESUME_GUARD, JSON.stringify({ modelId: "48GX", t: Date.now(), owner: "gone" }))"""
 
 
@@ -258,7 +262,7 @@ def asked(browser, _):
             page.evaluate("async () => { await saveSession(); await persistQueue; }")
     assert levels(page) != stack, "Start new: it is the old calculator"
     aside = page.evaluate(ASIDE)
-    assert len(aside) == 1 and aside[0][1] == old, f"Start new: set aside {[(name, len(data)) for name, data in aside]}, not the {len(old)} bytes of the old calculator"
+    assert len(aside) == 1 and aside[0][1] == old, f"Start new: set aside {aside}, not the old calculator {old}"
     assert page.evaluate(FILE_SUM) == large, "Start new: the card's file was changed"
     link = page.locator("#set-aside-link")
     said = page.locator("#status").text_content()
@@ -266,7 +270,7 @@ def asked(browser, _):
     with page.expect_download() as exported:
         link.click()
     state = exported.value.path().read_bytes()
-    assert state == bytes(old), "Start new: the download is not the old calculator"
+    assert [len(state), hashlib.sha256(state).hexdigest()] == old, "Start new: the download is not the old calculator"
     settled(page)
     page.close()
     page = browser.tabs.open("48gx")
@@ -276,7 +280,7 @@ def asked(browser, _):
     asleep(page)
     assert levels(page) == stack, f"the downloaded calculator has {levels(page)}, not {stack}"
     assert page.evaluate(CARD_SUM) == large, f"the downloaded calculator's card is {page.evaluate(CARD_SUM)}, not {large}"
-    print(f"      Resume anyway: stack {stack} and the card of {large[1]} nibbles; Start new: {aside[0][0]}, {len(old)} bytes, the same as the download, which opens with both", flush=True)
+    print(f"      Resume anyway: stack {stack} and the card of {large[1]} nibbles; Start new: {aside[0][0]}, {old[0]} bytes, the same as the download, which opens with both", flush=True)
 
 
 def counted(page, seconds):
