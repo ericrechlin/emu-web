@@ -30,9 +30,21 @@ HEAD = """async state => {
     Mod.FS.writeFile("/tmp/state-to-open", Uint8Array.from(atob(state), c => c.charCodeAt(0)));
     return stateModel("/tmp/state-to-open", await stageForStateFile("/tmp/state-to-open"))?.modelId ?? null;
 }"""
+# A calculator that is in use is replaced only after a question. Without an answer the page
+# waits forever: the test gives this one, and any other question ends it.
 OPEN = """async () => {
     if (stackStartup) await stackStartup;
-    const opened = await openStatePath("/tmp/state-to-open", "the state", undefined, true);
+    let answer;
+    const late = new Promise((_, stop) => {
+        const end = performance.now() + 60000;
+        answer = setInterval(() => {
+            const asked = $("confirmdlg").open && `${$("confirm-title").textContent} ${$("confirm-ok").textContent}`;
+            if (asked && /^Replace this .+[?] Open Without Saving$/.test(asked)) $("confirm-ok").click();
+            else if (asked || performance.now() > end) stop(new Error(`not opened, the page asks: ${asked}`));
+        }, 50);
+    });
+    const opened = await Promise.race([openStatePath("/tmp/state-to-open", "the state", undefined, true), late])
+        .finally(() => clearInterval(answer));
     return opened ? currentModel.modelId ?? null : `not opened: ${$("status").textContent}`;
 }"""
 
