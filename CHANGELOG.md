@@ -34,6 +34,7 @@
 - A ROM file of the wrong size is refused, and the message names the right size. **Use included ROM** removes a ROM file of your own again; the saved calculators stay.
 - When the connection breaks while a calculator loads, the message says so. Before, the page could ask for a ROM file that the site has, or show the text of a programming error in Firefox.
 - When emu-web cannot start, for example because the page was opened as a file, the message that says why can be read in the light color scheme too. Its text was dark on a dark background.
+- HP-22S, HP-32S and HP-32SII, Adaptive faceplates: in GRAD mode the display showed RAD. It now shows GRAD, and the flag 1 annunciator matches its neighbors.
 - HP 48G, 48G+ and 48GX: the DEL legend is centered on its key.
 - The rounded corners of the photo-realistic faceplates no longer have a light rim. The pixels at the edge now have the color of the case.
 - HP 38G to 50g: a damaged state file without main memory is refused.
