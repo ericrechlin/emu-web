@@ -323,7 +323,8 @@ def main():
                         word, why = "VOID", f": {error}"
                     except Exception as error:
                         word = "FAIL"
-                        why = f": {(str(error) or repr(error)).splitlines()[0][:400]} (line {traceback.extract_tb(error.__traceback__)[-1].lineno})"
+                        where = [f"{Path(f.filename).name}:{f.lineno}" for f in traceback.extract_tb(error.__traceback__) if Path(f.filename).parent == Path(__file__).parent]
+                        why = f": {(str(error) or repr(error)).splitlines()[0][:400]} ({' > '.join(where)})"
                     counts[word] += 1
                     print(f"{word} {name}, port {port}{why}", flush=True)
                     ctx.close()

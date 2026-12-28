@@ -20,7 +20,7 @@ import tempfile
 import traceback
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import Error as PlaywrightError, sync_playwright
 
 from browser_helpers import wait_condition
 from test_two_tabs import enter, hide, show, value
@@ -41,17 +41,18 @@ SLOW = """() => { const begin = IDBDatabase.prototype.transaction; let end = nul
         const wait = () => { if (end === "abort") return tx.abort(); if (!end) files.getKey("no such file").onsuccess = wait; };
         wait();
         return tx; }; }"""
-# A page that the browser discards does not run its last words.
+# A page that the browser discards does not run its last words. Chromium's is killed; elsewhere it is kept from them.
 SILENT = """() => { for (const type of ["beforeunload", "pagehide", "visibilitychange"])
     addEventListener(type, event => event.stopImmediatePropagation(), true); }"""
 FOUND = """async path => { const name = (await indexedDB.databases()).map(db => db.name).find(name => name.endsWith("/persist"));
     const db = await new Promise(done => { const open = indexedDB.open(name); open.onsuccess = () => done(open.result); });
     const time = await new Promise(done => { const ask = db.transaction("FILE_DATA").objectStore("FILE_DATA").get(path);
         ask.onsuccess = () => done(+ask.result?.timestamp || 0); });
+    const files = await new Promise(done => { const ask = db.transaction("FILE_DATA").objectStore("FILE_DATA").getAllKeys(); ask.onsuccess = () => done(ask.result); });
     db.close();
     const copies = Object.keys(localStorage).filter(key => /:checkpoint(-follows)?(:|$)/.test(key));
     const head = key => localStorage.getItem(key).split(":").slice(0, key.includes("follows") ? 2 : 1).join(":");
-    return { time, copies: Object.fromEntries(copies.map(key => [key, head(key)])) }; }"""
+    return { time, files: files.filter(key => !/[/](cards|roms|modules)([/]|$)/.test(key)), copies: Object.fromEntries(copies.map(key => [key, head(key)])) }; }"""
 
 
 def number(page, wanted):
@@ -61,6 +62,22 @@ def number(page, wanted):
 
 def stored(page):
     return page.evaluate(FOUND, page.evaluate("sessionPath(currentModel.modelId)"))["time"]
+
+
+def discard(page):
+    try:
+        page.goto("chrome://crash", timeout=10000)
+    except PlaywrightError:
+        pass
+    try:
+        page.evaluate(SILENT)
+        how = "closed without its last words"
+    except PlaywrightError as error:
+        if "crash" not in str(error):
+            raise
+        how = "killed"
+    page.close()
+    print(f"      the page was {how}", flush=True)
 
 
 def case(tabs, model, end, card=False):
@@ -93,7 +110,6 @@ def case(tabs, model, end, card=False):
         show(page)
     last = str(500 + MORE - 1)
     assert not page.evaluate("slow.ended"), "the save ended too early"
-    page.evaluate(SILENT)
     page.evaluate("how => slow.end(how)", end)
     wait_condition(page, "() => slow.ended")
     assert page.evaluate("slow.ended") == end, page.evaluate("slow.ended")
@@ -105,12 +121,12 @@ def case(tabs, model, end, card=False):
     else:
         assert found["time"] == before, "the save that was given up is stored"
     print(f"      the copy names the stored session: {[str(found['time']) in times for times in names]}", flush=True)
-    page.close()
+    discard(page)
     page = tabs.open(model)
     got = value(page)
     page.evaluate("async () => { await saveSession(); await persistQueue; }")
     cards = page.evaluate(CARDS, [FIRST, SECOND, THIRD]) if card else "none"
-    print(f"      the next visit shows {got}, cards {cards}, said {page.evaluate('told')}", flush=True)
+    print(f"      the next visit shows {got}, cards {cards}, said {page.evaluate('told')}, files {page.evaluate(FOUND, page.evaluate('sessionPath(currentModel.modelId)'))['files']}", flush=True)
     assert got == last, f"LOST: the next visit shows {got}, the last calculator had {last}"
     if card:
         port = page.evaluate("cardsInfo().port1.file.split('/').pop()")
@@ -129,8 +145,7 @@ def foreign(tabs, model):
     page.evaluate("""old => { const path = sessionPath(currentModel.modelId), at = Mod.FS.stat(path).mtime.getTime();
         const times = [at - 5000, 1, 2, 3, 4, 5, 6].map((n, i) => i ? at + n * 10 : n);
         saveQuickCopy(LITE ? `${PREF}:checkpoint` : `${PREF}:${checkpointKey(EMU, currentModel.modelId)}`, new Uint8Array(old), at + 100, times.join(",")); }""", old)
-    page.evaluate(SILENT)
-    page.close()
+    discard(page)
     got = value(tabs.open(model))
     assert got == "222", f"the next visit shows {got}: a copy that does not follow the stored session was used"
 
