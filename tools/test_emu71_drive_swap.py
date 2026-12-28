@@ -31,7 +31,9 @@ PREPARE = """async ([way, one, two]) => {
   renderDrives();
   const until = async what => { for (let i = 0; i < 400; i++) { if (what()) return; await new Promise(r => setTimeout(r, 25)); } throw new Error("VOID: the page did not ask: " + what); };
   const click = id => $(id).click();
-  if (way === "attach") { $("drive-image-0").value = two; $("drive-image-0").onchange(); globalThis.last = () => click("drive-attach-0"); }
+  // After the click the choice is changed again, while the page still waits: the click counts.
+  if (way === "attach") { $("drive-image-0").value = two; $("drive-ro-0").checked = true; $("drive-image-0").onchange();
+    globalThis.last = () => { click("drive-attach-0"); $("drive-ro-0").checked = false; $("drive-image-0").value = one; }; }
   if (way === "detach") globalThis.last = () => click("drive-detach-0");
   if (way === "delete") { $("drive-image-0").value = one; click("drive-delete-0"); }
   if (way === "create") { click("drive-create-0"); }
@@ -66,7 +68,7 @@ CLICK = """([text, sectors, one]) => new Promise(done => {
     else if (clicked && t - clicked > 20000) { clearInterval(timer); done({ wrote, stuck: true, message: $("drive-message").textContent }); }
   }, 2); })"""
 TYPED = """async text => { cc("emuSetPasteText", null, ["string"], [text]); cc("emuStackPaste", null, [], []); await new Promise(r => setTimeout(r, 700)); }"""
-STATE = """() => { cc("emuDriveFlush", null, [], []); const s = driveStatus(0); return [s.attached ? s.path : "", s.result, s.files]; }"""
+STATE = """() => { cc("emuDriveFlush", null, [], []); const s = driveStatus(0); return [s.attached ? s.path : "", s.result, s.files, s.readOnly]; }"""
 
 
 def sectors(image):
@@ -104,16 +106,17 @@ def swap(page, way, one, two, whole, count, where):
     seen = page.evaluate(CLICK, [True, count, ONE])
     page.wait_for_timeout(2500)
     command(page, "", 20000)
-    path, result, files = page.evaluate(STATE)
+    path, result, files, protected = page.evaluate(STATE)
     first, second, third = (read(page, name) for name in (ONE, TWO, NEW))
     wanted = {"attach": (TWO, whole, two), "detach": ("", whole, two), "create": (NEW, whole, two), "upload": (ONE, two, two), "delete": ("", None, two)}[way]
     if seen["message"] == BUSY:          # a slow machine: refused, and the command goes on with its disk
         wanted = (ONE, whole, two)
     good = path == wanted[0] and not seen.get("stuck") and (not path or result == 0) and differ(second, wanted[2]) == []
     good &= first is None if wanted[1] is None else differ(first, wanted[1]) == []
+    good &= bool(protected) == (way == "attach" and path == TWO)
     if path == NEW:                      # new, and nothing of the command on it
         good &= files == 0 and contents(third) == {}
-    check(good, f"{where}: {way} after {seen['wrote']} sectors, {seen['after']} ms after ENTER, took {seen.get('took')} ms, {seen['message']!r}: drive {[path, result, files]}, "
+    check(good, f"{where}: {way} after {seen['wrote']} sectors, {seen['after']} ms after ENTER, took {seen.get('took')} ms, {seen['message']!r}: drive {[path, result, files, protected]}, "
                 f"old disk differs in {None if first is None and wanted[1] is None else differ(first, wanted[1])}, other disk in {differ(second, wanted[2])}")
     return seen
 
@@ -140,8 +143,8 @@ def refused(page, way, one, two, where):
           f"{where}: {way} was refused: the disk in the drive has {sorted(files)}, the other differs in {differ(second, two)}")
     page.evaluate(PREPARE, [way, ONE, TWO])
     seen = page.evaluate(CLICK, [False, 0, ONE])
-    path = page.evaluate("driveStatus(0)").get("path")
-    check(not seen["message"] and path == {"attach": TWO, "create": NEW, "upload": ONE}.get(way, ""), f"{where}: {way} after the program was stopped: {seen}, the drive has {path!r}")
+    path, protected = page.evaluate("(({ path, readOnly }) => [path, Boolean(readOnly)])(driveStatus(0))")
+    check(not seen["message"] and protected == (way == "attach") and path == {"attach": TWO, "create": NEW, "upload": ONE}.get(way, ""), f"{where}: {way} after the program was stopped: {seen}, the drive has {path!r}")
 
 
 def run(browser, args):

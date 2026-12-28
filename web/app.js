@@ -9592,8 +9592,10 @@ function renderDrives() {
     };
     const attach = button("drive-attach", "Attach", async () => {
       if (!pick.value) throw new Error("There is no saved image: upload or create one.");
+      const path = pick.value, readOnly = roBox.checked;   // as they were at the click
       await drivesAtRest();
-      await attachDrive(drive, pick.value, roBox.checked);
+      if (!Mod.FS.analyzePath(path).exists) throw new Error("The image is no longer there.");
+      await attachDrive(drive, path, readOnly);
     });
     // Attach is done once the chosen image is in this drive: the button says
     // so until another image or Read-only is chosen
