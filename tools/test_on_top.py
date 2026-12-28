@@ -369,6 +369,21 @@ def website_kept(context, base, name):
     back(page, child)
     check(page.evaluate(SHOWN) == ["debugger"] and page.evaluate(values, fields) == typed,
           f"{name}: the panel with text typed in the small window stays open {page.evaluate(SHOWN)} {page.evaluate(values, fields)}")
+    # Open state, cancelled at the question: still the same calculator.
+    state = page.evaluate("""() => { calculatorUsed = true; dbgTop = 0x1000;
+      if (C.fileSaveAs('/tmp/on-top.e71') !== 1) throw new Error('not saved');
+      return Array.from(Mod.FS.readFile('/tmp/on-top.e71')); }""")
+    child = float_window(page, size)
+    before = page.evaluate("[loadGen, calculatorGen]")
+    child.set_input_files("#f-state", {"name": "on-top.e71", "mimeType": "application/octet-stream", "buffer": bytes(state)})
+    child.wait_for_selector("#confirmdlg[open]")
+    child.click("#confirm-cancel")
+    page.wait_for_timeout(500)
+    after = page.evaluate("[loadGen, calculatorGen]")
+    back(page, child)
+    check(after[0] > before[0] and after[1] == before[1], f"{name}: Open state was cancelled {before} {after}")
+    check(page.evaluate(SHOWN) == ["debugger"] and page.evaluate(values, fields) == typed and page.evaluate("dbgTop") == 0x1000,
+          f"{name}: after a cancelled Open state the typed text is there {page.evaluate(values, fields)} {page.evaluate('dbgTop')}")
     # A new calculator while the panel is out of sight: its registers, not the old ones.
     child = float_window(page, size)
     page.evaluate("async () => { await newCalculator(currentModel); }")

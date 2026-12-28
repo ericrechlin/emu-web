@@ -6270,7 +6270,7 @@ let keyboardNeed = 0;          // the width the keyboard table takes
 const panelBoxes = new Map();   // name -> its <section>
 let openPanels = [];            // names, oldest first, also those this model hides
 let parkedPanels = null;        // the tab's, while the calculator is in the On top window
-const putAway = new Map();      // name -> loadGen: out of sight, but not closed
+const putAway = new Map();      // name -> calculatorGen: out of sight, but not closed
 
 const narrowPage = () => surface.matchMedia("(max-width: 719px)").matches;
 const calculatorRoom = () => Math.max(360, surface.innerWidth * 0.3);
@@ -6374,7 +6374,7 @@ const panelOver = () => surface !== window && narrowPage();
 function fitPanels() {
   if (panelOver()) {
     const [last, ...others] = visiblePanels().reverse();
-    for (const name of others) putAway.set(name, loadGen);
+    for (const name of others) putAway.set(name, calculatorGen);
     openPanels = last ? [last] : [];
   }
   if (narrowPage()) return;
@@ -6416,7 +6416,7 @@ function renderPanels() {
 // is still there.
 function parkPanels(away) {
   const open = visiblePanels();
-  for (const name of open) putAway.set(name, loadGen);
+  for (const name of open) putAway.set(name, calculatorGen);
   if (away) {
     parkedPanels = openPanels;
     openPanels = [];
@@ -6434,7 +6434,7 @@ function parkPanels(away) {
 // Bring the panel up to date. One that was only put away keeps its fields,
 // unless the calculator was changed meanwhile.
 function showPanel(name) {
-  const same = putAway.get(name) === loadGen;
+  const same = putAway.get(name) === calculatorGen;
   putAway.delete(name);
   if (!same || !Mod || !C.docAvail()) return refreshPanel(name);
   if (name === "stackfiles") { if (HAS_LIF) updateDoslink(); }
