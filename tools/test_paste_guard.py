@@ -191,12 +191,14 @@ with sync_playwright() as p:
                 offered = page.locator("#b-paste").is_visible()
                 check(offered == (model not in NO_PASTE), f"{name}: Paste offered is {offered}")
                 if model in NO_PASTE:
-                    before = page.locator("#screen").screenshot(timeout=10000)
+                    # The calculator's own picture: the page's message can lie over it.
+                    before = page.evaluate("document.getElementById('screen').toDataURL()")
                     stand_in_clipboard(page, "123.5")
                     page.evaluate("document.getElementById('b-paste').hidden = false")
                     page.click("#b-paste", timeout=5000, no_wait_after=True)
                     time.sleep(3)
-                    after = page.locator("#screen").screenshot(timeout=10000)
+                    after = page.evaluate("document.getElementById('screen').toDataURL()")
+                    check(status(page).startswith("Nothing was pasted."), f"{name}: a forced paste is refused ({status(page)!r})")
                     check(before == after, f"{name}: a forced paste leaves the calculator as it was")
             except Exception as error:  # a hung page times out here
                 check(False, f"{name}: {str(error).splitlines()[0][:120]}")
