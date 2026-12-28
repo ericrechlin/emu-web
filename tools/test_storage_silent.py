@@ -10,7 +10,8 @@ must show a message with Try again instead of a ring without end, start no calcu
 
 never   Try again is clicked, and the storage answers this time
 late    the storage answers after all: the message goes by itself
-switch  the storage falls silent at a change to a calculator of another family (site only), and Try again is clicked
+switch  the storage falls silent at a change to a calculator of another family (site only), another model is chosen in
+        the address, and Try again is clicked
 
 and each time the number is back.
 """
@@ -119,6 +120,10 @@ def run(browser, address, case):
         page.evaluate("() => { globalThis.silent = true; void replacingCalculator(() => switchEmulator('emu48', '48GX')); }")
         wait_condition(page, "() => !C.docAvail()", timeout=30000)
         said(page, page.evaluate(FILES))
+        # Another address chosen meanwhile must not lock the button.
+        page.evaluate("location.hash = '71b'")
+        page.wait_for_timeout(1500)
+        assert page.evaluate(TOLD), "the message is gone after another address"
         again(page)
         wait_condition(page, READY, timeout=120000)
         page.wait_for_timeout(1500)

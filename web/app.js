@@ -1730,12 +1730,14 @@ function sessionFileSystem(idbfs) {
 // during a save. The calculator then does not start: without its saved memory it would be a
 // new one, and the next save would replace the old one. The page says so and goes on waiting.
 const STORAGE_PATIENCE = 20000;
+let storageSilent = false;   // the message stands: no change of model may lock its Try again
 async function untilStorageAnswers(work) {
   const main = canvas.closest("main");
   let locked = null;
   const timer = setTimeout(() => {
     locked = main.inert;
-    main.inert = false;      // Try again must take a click during a change of model too
+    storageSilent = true;
+    main.inert = false;
     faceFailed("The browser's storage does not answer. The calculator has not started, so that nothing replaces your saved one. If Try again does not help, close all windows of this browser and open it again.");
     if (!LITE) status("the browser's storage does not answer", true);
   }, STORAGE_PATIENCE);
@@ -1743,7 +1745,8 @@ async function untilStorageAnswers(work) {
   finally {
     clearTimeout(timer);
     if (locked !== null) {   // it answered after all
-      main.inert = locked;
+      storageSilent = false;
+      main.inert = locked || pendingReplacements.size > 0;
       faceRecovered();
       faceFrame.setAttribute("data-loading", "");
       faceLoading.hidden = false;
@@ -6865,7 +6868,7 @@ async function replacingCalculator(action) {
   releaseTerminalKeys();
   const opener = surface.document.activeElement;
   if (opener?.tagName === "BUTTON") focusFrom = opener;
-  canvas.closest("main").inert = true;
+  canvas.closest("main").inert = !storageSilent;
   try { return await action(); }
   finally {
     // A cold start allows input early. The focus may only be free by now.
