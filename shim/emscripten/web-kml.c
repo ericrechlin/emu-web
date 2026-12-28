@@ -1,5 +1,6 @@
 // The resolved KML button table includes vector keys without an Offset or Size.
 #include <emscripten.h>
+#include <emscripten/threading.h>
 
 #define InitKML InitWindowsKML
 #if EMUXX == 48
@@ -125,10 +126,27 @@ VOID WebKeyboardEvent(BOOL bPress, UINT out, UINT in) {
         if (pButton[i].nOut == out && pButton[i].nIn == in && tappedAt[i]) tappedAt[i] = emscripten_get_now();
 }
 
+static BOOL OnPageThread(void) {
+#ifdef EMUWEB_COOP
+    return coop_is_main();
+#else
+    return emscripten_is_main_browser_thread();
+#endif
+}
+
 // Each frame redraws the buttons that are down, the tapped ones among them.
+// Only the page's thread, which presses and releases them, may change bDown for
+// that: the calculator's own thread redraws at any moment, and would write back
+// a key as down that was let go meanwhile. Its next press was then lost.
 VOID RefreshButtons(RECT *rc) {
     BOOL was[ARRAYSIZEOF(pButton)];
     UINT i;
+    if (!OnPageThread()) {
+        CoreRefreshButtons(rc);
+        for (i = 0; i < nButtons; i++)
+            if (tappedAt[i]) { emuInvalidateScreen(); break; }      // the next frame draws them
+        return;
+    }
     for (i = 0; i < nButtons; i++) {
         was[i] = pButton[i].bDown;
         if (tappedAt[i]) pButton[i].bDown = TRUE;
