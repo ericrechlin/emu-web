@@ -1730,27 +1730,27 @@ function sessionFileSystem(idbfs) {
 // during a save. The calculator then does not start: without its saved memory it would be a
 // new one, and the next save would replace the old one. The page says so and goes on waiting.
 const STORAGE_PATIENCE = 20000;
-let storageSilent = false;   // the message stands: no change of model may lock its Try again
 async function untilStorageAnswers(work) {
-  const main = canvas.closest("main");
-  let locked = null;
+  let told = false;
   const timer = setTimeout(() => {
-    locked = main.inert;
-    storageSilent = true;
-    main.inert = false;
+    told = true;
     faceFailed("The browser's storage does not answer. The calculator has not started, so that nothing replaces your saved one. If Try again does not help, close all windows of this browser and open it again.");
-    if (!LITE) status("the browser's storage does not answer", true);
+    // BEGIN HOSTED ONLY
+    // A change of model locks the calculator and its tools, and they stay locked. Try again must not be.
+    if (canvas.closest("main").inert) $("notices").append($("face-failed"));
+    status("the browser's storage does not answer", true);
+    // END HOSTED ONLY
   }, STORAGE_PATIENCE);
   try { return await work; }
   finally {
     clearTimeout(timer);
-    if (locked !== null) {   // it answered after all
-      storageSilent = false;
-      main.inert = locked || pendingReplacements.size > 0;
+    if (told) {   // it answered after all
       faceRecovered();
       faceFrame.setAttribute("data-loading", "");
       faceLoading.hidden = false;
-      if (!LITE) status("loading\u2026");
+      // BEGIN HOSTED ONLY
+      status("loading\u2026");
+      // END HOSTED ONLY
     }
   }
 }
@@ -6868,7 +6868,7 @@ async function replacingCalculator(action) {
   releaseTerminalKeys();
   const opener = surface.document.activeElement;
   if (opener?.tagName === "BUTTON") focusFrom = opener;
-  canvas.closest("main").inert = !storageSilent;
+  canvas.closest("main").inert = true;
   try { return await action(); }
   finally {
     // A cold start allows input early. The focus may only be free by now.
