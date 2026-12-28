@@ -5068,10 +5068,10 @@ const calculatorRests = async () => {
 };
 // The core ends every paste with the ON key. While the calculator works on it, it sleeps for moments
 // too, and one more object then costs the whole stack: the next paste waits for a rest of 0.3 s.
-const pasteSettled = async () => {
-  const gen = loadGen;
+const calculatorCalm = async (ms) => {
+  const gen = loadGen, gone = () => gen !== loadGen || !C.docAvail();
   let rests = 0;
-  await waitUntil(() => gen !== loadGen || !C.docAvail() || (rests = Mod._emuIsAsleep() ? rests + 1 : Math.max(0, rests - 3)) > 6, 3000);
+  return await waitUntil(() => gone() || (rests = Mod._emuIsAsleep() ? rests + 1 : Math.max(0, rests - 3)) > 6, ms) && !gone();
 };
 
 // When an object does not fit, the Emu28+ core tidies up the HP-28C's memory itself and
@@ -7201,30 +7201,37 @@ function wireUI() {
   // levels the same number once more can leave everything as it was.
   const pasteBusy = () => status("Nothing was pasted because the calculator is busy. Try again when it has finished.", true);
   const pasteObject = async (text) => {
-    const gen = loadGen, told = alerts, seen = changedAt, before = stackDepth();
-    let value = before === null ? await copyStack() : null;
+    const gen = loadGen, told = alerts, seen = changedAt, levels = stackDepth() !== null;
+    // While a number is typed, or a clock drawn, the calculator keeps objects of its own on the stack.
+    let calm = levels && await calculatorCalm(1000);
+    let value = calm || gen !== loadGen ? null : await copyStack();
     if (gen !== loadGen || alerts !== told) return null;
-    if (before === null && !await calculatorRests()) { if (gen === loadGen) pasteBusy(); return null; }
-    if (changedAt !== seen) value = null;      // a key since then: X is another one now
+    if (!await calculatorRests()) { if (gen === loadGen) pasteBusy(); return null; }
+    const before = stackDepth();
+    if (changedAt !== seen) { value = null; calm = false; }      // a key since then: X is another one now
     const texts = C.model() === "D";      // of these only the HP-42S takes texts and complex numbers
     // For a complex number the Emu42+ core calls the HP-28S's memory functions, which these ROMs do not have.
     if (before === null && !texts && /^\s*\(/.test(text)) return false;
+    if (!roomOn28C([...text].length)) return null;
     cc("emuSetPasteText", null, ["string"], [text]);
     calculatorChanged();
     cc("emuStackPaste", null, [], []);
     let rests = 0;      // a second of rest: the core is done, also after it had to switch the calculator on
     const since = changedAt, touched = () => changedAt !== since;      // a key meanwhile can change the stack too
-    const taken = () => before !== null && stackDepth() !== before;
-    await waitUntil(() => gen !== loadGen || alerts !== told || touched() || taken() || (rests = Mod._emuIsAsleep() ? rests + 1 : Math.max(0, rests - 3)) > 20, 10000);
+    const taken = () => calm && rests > 6 && Mod._emuIsAsleep() && stackDepth() !== before;
+    await waitUntil(() => gen !== loadGen || alerts !== told || touched() ||
+      (rests = Mod._emuIsAsleep() ? rests + 1 : Math.max(0, rests - 3)) > (levels && !calm ? 6 : 20) || taken(), levels && !calm ? 4000 : 10000);
     if (gen !== loadGen || alerts !== told) return null;
     if (touched()) return undefined;
     if (taken()) return true;
-    if (rests <= 20) return undefined;
-    if (before !== null) return false;      // one more level is always seen
+    if (rests <= (levels && !calm ? 6 : 20)) return undefined;
+    if (calm) return false;      // one more level is always seen
     const now = await copyStack();
     if (gen !== loadGen) return null;
     if (touched()) return undefined;
     if (now === null) return undefined;
+    if (levels)      // the levels before are not known: is it what was pasted, and was it not there before?
+      return value !== null && now !== value && (now === text || numbersIn(text).some(a => numbersIn(now).some(b => sameNumber(a, b)))) || undefined;
     if (value !== null && now !== value) return true;
     if (texts) return undefined;      // it takes nearly everything, and cuts a text after six characters
     const pasted = numbersIn(text), shown = numbersIn(now);
@@ -7304,13 +7311,12 @@ function wireUI() {
           if (gen === loadGen) pasteBusy();
           return;
         }
-        if (!roomOn28C([...text].length)) return;
         status("");      // no message of an earlier paste stands when this one stays silent
         const taken = await pasteObject(text);
         if (taken === false) status("Nothing was pasted. The calculator can’t take the contents of the clipboard at the moment.", true);
         if (taken === undefined && LITE && SESSIONS) await saveSession();
         if (taken) await finished();
-        await pasteSettled();
+        await calculatorCalm(3000);
       } finally {
         pastingObject = null;
         done();

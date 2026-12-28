@@ -233,12 +233,12 @@ def check(browser, address, model, lite):
     ctx.close()
 
 
-def waits(browser, address):
-    """HP 48GX: Paste waits up to 10 s for a rest. A clock and a cursor in the display are no work, a program is."""
+def waits(browser, address, model):
+    """HP 48: Paste waits up to 10 s for a rest. A clock and a cursor in the display are no work, a program is."""
     from test_regular_save import run_text
     ctx = browser.new_context(viewport=dict(width=1200, height=900))
     page = ctx.new_page()
-    page.goto(f"{address}#48gx", wait_until="domcontentloaded")
+    page.goto(f"{address}#{model}", wait_until="domcontentloaded")
     page.wait_for_function("() => { try { return globalThis.__emuwebReady && C.docAvail(); } catch { return false; } }", timeout=120000)
     page.wait_for_timeout(1500)
     page.evaluate(CLIPBOARD)
@@ -247,14 +247,14 @@ def waits(browser, address):
     timed = """async words => { globalThis.words = words; $('status').textContent = ''; const start = performance.now(), told = alerts;
         await $('b-paste').onclick(); return [$('status').textContent, (performance.now() - start) / 1000, alerts - told]; }"""
 
-    def pasted(words, what, most):
+    def pasted(words, what, most, silent=False):
         said, seconds, _ = page.evaluate(timed, words)
-        print(f"      48gx, {what}: {said!r} after {seconds:.1f} s", flush=True)
-        assert said in DONE and seconds < most, f"{what}: {said!r} after {seconds:.1f} s"
+        print(f"      {model}, {what}: {said!r} after {seconds:.1f} s", flush=True)
+        assert (said in DONE or (silent and said == "")) and seconds < most, f"{what}: {said!r} after {seconds:.1f} s"
         page.wait_for_timeout(500)
         expect(number(value(page)), float(words), what)
 
-    def typed(most, what):
+    def typed(most, what, silent=False):
         page.locator("#screen").focus()
         page.keyboard.press("7", delay=120)
         page.wait_for_timeout(2000)
@@ -263,10 +263,10 @@ def waits(browser, address):
             pictures.add(page.evaluate("$('screen').toDataURL()"))
             page.wait_for_timeout(150)
         assert len(pictures) > 1, "VOID: no cursor in the display"
-        pasted("34", what, most)
+        pasted("34", what, most, silent)
 
     done(page, "5")
-    typed(4, "with a number being typed")
+    typed(6, "with a number being typed")
     run_text(page, "-40 SF")
     page.wait_for_timeout(2500)
     pictures = set()
@@ -276,7 +276,19 @@ def waits(browser, address):
     assert len(pictures) > 2, "VOID: no clock in the display"
     for words in ("12", "13", "14", "15"):
         pasted(words, "with the clock in the display", 5)
-    typed(8, "with the clock and a number being typed")
+    typed(10, "with the clock and a number being typed", True)      # it arrives, but the page cannot always be certain
+    # The calculator draws the clock with objects of its own on the stack: they are not the text, which does not fit.
+    for round_ in range(5):
+        page.locator("#screen").focus()
+        page.keyboard.press("7", delay=120)
+        page.wait_for_timeout(1000 + 230 * round_)
+        said, seconds, _ = page.evaluate(timed, "x" * 150000)
+        print(f"      {model}, a text without room, with the clock and a number being typed: {said!r} after {seconds:.1f} s", flush=True)
+        assert said in ("", NOTHING), f"a text without room, with the clock: {said!r}"
+        page.keyboard.press("Escape", delay=120)
+        page.wait_for_timeout(1500)
+        asleep(page)
+        expect(number(value(page)), 34.0, "the number after a text without room")
     run_text(page, "\u00ab 1 1200 START NEXT \u00bb EVAL")
     page.wait_for_timeout(700)
     assert not page.evaluate("Mod._emuIsAsleep()"), "VOID: the short program does not run"
@@ -285,7 +297,7 @@ def waits(browser, address):
     page.wait_for_timeout(2000)
     assert not page.evaluate("Mod._emuIsAsleep()"), "VOID: the program does not run"
     said, seconds, told = page.evaluate(timed, "78")
-    print(f"      48gx, while a program runs: {said!r} after {seconds:.1f} s", flush=True)
+    print(f"      {model}, while a program runs: {said!r} after {seconds:.1f} s", flush=True)
     expect((said, told), ("Nothing was pasted because the calculator is busy. Try again when it has finished.", 0), "while a program runs, and messages of the core")
     assert 9.5 < seconds < 15, f"told after {seconds:.1f} s"
     page.keyboard.press("Escape", delay=200)
@@ -301,8 +313,8 @@ def run(args, address):
         for model in args.models:
             try:
                 check(browser, address, model, bool(args.lite))
-                if model == "48gx" and not args.lite:
-                    waits(browser, address)
+                if model in ("48sx", "48gx") and not args.lite:
+                    waits(browser, address, model)
                 print(f"PASS {model}", flush=True)
             except Exception as error:
                 failed += 1
