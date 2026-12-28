@@ -190,8 +190,8 @@ Before replacing a calculator you’ve used or saved, the page names the
 model that would be replaced. For example, if you’re using an HP 50g and
 open an HP 48GX file, the question is about your saved HP 48GX.
 
-- **Save as a File** starts a download of the calculator named in the question. Check that the file is in your downloads, then choose **Open the Other File**.
-- **Open Without Saving** replaces that calculator without downloading it.
+- **Save as a file** starts a download of the calculator named in the question. Check that the file is in your downloads, then choose **Open the other file**.
+- **Open without saving** replaces that calculator without downloading it.
 - **Cancel** leaves the calculator in place.
 
 **Resume state** has one slot per emulator family. For example, the HP 48GX and HP 50g share one slot. If this tab hasn’t saved or opened the previous state, or if **Resume state** couldn’t open it, **Save state as** keeps the previous state too. You can download it in **Settings**. These copies use browser storage until you clear the site’s data.
@@ -204,7 +204,7 @@ leaves the copy in the browser until you choose **Delete…** and confirm.
 If the browser cannot keep both, automatic saving pauses. Download the
 other save from the status line and reload to try again.
 
-If 1.0 saved part of an HP-28C’s memory in the wrong place, the stack or variables may be missing. Choose **Save as a File** to keep the original. If the browser could store it, you can also download it later from **Settings**. Version 1.1 prevents the problem on new saves but can’t reconstruct missing data.
+If 1.0 saved part of an HP-28C’s memory in the wrong place, the stack or variables may be missing. Choose **Save as a file** to keep the original. If the browser could store it, you can also download it later from **Settings**. Version 1.1 prevents the problem on new saves but can’t reconstruct missing data.
 
 On the HP 38G, 39, 40, 48, 49 and 50 series, a save during a clock read could clear the stack or history in 1.0. Version 1.1 lets the clock read finish. If the debugger stopped the calculator during that read, the page keeps the last save and warns you. Run or step ahead and save again. A state saved after a reset can’t bring back lost entries.
 

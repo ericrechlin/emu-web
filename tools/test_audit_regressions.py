@@ -264,7 +264,7 @@ class BrowserReview(unittest.TestCase):
         self.assertIn("Pocket.E14", page.locator("#confirm-text").inner_text())
         self.assertEqual(page.evaluate("currentModel.modelId"), "42S")
         self.assertTrue(page.locator("#confirm-save").is_visible())
-        self.assertEqual(page.locator("#confirm-ok").inner_text(), "Open Without Saving")
+        self.assertEqual(page.locator("#confirm-ok").inner_text(), "Open without saving")
         page.locator("#confirm-ok").click()
         page.wait_for_function("/^opened Pocket.E14|rejected/.test(document.getElementById('status').textContent)")
         self.assertEqual(page.evaluate("[currentModel.modelId, document.getElementById('status').textContent]"),

@@ -38,6 +38,7 @@ header {
 label { color: var(--muted); font-size: 12px; }
 label.check { display: inline-flex; align-items: center; gap: 4px; }
 label.check input { margin: 0; }
+:is(.row, fieldset) > label:not(.check) > input[type="checkbox"] { margin: 0 4px 0 0; }
 
 select, button, input[type="number"], input[type="text"] {
   background: var(--panel-2);
@@ -520,6 +521,7 @@ html:not(.web) #side-pane.printer-resized:not(.collapsed):has(#tab-printer.activ
 .web :is(dialog, #tab-settings) label.check:not([hidden]) { display: flex; gap: .5rem; margin: .65rem 0; color: var(--text); font-size: inherit; }
 .web #tab-settings { overflow-wrap: anywhere; }
 .web #tab-settings button { max-width: 100%; }
+.web #closed-list p { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .web .field select { min-width: 0; max-width: 100%; }
 
 @media (max-width: 719px) {

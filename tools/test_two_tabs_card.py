@@ -59,7 +59,7 @@ def apply_cards(page):
     page.evaluate("() => { globalThis.cardApplying = applyCards(); }")
     wait_condition(page, '() => $("confirmdlg").open || !$("cards-apply").disabled')
     if page.evaluate('$("confirmdlg").open'):
-        assert page.locator("#confirm-ok").text_content() == "Change Card"
+        assert page.locator("#confirm-ok").text_content() == "Change card"
         page.locator("#confirm-ok").click()
     page.evaluate("cardApplying")
     page.evaluate('LITE ? $("stack-link").click() : $("cardsdlg").close()')
@@ -414,7 +414,7 @@ def card_answer(page, answer):
     assert page.evaluate('$("confirmdlg").open') == (answer is not None), (answer, page.locator("#cards-status").text_content())
     if answer is not None:
         assert page.evaluate("document.activeElement.id") == "confirm-cancel"
-        assert page.locator("#confirm-ok").text_content() == "Change Card"
+        assert page.locator("#confirm-ok").text_content() == "Change card"
         assert page.locator("#confirm-cancel").text_content() == "Cancel"
         assert page.locator("#confirm-text").text_content() == (
             "Changing this card restarts the calculator and clears the stack. If the card is merged with the calculator memory, "

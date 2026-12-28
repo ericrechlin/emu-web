@@ -19,7 +19,7 @@ Choose a model, then open **Appearance → Faceplate** to switch from Adaptive t
 
 The browser saves soon after you use the calculator and periodically while a program runs. Use **Settings → Save state as** to download important work, especially before moving or renaming a Lite page. Check that the file arrived. Clearing browser data removes local saves.
 
-- Opening or dropping a state file asks before replacing a saved calculator or one you’ve used. The website’s **Resume state** asks too. Check the model in the question. **Save as a File** downloads the calculator that would be replaced. Check your downloads before choosing **Open the Other File**. **Cancel** keeps your calculator.
+- Opening or dropping a state file asks before replacing a saved calculator or one you’ve used. The website’s **Resume state** asks too. Check the model in the question. **Save as a file** downloads the calculator that would be replaced. Check your downloads before choosing **Open the other file**. **Cancel** keeps your calculator.
 - If another tab has saved the same model, choose **Stay here**, then **Save state as** to keep this tab’s work. If 1.0 left two saves, one opens and you can download the other in **Settings**.
 - To use a custom ROM on the website, choose **Load ROM…** in **Appearance** (**Files** on the HP-71B). Reload the calculator after storing the ROM. **Use included ROM** removes your copy from this browser. Keep your original ROM file with any states that depend on it.
 

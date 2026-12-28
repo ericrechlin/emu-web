@@ -254,7 +254,7 @@ def lite(context, folder, name, model):
     finish(page)
     if page.evaluate("$('settings').open"):
         page.locator("#settings").get_by_role("button", name="Close").click()
-    typed(page, f"{name} New Calculator", kept)
+    typed(page, f"{name} New calculator", kept)
     begin(page, "34")
     page.click("#settings-link")
     state = state_of(page)

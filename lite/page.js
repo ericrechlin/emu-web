@@ -858,7 +858,7 @@
         const storage = ten
           ? [["M", business10Real(0x08092)], ...fixedRegisters(0x080a1, 10, 15, business10Real)]
           : fixedRegisters(0x20093, 4);
-        groups.push(["Registers", storage], ["Time Value of Money", tvm]);
+        groups.push(["Registers", storage], ["Time value of money", tvm]);
       } else {
         const base = { "17B": 0x50447, "17BII": 0x50448, "27S": 0x5045b }[payload.model];
         if (base) groups.push(["Registers", fixedRegisters(base, 10)]);
@@ -923,7 +923,7 @@
     if (payload.family === "emu71") $("b-load").textContent = "Load program…";
     $("b-save").textContent = "Save state as";
     $("b-open").textContent = "Open state";
-    $("b-new").textContent = "New Calculator";
+    $("b-new").textContent = "New calculator";
     stateActions.addEventListener("click", event => {
       if (event.target.id === "b-new") settings.close();
     }, true);
@@ -949,7 +949,7 @@
         const path = dir + "/" + name;
         button.textContent = "Download copy from " + Mod.FS.stat(path).mtime.toLocaleString();
         button.onclick = () => downloadState(Mod.FS.readFile(path), name);
-        settings.append(button);
+        stateActions.append(button);
       }
     }
     if (typeof history.state?.liteCompact === "boolean" &&

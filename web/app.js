@@ -3059,8 +3059,8 @@ async function startModel(entry) {
         if (gen !== loadGen) return false;
         if (!stored) {
           session.copies.length = 0;
-          void askDialog("RAM Cards", "The browser could not save a separate image of a RAM card. " +
-            "The saved calculator still contains it. Download the card from RAM Cards or reload to try again.", "OK", null);
+          void askDialog("RAM cards", "The browser could not save a separate image of a RAM card. " +
+            "The saved calculator still contains it. Download the card from RAM cards or reload to try again.", "OK", null);
         }
       }
       // END HOSTED ONLY
@@ -3068,7 +3068,7 @@ async function startModel(entry) {
         for (const [name, copy] of session.copies) cardKept(name, copy, session.model);
         tellCardNews();
       }
-      romStatus(running, `${running.title} resumed — ${LITE ? "New Calculator" : "Factory reset"} clears its memory`);
+      romStatus(running, `${running.title} resumed — ${LITE ? "New calculator" : "Factory reset"} clears its memory`);
       if (running.kml !== entry.kml && running.modelId === entry.modelId && running.ram === entry.ram)
         return changeFace(entry);
       return true;
@@ -4959,8 +4959,8 @@ async function mayReplace(entry, displayName, gen) {
     (same ? `“${displayName}” takes the place of the ${name} that is running, and everything in that one is lost. `
       : `“${displayName}” is the state of another model: it takes the place of the ${name} that is saved here, and everything ` +
         `in that one is lost.${stays} `) +
-    `Save as a File starts a download of the ${name} first.`,
-    "Open Without Saving", "Cancel", undefined, "Save as a File");
+    `Save as a file starts a download of the ${name} first.`,
+    "Open without saving", "Cancel", undefined, "Save as a file");
   if (gen !== loadGen) return false;
   if (answer !== "save") {
     if (!answer) status(unchanged);
@@ -4977,9 +4977,9 @@ async function mayReplace(entry, displayName, gen) {
   if (!bytes) { status(`The ${name} could not be saved as a file, so “${displayName}” was not opened.`, true); return false; }
   downloadState(bytes, `${entry.modelId}-replaced.${STATE_EXT}`);
   // A download request can be refused or canceled without telling the page.
-  const open = await confirmDialog("Open State",
+  const open = await confirmDialog("Open state",
     "Check that the file is in your downloads before replacing " + (same ? "this calculator." : `the saved ${name}.`),
-    "Open the Other File");
+    "Open the other file");
   if (gen !== loadGen) return false;
   if (!open) status(unchanged);
   return open;
@@ -5438,7 +5438,7 @@ async function tellCardNews() {
   cardNewsShown = readPref(CARD_NEWS, "");
   if (!cardNewsShown) return;
   clearPref(CARD_NEWS);
-  await askDialog("RAM Cards", cardNewsShown, "OK", null);
+  await askDialog("RAM cards", cardNewsShown, "OK", null);
   cardNewsShown = "";
   void tellCardNews();
 }
@@ -5637,7 +5637,7 @@ async function tellKeptOriginal(kept) {
     (screen ? "The saved HP-71B opened with an empty Large Screen because the file ends too soon. " :
       "This HP-28C was saved by version 1.0 with part of its memory in the wrong place. This version cannot put it right, so the stack or variables can be missing. ") +
     (kept.stored ? `The original file was kept in this browser as ${kept.name}. Download it at any time in Settings.` :
-      "The browser could not store the original file, so save it as a file now."), "OK", null, undefined, "Save as a File");
+      "The browser could not store the original file, so save it as a file now."), "OK", null, undefined, "Save as a file");
   if (kept.stored) writePref(toldKey, 1);
   if (answer === "save") downloadState(kept.bytes, kept.name);
 }
@@ -5662,7 +5662,7 @@ function offerOriginals() {
     // Settings stays openable after a switch to another family's file system.
     const bytes = fs.readFile(`${ORIGINALS}/${name}`);
     button.onclick = () => downloadState(bytes, name);
-    $(LITE ? "settings" : "tab-settings").append(button);
+    $("b-save").parentElement.append(button);
   }
 }
 
@@ -5824,10 +5824,10 @@ async function applyCards() {
       const check = changeCards(changes, CARD_CHECK);
       if (!check) return cardNotice("Could not read the selected cards.", true);
       if (check === -1) {
-        const agreed = await confirmDialog("Change Card",
+        const agreed = await confirmDialog("Change card",
           "Changing this card restarts the calculator and clears the stack. If the card is merged with the calculator memory, " +
           "your variables can be lost too. If you still need them, cancel and save the calculator to a file first.",
-          "Change Card", "Cancel");
+          "Change card", "Cancel");
         if (!agreed || !current()) return;
       } else action = CARD_NO_RESTART;
     }
@@ -7179,7 +7179,7 @@ function wireUI() {
       `This clears the calculator's memory: every program, variable and setting on the ` +
       `${name} is lost. Choose Save state as first if you want to keep them.`, "Clear memory");
     if (generation !== loadGen) return;
-    if (!ok) { status(`${LITE ? "New Calculator" : "Factory reset"} cancelled — memory kept`); return; }
+    if (!ok) { status(`${LITE ? "New calculator" : "Factory reset"} cancelled — memory kept`); return; }
     if (await restartCalculator(entry)) status(`memory cleared — ${entry.title} running`);
   };
   // A save that fails while the page is hidden is reported when it is seen again.
@@ -9751,7 +9751,7 @@ function tellDriveNews() {
   if (!HAS_LIF || !Mod?._emuDriveNews || !C.docAvail()) return;
   for (const drive of [0, 1]) {
     const text = Mod.UTF8ToString(Mod._emuDriveNews(drive));
-    if (text) askDialog("HP-IL Drives", text, "OK", null);
+    if (text) askDialog("HP-IL drives", text, "OK", null);
   }
 }
 const imageName = path => cardBase(Mod?.sessionFiles?.savedImage?.(path) || path);

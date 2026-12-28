@@ -39,7 +39,7 @@ OPEN = """async () => {
         const end = performance.now() + 60000;
         answer = setInterval(() => {
             const asked = $("confirmdlg").open && `${$("confirm-title").textContent} ${$("confirm-ok").textContent}`;
-            if (asked && /^Replace this .+[?] Open Without Saving$/.test(asked)) $("confirm-ok").click();
+            if (asked && /^Replace this .+[?] Open without saving$/.test(asked)) $("confirm-ok").click();
             else if (asked || performance.now() > end) stop(new Error(`not opened, the page asks: ${asked}`));
         }, 50);
     });

@@ -45,7 +45,7 @@ and the simulated HP-IL drives and Doslink. Open **Settings** to save and open s
 
 Lite saves soon after you use the calculator and periodically while a program runs. The browser keeps these saves under the page’s current path. Before moving or renaming the HTML file, choose **Save state as** and check that the download finished. Use **Open state** in the new location.
 
-If a state file would replace a calculator you’ve used or saved, choose **Save as a File** to download that calculator first. Check your downloads before choosing **Open the Other File**. Choose **Cancel** to keep the current calculator.
+If a state file would replace a calculator you’ve used or saved, choose **Save as a file** to download that calculator first. Check your downloads before choosing **Open the other file**. Choose **Cancel** to keep the current calculator.
 
 If another tab saved this calculator, choose **Stay here**, then **Save state as** to keep this tab’s work. If 1.0 left two different saves, one opens automatically. In **Settings**, choose **Download copy from** followed by the date to keep the other one.
 
@@ -82,7 +82,7 @@ Both commands list the model IDs in `--help`. The finished pages and the replay 
 A new calculator runs its bundled firmware from reset, using Maximum
 until the native first screen and then **1× real time**. The calculator handles its
 own recovery, memory-clear and language screens. The emulator's native clock
-uses the host date and time. New Calculator uses the same reset flow at the
+uses the host date and time. New calculator uses the same reset flow at the
 selected speed, with a brief Maximum-speed run when the selection is **1× real time**.
 
 When moving a calculator, keep the matching module files, HP-IL disk images and SD card images. The calculator state names its SD card. Download the

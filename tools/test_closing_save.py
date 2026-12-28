@@ -53,7 +53,7 @@ def read_card_notice(page):
     if page.evaluate("$('confirmdlg').open"):
         title = page.locator("#confirm-title").inner_text()
         message = page.locator("#confirm-text").inner_text()
-        assert title == "RAM Cards" and "Both are kept." in message, (title, message)
+        assert title == "RAM cards" and "Both are kept." in message, (title, message)
         print("Card notice", message, flush=True)
         page.locator("#confirm-ok").click()
 

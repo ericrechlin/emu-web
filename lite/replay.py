@@ -628,7 +628,7 @@ def replay_flash_sd(page, model):
 def replay_cards(page):
     def apply():
         page.locator("#cards-apply").click()
-        expect(page.locator("#confirm-ok")).to_have_text("Change Card")
+        expect(page.locator("#confirm-ok")).to_have_text("Change card")
         page.locator("#confirm-ok").click()
 
     for port in (1, 2):

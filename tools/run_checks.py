@@ -139,6 +139,8 @@ CHECKS = [
     ("on-top", "browser", [PY, "tools/test_on_top.py", BASE]),
     ("on-top-firefox", "browser", [PY, "tools/test_on_top.py", BASE, "--browser", "firefox"]),
     ("toolbar-focus", "browser", [PY, "tools/test_toolbar_focus.py", BASE]),
+    ("settings-layout", "browser", [PY, "tools/test_settings_layout.py", BASE]),
+    ("settings-layout-firefox", "browser", [PY, "tools/test_settings_layout.py", BASE, "--browser", "firefox"]),
     ("toolbar-focus-firefox", "browser", [PY, "tools/test_toolbar_focus.py", BASE, "--browser", "firefox"]),
     ("replacement-focus", "browser", [PY, "tools/test_replacement_focus.py", BASE]),
     ("replacement-focus-firefox", "browser", [PY, "tools/test_replacement_focus.py", BASE, "--browser", "firefox"]),
@@ -248,6 +250,8 @@ CHECKS = [
     ("lite-icons", "lite", [PY, "lite/test_favicon.py", "{lite-package}"]),
     ("lite-loading", "lite", [PY, "tools/test_loading.py", "--lite", "{lite-package}"]),
     ("lite-messages", "lite", [PY, "tools/test_lite_status.py", "{lite-package}"]),
+    ("lite-settings-layout", "lite", [PY, "tools/test_settings_layout.py", "--lite", "{lite-package}"]),
+    ("lite-settings-layout-firefox", "lite", [PY, "tools/test_settings_layout.py", "--lite", "{lite-package}", "--browser", "firefox"]),
     ("lite-lcd-grid", "lite", [PY, "tools/test_lcd_grid.py", "--lite", "{lite-package}",
                                "--models", "42s", "48gx", "71b", "32s", "10b"]),
     ("lite-display-timing", "lite", [PY, "tools/test_lite_timing.py", "--lite", "{lite-package}"]),
@@ -293,7 +297,7 @@ CHECKS = [
 
 # About how long each browser and release suite takes alone, in seconds: the
 # longest start first so that the last to finish is a short one.
-SECONDS = {"keyboard-symbols-graphing": 870, "keyboard-symbols-49": 275, "keyboard-symbols-48": 250, "display-registration": 565,
+SECONDS = {"settings-layout": 200, "settings-layout-firefox": 260, "lite-settings-layout": 90, "lite-settings-layout-firefox": 110, "keyboard-symbols-graphing": 870, "keyboard-symbols-49": 275, "keyboard-symbols-48": 250, "display-registration": 565,
            "annunciator-repaint": 545, "compact-annunciators": 400, "keyboard-symbols-graphing-firefox": 535,
            "keyboard-symbols-business": 140, "keyboard-symbols-scientific": 100,
            "keyboard-symbols-49-firefox": 305, "keyboard-symbols-48-firefox": 285,

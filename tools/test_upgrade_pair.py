@@ -228,7 +228,7 @@ def library_refused(tabs, args):
     assert page.evaluate(PORT, [SECOND, second])[1:5] == [True, True, True, False]
     message = page.locator("#confirm-text").inner_text()
     assert "Both are kept." not in message, "announced an uncommitted image"
-    assert "could not save" in message and "RAM Cards" in message, message
+    assert "could not save" in message and "RAM cards" in message, message
     page.locator("#confirm-ok").click()
     page.evaluate("""() => {
         regularSave.running = true;

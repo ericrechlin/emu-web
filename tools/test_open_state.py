@@ -52,7 +52,7 @@ def asked(page, model):
 
 def check_download(page):
     assert question(page, "Check that the file is in your downloads"), "no chance to check the download"
-    expect(page.locator("#confirm-ok").text_content(), "Open the Other File", "explicit open")
+    expect(page.locator("#confirm-ok").text_content(), "Open the other file", "explicit open")
     expect(page.evaluate("document.activeElement.id"), "confirm-cancel", "the default after saving")
 
 
@@ -235,7 +235,7 @@ def case_closed_after_save(tabs):
         page.locator("#confirm-save").click()
     check_download(page)
     leave(page)
-    expect(value(tabs.open()), "223", "closed after Save as a File")
+    expect(value(tabs.open()), "223", "closed after Save as a file")
 
 
 def case_small(tabs):
