@@ -7233,7 +7233,7 @@ function wireUI() {
   };
   $("b-paste").textContent = DIRECT_PASTE ? "Paste" : "Paste…";
   $("b-paste").title = PASTE_TITLE;
-  let pastingDigits = false, pastingObject = false;
+  let pastingDigits = false, pastingObject = null;
   $("b-paste").onclick = async () => {
     if (emulatorSwitchPending) return;
     if (typing39) { typing39.stop = true; return; }
@@ -7245,7 +7245,7 @@ function wireUI() {
     if (DIRECT_PASTE) { try { text = await surface.navigator.clipboard.readText(); } catch (e) { /* refused */ } }
     if (!text) text = HAS_LIF ? await pasteBox71() : surface.prompt("Paste text into the calculator:");
     if (!text || gen !== loadGen || !C.docAvail()) return;
-    const before = alerts;
+    let before = alerts;
     if (KEY_PASTE_MODELS.has(currentModel?.modelId)) {
       if (typing39) return;
       await type39(text, gen);
@@ -7269,8 +7269,12 @@ function wireUI() {
         status("The text is too long. Nothing was pasted.", true);
         return;
       }
-      if (pastingObject) return;
-      pastingObject = true;
+      // One after the other: a second click must not be lost, nor change what the first one compares.
+      while (pastingObject) await pastingObject;
+      if (gen !== loadGen || !C.docAvail()) return;
+      let done;
+      pastingObject = new Promise(resolve => { done = resolve; });
+      before = alerts;
       try {
         if (!await calculatorRests()) {
           if (gen === loadGen) status("Nothing was pasted because the calculator is busy. Try again when it has finished.", true);
@@ -7285,7 +7289,8 @@ function wireUI() {
         }
         if (!taken) return;
       } finally {
-        pastingObject = false;
+        pastingObject = null;
+        done();
       }
     }
     if (alerts !== before) return;   // the calculator did not take it, and its message stands

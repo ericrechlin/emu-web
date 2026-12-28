@@ -27,6 +27,9 @@ DONE = ("pasted into stack", "value pasted into calculator")
 # model: a text that it cannot take. More than its memory, or no number for a calculator without texts.
 MODELS = {"28c": None, "28s": "x" * 100000, "42s": None, "48sx": "x" * 150000, "48gx": "x" * 150000, "50g": None,
           "10b": "abc", "20s": "abc", "22s": "abc", "32s": "abc", "32sii": "abc"}
+REGISTERS = ("10b", "20s", "22s", "32s", "32sii")
+# What shows the number below X: DROP on the stacks that grow, by the page's keyboard.
+BELOW = {"28c": "drop", "28s": "drop"}
 CLIPBOARD = """() => { globalThis.prompt = () => globalThis.words;
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { readText: async () => globalThis.words, writeText: async () => {} } }); }"""
 
@@ -44,6 +47,14 @@ def paste(page, words, times=1):
         return $('status').textContent; }""", [words, times])
     asleep(page)
     return said
+
+
+def press(page, words):
+    page.locator("#screen").focus()
+    page.keyboard.type(words, delay=150)
+    page.keyboard.press("Enter", delay=120)
+    page.wait_for_timeout(800)
+    asleep(page)
 
 
 def number(text):
@@ -80,10 +91,24 @@ def check(browser, address, model, lite):
     print(f"      {model}: the same number twelve times, {said.count('')} times silent", flush=True)
     assert paste(page, "-4.5") in DONE, f"-4.5: {page.evaluate('$(`status`).textContent')!r}"
     expect(number(stack_x(page)), -4.5, "-4.5 pasted")
+    # Two quick clicks: both texts arrive, one after the other.
+    page.evaluate("""async () => { const both = ["11", "-4.5"].map(words => { globalThis.words = words; return $('b-paste').onclick(); }); await Promise.all(both); }""")
+    asleep(page)
+    expect(number(stack_x(page)), -4.5, "the second of two quick pastes")
+    if model in BELOW:
+        press(page, BELOW[model])
+        expect(number(stack_x(page)), 11.0, "the first of two quick pastes")
+        assert paste(page, "-4.5") in DONE
+    if model in REGISTERS:
+        # No number for the calculator, though its digits are the ones in X.
+        assert paste(page, "123") in DONE
+        said = paste(page, "1,2,3")
+        assert said in ("", NOTHING), f"1,2,3 with 123 in X: {said!r}"
+        assert paste(page, "-4.5") in DONE
     if MODELS[model]:
         expect(paste(page, MODELS[model]), NOTHING, "a text that the calculator cannot take")
         expect(number(stack_x(page)), -4.5, "the value after it")
-    if model in ("10b", "20s", "22s", "32s", "32sii"):
+    if model in REGISTERS:
         # The core takes a pair in brackets for a complex number, which these calculators do not have.
         expect(paste(page, "(1,2)"), NOTHING, "a complex number")
         expect(number(stack_x(page)), -4.5, "the value after a complex number")
