@@ -91,7 +91,11 @@ def case_too_long(tabs):
     page = begin(tabs)
     for size in (300000, 80000):
         before = page.evaluate(MEMORY)
-        refused(page, paste(page, "x" * size), before, f"{size} characters pasted")
+        said = paste(page, "x" * size)
+        if size == 300000:
+            expect(said, "The text is too long. Nothing was pasted.", "the page's message")
+        else:
+            refused(page, said, before, f"{size} characters pasted")
         refused(page, load(page, b"x" * size), before, f"a file of {size} characters")
         whole(page, f"after {size} characters")
     # An object file: the header of the HP-28C and a text of 90,000 characters.
@@ -124,41 +128,46 @@ def case_clean_up(tabs):
 
 
 def case_short(tabs):
-    """Texts of 2,000 characters, pasted and dropped, until the memory had to be tidied up twice."""
+    """Texts of 2,000 characters, pasted and dropped, until one has no room, and ten more after MEM.
+    Often the calculator tidies up by itself at DROP."""
     page = begin(tabs)
-    told = 0
-    for number in range(120):
+    told = None
+    for number in range(80):
         before = page.evaluate(MEMORY)
         said = paste(page, "x" * 2000)
         if said == REFUSED:
-            told += 1
+            told = number if told is None else told
             expect(page.evaluate(MEMORY), before, f"text {number}: the memory")
             whole(page, f"text {number}")
-            if told == 2:
-                break
             ask(page, "mem")
             said = paste(page, "x" * 2000)
         text_there(page, 2000, f"text {number}")
         drop(page)
         expect(page.evaluate(MEMORY)["stack"], STACK, f"after text {number}")
-    print(f"      {number + 1} texts, {told} refused", flush=True)
-    assert told == 2, "VOID: the memory never had to be tidied up"
+        if told is not None and number >= told + 10:
+            break
+    print(f"      {number + 1} texts, the first without room was number {told}", flush=True)
+    assert told is not None, "VOID: there always was room"
 
 
 def case_full(tabs):
-    """A text takes nearly all memory: then a number is refused too. After DROP and MEM it fits."""
+    """Texts take nearly all memory: then a number is refused too. After DROP and MEM it fits."""
     page = begin(tabs)
     ask(page, "mem")
-    size = (page.evaluate(MEMORY)["free"] - 10 - 221 - 10) // 2
-    said = paste(page, "x" * size)
-    assert "enough" not in said, f"the text that just fits: {said}"
-    text_there(page, size, "the text that just fits")
-    left = page.evaluate(MEMORY)
-    said = paste(page, "123")
-    print(f"      {left['free']} nibbles left, {said!r}", flush=True)
-    refused(page, said, left, "a number without room")
-    text_there(page, size, "after the number")
-    drop(page)
+    texts = []
+    while (free := page.evaluate(MEMORY)["free"]) >= 37 + 211:      # the calculator frees a little after each one
+        assert len(texts) < 12, f"VOID: still {free} nibbles free"
+        size = max(1, (free - 10 - 211) // 2)
+        said = paste(page, "x" * size)
+        assert "enough" not in said, f"a text of {size} characters that just fits: {said}"
+        texts.append(size)
+    before = page.evaluate(MEMORY)
+    expect(before["depth"], len(texts) + 2, "the texts and the numbers")
+    print(f"      texts of {texts} characters, {before['free']} nibbles left", flush=True)
+    refused(page, paste(page, "123"), before, "a number without room")
+    refused(page, load(page, b"x"), before, "a file without room")
+    for _ in texts:
+        drop(page)
     ask(page, "mem")
     paste(page, "123")
     expect(value(page), "123", "the number with room")
@@ -175,7 +184,7 @@ def case_busy(tabs):
     page.evaluate("async () => { globalThis.words = 'abc'; $('status').textContent = ''; await $('b-paste').onclick(); }")
     said = page.evaluate("$('status').textContent")
     still(page)
-    expect(said, "The emulator is busy.", "the page's message")
+    expect(said, "Nothing was pasted because the calculator is busy. Try again when it has finished.", "the page's message")
     whole(page, "after the program")
 
 

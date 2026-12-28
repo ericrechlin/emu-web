@@ -1929,6 +1929,9 @@ const PRINTER_MODELS = new Set([
   "17B", "17BII", "19BII", "27S", "28C", "28S", "42S",
   "38G", "39G", "39g+", "39gs", "48SX", "48G", "48GX", "48gII", "49g+", "50g",
 ]);
+// A text goes to the engine over its stack of 256 KB (STACK_KB in the Makefile). A longer
+// one stopped the page. A quarter stays for the engine; tools/test_paste_result.py compares.
+const PASTE_LIMIT = 192 * 1024;
 // The calculators the cores cannot paste into: Emu42 has no paste for the
 // business models, and on the 38G it does nothing; the 38G's stack cannot be
 // copied either.
@@ -5047,16 +5050,28 @@ async function isHpObject(file) {
     ((EMU === "emu28" || LITE?.model === "28S") && signature === "HPHP28-");
 }
 
+// Nibbles as the processor sees them, also while the Debugger shows another memory.
+function readNibbles(address, count) {
+  const view = LITE ? 0 : JSON.parse(Mod.UTF8ToString(Mod._emuMemDescribe())).current;
+  if (view) Mod._emuMemSetMap(0);
+  const nibbles = cc("emuMemRead", "string", ["number", "number"], [address, count]);
+  if (view) Mod._emuMemSetMap(view);
+  return nibbles;
+}
+const readPointer = address => parseInt([...readNibbles(address, 5)].reverse().join(""), 16);
+
+// The cores take an object only while the calculator rests, and wait this long for it.
+const calculatorRests = async () => {
+  const gen = loadGen;
+  return await waitUntil(() => gen !== loadGen || !C.docAvail() || Mod._emuIsAsleep(), 1500) && gen === loadGen && C.docAvail();
+};
+
 // When an object does not fit, the Emu28+ core tidies up the HP-28C's memory itself and
 // puts only a part of it back: the stack is lost. So the page looks for the room first.
 // Every character becomes one byte, and a number is never larger than a complex one.
-async function roomOn28C(bytes) {
+function roomOn28C(bytes) {
   if (EMU !== "emu28") return true;
-  const gen = loadGen;
-  if (!await waitUntil(() => gen !== loadGen || !C.docAvail() || Mod._emuIsAsleep(), 1500)) { status("The emulator is busy.", true); return false; }
-  if (gen !== loadGen || !C.docAvail()) return false;
-  const pointer = address => parseInt([...cc("emuMemRead", "string", ["number", "number"], [address, 5])].reverse().join(""), 16);
-  const used = pointer(0x4F05F), free = pointer(0x4F064) - used;      // RSKTOP, DSKTOP
+  const used = readPointer(0x4F05F), free = readPointer(0x4F064) - used;      // RSKTOP, DSKTOP
   // The link and the stack entry, and 200 nibbles for the calculator.
   if (used && free >= Math.max(2 * bytes + 10, 37) + 6 + 5 + 200) return true;
   status("There isn’t enough free memory. The stack is unchanged. Run MEM, which makes the calculator free unused memory, then try again.", true);
@@ -5068,7 +5083,11 @@ async function loadObject(file) {
   if (file.size > 4 * 1024 * 1024) { status("object file too large", true); return false; }
   const generation = loadGen;
   const bytes = new Uint8Array(await file.arrayBuffer());
-  if (generation !== loadGen || !C.docAvail() || !await roomOn28C(bytes.length)) return false;
+  if (generation !== loadGen || !C.docAvail()) return false;
+  if (EMU === "emu28") {
+    if (!await calculatorRests()) { if (generation === loadGen) status("The emulator is busy.", true); return false; }
+    if (!roomOn28C(bytes.length)) return false;
+  }
   const path = "/tmp/load-object";
   Mod.FS.writeFile(path, bytes);
   status(`loading ${file.name}…`);
@@ -7151,6 +7170,44 @@ function wireUI() {
            (earlier ? `. The earlier saved state is kept as ${earlier}: download it in Settings.` : ""));
   };
 
+  // The text of the calculator's Copy, or null.
+  const copyStack = async () => {
+    lastCopied = null;
+    cc("emuStackCopy", null, [], []);
+    for (let i = 0; i < 50 && lastCopied === null; i++) await new Promise(r => setTimeout(r, 20));
+    return lastCopied;
+  };
+  // What a paste changes: the place and the start of the object in level 1 or X, and the
+  // stack's size. null: this calculator keeps numbers in registers, there only Copy tells.
+  const pasteMark = () => {
+    const model = C.model(), at = EMU === "emu28" ? [0x4F064, 0x4F069]
+      : EMU === "emu48" ? (model === "S" ? [0x70579, 0x7057E] : [0x806F8, 0x806FD])
+        : model === "O" ? [0xC0064, 0xC0069] : model === "D" ? [0x500F4] : null;      // HP-28S, HP-42S
+    if (!at) return null;
+    const pointers = at.map(readPointer), object = at.length > 1 ? readPointer(pointers[0]) : pointers[0];
+    return [...pointers, object, readNibbles(object, 21)].join();
+  };
+  const sameNumber = (one, other) => {
+    const read = text => [text.replace(/,/g, ""), text.replace(/\./g, "").replace(",", ".")]
+      .map(form => form.replace(/−/g, "-").replace(/\s/g, "")).filter(Boolean).map(Number);
+    return read(one).some(a => read(other).some(b => Math.abs(a - b) <= 1e-11 * Math.abs(b)));
+  };
+  // The cores do not say whether they took the text. True, false, or null after their own message.
+  const pasteObject = async (text) => {
+    const gen = loadGen, told = alerts, before = pasteMark(), value = before === null && await copyStack();
+    if (gen !== loadGen || (before === null && !await calculatorRests())) return null;
+    cc("emuSetPasteText", null, ["string"], [text]);
+    calculatorChanged();
+    cc("emuStackPaste", null, [], []);
+    let rests = 0;      // a second of rest: the core is done, also after it had to switch the calculator on
+    const taken = () => before !== null && pasteMark() !== before;
+    await waitUntil(() => gen !== loadGen || alerts !== told || taken() || (rests = Mod._emuIsAsleep() ? rests + 1 : 0) > 20, 10000);
+    if (gen !== loadGen || alerts !== told) return null;
+    if (before !== null) return taken();
+    const now = await copyStack();
+    return gen === loadGen ? now !== value || sameNumber(text, now || "") : null;
+  };
+
   // Copy and Paste use the clipboard directly. The
   // Clipboard API exists only in secure contexts (https, localhost). On plain
   // http, Copy still works through the copy command (allowed from a click),
@@ -7160,10 +7217,7 @@ function wireUI() {
     const what = HAS_PORTS ? "display" : LITE?.copyValue ? "value" : "stack";
     if (!C.docAvail()) { status("no calculator running", true); return; }
     if (Mod._emuDebuggerHolds()) return;       // says why, as do the others
-    lastCopied = null;
-    cc("emuStackCopy", null, [], []);
-    for (let i = 0; i < 50 && lastCopied === null; i++) await new Promise(r => setTimeout(r, 20));
-    if (!lastCopied) { status(`${what} copy returned nothing`, true); return; }
+    if (!await copyStack()) { status(`${what} copy returned nothing`, true); return; }
     const how = await copyText(lastCopied);
     if (how) { status(`${what} copied to the clipboard`); $("b-copy").dataset.copiedVia = how; return; }
     status("the browser blocked the clipboard — copy the text from this dialog", true);
@@ -7171,7 +7225,7 @@ function wireUI() {
   };
   $("b-paste").textContent = DIRECT_PASTE ? "Paste" : "Paste…";
   $("b-paste").title = PASTE_TITLE;
-  let pastingDigits = false;
+  let pastingDigits = false, pastingObject = false;
   $("b-paste").onclick = async () => {
     if (emulatorSwitchPending) return;
     if (typing39) { typing39.stop = true; return; }
@@ -7203,10 +7257,24 @@ function wireUI() {
     } else {
       // A C string ends at NUL. Isolated surrogates can swallow the next character in the UTF-8 encoder.
       text = text.replace(/[\u0000\ud800-\udfff]/gu, "?");
-      if (!await roomOn28C([...text].length)) return;
-      cc("emuSetPasteText", null, ["string"], [text]);
-      calculatorChanged();
-      cc("emuStackPaste", null, [], []);
+      if (new TextEncoder().encode(text).length > PASTE_LIMIT) {
+        status("The text is too long. Nothing was pasted.", true);
+        return;
+      }
+      if (pastingObject) return;
+      pastingObject = true;
+      try {
+        if (!await calculatorRests()) {
+          if (gen === loadGen) status("Nothing was pasted because the calculator is busy. Try again when it has finished.", true);
+          return;
+        }
+        if (!roomOn28C([...text].length)) return;
+        const taken = await pasteObject(text);
+        if (taken === false) status("Nothing was pasted. The calculator can’t take the contents of the clipboard at the moment.", true);
+        if (!taken) return;
+      } finally {
+        pastingObject = false;
+      }
     }
     if (alerts !== before) return;   // the calculator did not take it, and its message stands
     // Clipboard paste has no key-up event. Commit the Lite session before

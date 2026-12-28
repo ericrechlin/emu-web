@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Paste says what happened: pasted only when the text has arrived, and a text of any length leaves the page alive.
+GPL-2.0-or-later.
+
+    python3 tools/test_paste_result.py http://127.0.0.1:8000/ [--browser firefox] [--models 48gx ...]
+    python3 tools/test_paste_result.py --lite PACKAGE
+
+The cores do not tell the page whether they took a text. The page compares the stack before and after,
+on the calculators with registers the value of X. A text goes to the engine over its stack: the longest
+one that the page lets through must be handed over safely, and a longer one is refused.
+"""
+import argparse
+import re
+import sys
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+from browser_helpers import finish_memory_recovery, stack_x
+from lite_pages import lite_pages
+from test_two_tabs_card import asleep
+
+ROOT = Path(__file__).resolve().parent.parent
+NOTHING = "Nothing was pasted. The calculator can’t take the contents of the clipboard at the moment."
+TOO_LONG = "The text is too long. Nothing was pasted."
+DONE = ("pasted into stack", "value pasted into calculator")
+# model: a text that it cannot take. More than its memory, or no number for a calculator without texts.
+MODELS = {"28c": None, "28s": "x" * 100000, "42s": None, "48sx": "x" * 150000, "48gx": "x" * 150000, "50g": None,
+          "10b": "abc", "20s": "abc", "22s": "abc", "32s": "abc", "32sii": "abc"}
+CLIPBOARD = """() => { globalThis.prompt = () => globalThis.words;
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { readText: async () => globalThis.words, writeText: async () => {} } }); }"""
+
+
+def limit():
+    """The page's limit, and that it is three quarters of the engines' stack."""
+    a, b = re.search(r"const PASTE_LIMIT = (\d+) \* (\d+);", (ROOT / "web/app.js").read_text()).groups()
+    stack = int(re.search(r"^STACK_KB = (\d+)$", (ROOT / "Makefile").read_text(), re.M)[1]) * 1024
+    assert int(a) * int(b) * 4 == stack * 3, f"the limit is {int(a) * int(b)}, the stack has {stack}"
+    return int(a) * int(b)
+
+
+def paste(page, words, times=1):
+    said = page.evaluate("""async ([words, times]) => { globalThis.words = words.repeat(times); $('status').textContent = ''; await $('b-paste').onclick();
+        return $('status').textContent; }""", [words, times])
+    asleep(page)
+    return said
+
+
+def number(text):
+    last = (text or "").replace("\r", "").split("\n")[-1].split(":")[-1].strip()
+    return float(last.replace(",", "")) if re.fullmatch(r"[-0-9.,E]+", last) else last
+
+
+def expect(got, wanted, what):
+    assert got == wanted, f"{what}: {got!r}, not {wanted!r}"
+
+
+def check(browser, address, model, lite):
+    ctx = browser.new_context(viewport=dict(width=1200, height=900))
+    page, errors = ctx.new_page(), []
+    page.on("pageerror", lambda error: errors.append(str(error)[:200]))
+    page.on("crash", lambda: errors.append("the page crashed"))
+    page.goto(f"{address}/{model}.html" if lite else f"{address}#{model}", wait_until="domcontentloaded")
+    page.wait_for_function("() => { try { return globalThis.__emuwebReady && C.docAvail(); } catch { return false; } }", timeout=120000)
+    page.wait_for_timeout(1500)
+    page.evaluate(CLIPBOARD)
+    if model in ("48sx", "48gx", "50g"):
+        finish_memory_recovery(page)
+    else:
+        page.locator("#screen").focus()
+        page.keyboard.press("Escape", delay=150)
+        page.wait_for_timeout(1200)
+    asleep(page)
+    for words in ("123", "123", "-4.5"):        # the same number twice has arrived twice
+        assert paste(page, words) in DONE, f"{words}: {page.evaluate('$(`status`).textContent')!r}"
+        expect(number(stack_x(page)), float(words), f"{words} pasted")
+    if MODELS[model]:
+        expect(paste(page, MODELS[model]), NOTHING, "a text that the calculator cannot take")
+        expect(number(stack_x(page)), -4.5, "the value after it")
+    longest = limit()
+    for words, times in (("x", longest + 1), ("≤", longest // 3 + 1), ("x", 1000000)):
+        expect(paste(page, words, times), TOO_LONG, f"{times} times {words}")
+        expect(number(stack_x(page)), -4.5, f"the value after {times} times {words}")
+    for words, times in (("x", longest), ("≤", longest // 3)):
+        said, x = paste(page, words, times), stack_x(page) or ""
+        print(f"      {model}, {times} times {words}: {said!r}, copied {len(x)} characters", flush=True)
+        if said in DONE:
+            assert words in x and (model == "42s" or x.count(words) == times), f"{times} times {words} pasted: {x.count(words)} arrived"
+        else:
+            assert "Nothing was pasted" in said or "There isn’t enough free memory" in said, f"{times} times {words}: {said!r}"
+            expect(number(x), -4.5, f"the value after {times} times {words}")
+            continue
+        assert paste(page, "-4.5") in DONE
+    if not lite:
+        # The Debugger shows another memory: Paste reads the right one, and the view stays.
+        page.evaluate("Mod._emuMemSetMap(1)")
+        assert paste(page, "67") in DONE, f"with another memory view: {page.evaluate('$(`status`).textContent')!r}"
+        expect(number(stack_x(page)), 67.0, "pasted with another memory view")
+        expect(page.evaluate("JSON.parse(Mod.UTF8ToString(Mod._emuMemDescribe())).current"), 1, "the Debugger's memory view")
+    assert not errors, f"page errors: {errors}"
+    ctx.close()
+
+
+def run(args, address):
+    failed = 0
+    with sync_playwright() as playwright, getattr(playwright, args.browser).launch() as browser:
+        for model in args.models:
+            try:
+                check(browser, address, model, bool(args.lite))
+                print(f"PASS {model}", flush=True)
+            except Exception as error:
+                failed += 1
+                print(f"FAIL {model}: {(str(error).splitlines() or [repr(error)])[0][:300]}", flush=True)
+                for ctx in browser.contexts:
+                    ctx.close()
+    print(f"{len(args.models) - failed} passed, {failed} failed, {args.browser}{', Lite' if args.lite else ''}", flush=True)
+    return failed
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("base", nargs="?")
+    parser.add_argument("--lite", type=Path)
+    parser.add_argument("--browser", default="chromium", choices=("chromium", "firefox"))
+    parser.add_argument("--models", nargs="+", default=list(MODELS), choices=list(MODELS))
+    args = parser.parse_args()
+    if bool(args.base) == bool(args.lite):
+        parser.error("give an address or --lite PACKAGE")
+    limit()
+    if args.lite:
+        with lite_pages(args.lite) as folder:
+            return run(args, folder.as_uri())
+    return run(args, args.base.rstrip("/") + "/")
+
+
+if __name__ == "__main__":
+    sys.exit(1 if main() else 0)
