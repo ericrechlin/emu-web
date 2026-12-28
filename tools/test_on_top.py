@@ -432,7 +432,7 @@ def lite_kept(context, folder, name):
 
 
 # The calculator's area: its room, the face, the bars it shows, and how far the face reaches past each edge at both ends.
-AREA = """() => { const p = $('calc-pane') || surface.document.querySelector('main'), s = surface.getComputedStyle(p);
+AREA = """() => { const p = LITE ? surface.document.querySelector('main') : $('calc-pane'), s = surface.getComputedStyle(p);
   const a = p.getBoundingClientRect(), f = canvas.getBoundingClientRect();
   const across = s.overflowX !== 'hidden' && p.scrollWidth > p.clientWidth, down = s.overflowY !== 'hidden' && p.scrollHeight > p.clientHeight;
   const bar = [p.offsetWidth - p.clientWidth, p.offsetHeight - p.clientHeight], place = [Math.round(p.scrollLeft), Math.round(p.scrollTop)];
