@@ -29,7 +29,7 @@ HOOK = """(() => {
   const open = IDBFactory.prototype.open, held = [];
   globalThis.heldOpens = held;
   globalThis.realOpen = name => open.call(indexedDB, name);
-  try { globalThis.silent = localStorage.getItem("test-silent") === "1"; } catch { globalThis.silent = false; }
+  globalThis.silent ??= false;
   globalThis.answer = () => { globalThis.silent = false; held.splice(0).forEach(go => go()); };
   IDBFactory.prototype.open = function (...args) {
     if (!globalThis.silent || !String(args[0]).endsWith("/persist")) return open.apply(this, args);
@@ -65,10 +65,16 @@ FILES = """async () => { const out = {};
     return out; }"""
 
 
+def next_visits(page, silent):
+    """From the next visit on the storage is silent, or answers. Not by a setting of the page: a file that Chromium
+    loads in another process may not see one yet. The scripts may run in any order, the last one written counts."""
+    page.turns = getattr(page, "turns", 0) + 1
+    page.add_init_script("if (!(globalThis.silentTurn > %d)) { globalThis.silentTurn = %d; globalThis.silent = %s; }" % (page.turns, page.turns, "true" if silent else "false"))
+
+
 def silent_start(page):
     """The message comes, no calculator runs, and what is stored stays as it is."""
-    page.evaluate("localStorage.setItem('test-silent', '1')")
-    page.wait_for_timeout(1500)     # a page of a file, loaded at once in another process, may not see it yet
+    next_visits(page, True)
     page.reload(wait_until="domcontentloaded")
     assert page.evaluate("globalThis.silent"), "VOID: the storage is not silent"
     wait_condition(page, RINGS, timeout=10000)
@@ -89,8 +95,7 @@ def said(page, before):
 
 
 def again(page):
-    page.evaluate("localStorage.removeItem('test-silent')")
-    page.wait_for_timeout(1500)     # a page of a file, loaded at once in another process, may not see it yet
+    next_visits(page, False)
     with page.expect_navigation(wait_until="domcontentloaded"):
         page.locator("#face-failed button", has_text="Try again").click(timeout=5000)
 
@@ -145,7 +150,7 @@ def run(browser, address, case):
         if case == "never":
             again(page)
         else:
-            page.evaluate("() => { localStorage.removeItem('test-silent'); answer(); }")
+            page.evaluate("answer()")
     back(page, "123")
     assert not errors, f"page errors: {errors}"
     ctx.close()
