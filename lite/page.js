@@ -668,19 +668,22 @@
     }));
   }
 
+  let paneParked = false;
   function openPane(open) {
     pane.hidden = !open;
     stackLink.setAttribute("aria-expanded", String(open));
     if (body.ownerDocument === document) remember("stack", open ? "1" : "0");
-    if (open) refreshTools();
+    if (open && !paneParked) refreshTools();
     body.ownerDocument.defaultView.requestAnimationFrame(fit);
   }
 
-  // On top starts with the calculator alone. The tab gets its panel back.
-  let paneParked;
+  // On top starts with the calculator alone. The tab gets its panel back as it was, and
+  // one opened there if a module was chosen in it: out of sight is not closed.
   function parkPane(away) {
     if (away) paneParked = !pane.hidden;
+    else if (!pane.hidden && [...pane.querySelectorAll("[data-port]")].some(list => list.value !== "keep")) paneParked = true;
     openPane(!away && paneParked);
+    if (!away) paneParked = false;
   }
   body.addEventListener("keydown", event => {
     // Only where the panel lies over the calculator; elsewhere Escape is the calculator's.
@@ -889,7 +892,7 @@
   }
 
   function refreshTools() {
-    if (!ready || pane.hidden) return;
+    if (!ready || (pane.hidden && !paneParked)) return;
     if (hasRegisterView) refreshStack();
     if (sdModel) renderSdCards();
     else if (ramCards) renderCards();

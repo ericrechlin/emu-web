@@ -5,6 +5,10 @@ GPL-2.0-or-later.
     python3 tools/test_on_top.py URL [--browser firefox]
     python3 tools/test_on_top.py --lite FOLDER [--browser firefox]
 
+Putting a panel away and bringing it back is neither closing nor opening it: an
+action that runs shows its result, and what was typed or chosen is still there.
+Text typed in the small window keeps that panel open in the tab.
+
 A normal window of the same site stands in for the browser's own small window.
 Chromium runs with the classic scrollbars that take room, as on Windows. A panel
 open in the tab must not come along, and must be back when the window closes. A
@@ -13,6 +17,7 @@ closes with its button and with Escape. At a zoom too big for the window the
 calculator's own area scrolls, also when its bar is dragged with the mouse.
 """
 import argparse
+import traceback
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -21,7 +26,15 @@ from browser_helpers import wait_condition
 
 READY = "() => globalThis.__emuwebReady && C.docAvail() && faceLoading.hidden && Mod._emuIsAsleep()"
 STAND_IN = """Object.defineProperty(window, 'documentPictureInPicture',
-  { value: { requestWindow: async () => window.open() } })"""
+  { value: { requestWindow: async () => window.open() } });
+Object.defineProperty(navigator, 'clipboard', { value: {
+  readText: async () => { throw new Error('refused'); }, writeText: async () => {} } });"""
+# attachDrive() waits for goOn(error).
+HOLD = """() => { const real = window.attachDrive;
+  window.attachDrive = async (...how) => { window.attachDrive = real;
+    const error = await new Promise(resolve => { window.goOn = resolve; });
+    if (error) throw new Error(error);
+    return real(...how); }; }"""
 # Every bar that is seen, and whether the document can be scrolled, over some frames. "inside" may have one.
 BARS = """inside => new Promise(done => {
   const w = surface, d = w.document, seen = new Set(), end = performance.now() + 700;
@@ -255,6 +268,168 @@ def lite(context, folder, name):
     check(not errors, f"{name}: no page errors {errors[:3]}")
 
 
+def drives(page, child_of, name):
+    """An HP-71B disk being attached while its panel goes out of sight, first refused, then done."""
+    page.evaluate("""() => { Mod.FS.mkdirTree(HPIL_DIR); for (const n of ['A.DAT', 'B.DAT'])
+      Mod.FS.writeFile(`${HPIL_DIR}/${n}`, new Uint8Array(65536)); renderDrives(); }""")
+    for error in ("the disk is not readable", ""):
+        page.select_option("#drive-image-0", label="B.DAT")
+        page.select_option("#drive-image-1", label="B.DAT")   # chosen, but not attached
+        page.check("#drive-ro-1")
+        page.evaluate(HOLD)
+        page.click("#drive-attach-0")
+        wait_condition(page, "() => !!window.goOn")
+        child = child_of()
+        check(not page.evaluate(SHOWN), f"{name}: the panel is out of sight while the disk is attached")
+        page.evaluate("error => { goOn(error); delete window.goOn; }", error)
+        wait_condition(page, "() => !driveBusy")
+        back(page, child)
+        said, now = page.evaluate("[$('drive-message').textContent, $('drive-status-0').textContent]")
+        check(error in said if error else not said, f"{name}: the panel has the message {said!r}")
+        check(("B.DAT" in now) == (not error), f"{name}: the panel has the result {now!r}")
+        if error:
+            continue
+        # The end of an action builds the list anew. After that nothing may.
+        page.select_option("#drive-image-1", label="A.DAT")
+        page.check("#drive-ro-1")
+        chosen = "() => [$('drive-image-1').selectedOptions[0].text, $('drive-ro-1').checked]"
+        child = child_of()
+        child.click("#stack-link, #tabs [data-tab=stackfiles]")
+        page.wait_for_timeout(300)
+        inside = page.evaluate(chosen)
+        back(page, child)
+        check(inside == page.evaluate(chosen) == ["A.DAT", True], f"{name}: a disk chosen but not attached stays, {inside} {page.evaluate(chosen)}")
+
+
+def paste_text(page, child, name):
+    """Text typed into Paste, which opens when the browser refuses the clipboard."""
+    child.click("#b-paste")
+    child.wait_for_selector("#paste-text")
+    child.type("#paste-text", "12.5")
+    back(page, child)
+    text = page.locator("#paste-text")
+    check(text.is_visible() and text.input_value() == "12.5", f"{name}: Paste is open in the tab with the text typed")
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(300)
+
+
+def website_kept(context, base, name):
+    page = context.new_page()
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)[:200]))
+    size, button = (390, 610), '#tabs [data-tab="{}"]'.format
+    page.goto(base.rstrip("/") + "/#71b")
+    wait_condition(page, READY, timeout=120000)
+    if page.evaluate(SHOWN) != ["stackfiles"]:
+        page.click(button("stackfiles"))
+    drives(page, lambda: float_window(page, size), f"{name} 71b")
+    page.click(button("stackfiles"))
+
+    fields = ("reg-d0", "mem-addr", "mem-write-text", "bp-add-text")
+    values = "ids => ids.map(id => $(id).value)"
+    typed = ["1234A", "2F400", "ABC", "0BEEF"]
+
+    def write(where):
+        for field, value in zip(fields, typed):
+            where.fill(f"#{field}", value)
+
+    page.click(button("debugger"))
+    page.wait_for_timeout(500)
+    write(page)
+    page.evaluate("dbgTop = 0x1000")
+    child = float_window(page, size)
+    child.click(button("debugger"))
+    page.wait_for_timeout(400)
+    check(page.evaluate(values, fields) == typed, f"{name}: typed text shows in the small window {page.evaluate(values, fields)}")
+    child.click(button("keyboard"))
+    page.wait_for_timeout(300)
+    back(page, child)
+    check(page.evaluate(SHOWN) == ["debugger"] and page.evaluate(values, fields) == typed and page.evaluate("dbgTop") == 0x1000,
+          f"{name}: typed text and the place in the listing are there again {page.evaluate(values, fields)}")
+    page.click("#register-apply")
+    page.wait_for_timeout(300)
+    check(page.evaluate("JSON.parse(Mod.UTF8ToString(Mod._emuDbgDescribe())) && new Uint32Array(Mod.HEAPU8.buffer, Mod._emuDbgRegs(), 178)[1]") == 0x1234A,
+          f"{name}: Apply writes what was typed")
+    page.click(button("debugger"))   # a real close
+    page.evaluate("cc('emuDbgSetReg', 'number', ['number', 'number'], [1, 0x54321])")
+    page.click(button("debugger"))
+    page.wait_for_timeout(400)
+    check(page.evaluate("$('reg-d0').value") == "54321", f"{name}: after a real close the fields show the calculator's values")
+    page.click(button("debugger"))
+
+    # Typed in the small window, with none open in the tab.
+    child = float_window(page, size)
+    child.click(button("debugger"))
+    page.wait_for_timeout(400)
+    write(child)
+    child.click(button("keyboard"))   # takes its place, and is not kept
+    page.wait_for_timeout(300)
+    back(page, child)
+    check(page.evaluate(SHOWN) == ["debugger"] and page.evaluate(values, fields) == typed,
+          f"{name}: the panel with text typed in the small window stays open {page.evaluate(SHOWN)} {page.evaluate(values, fields)}")
+    # A new calculator while the panel is out of sight: its registers, not the old ones.
+    child = float_window(page, size)
+    page.evaluate("async () => { await newCalculator(currentModel); }")
+    wait_condition(page, READY, timeout=60000)
+    back(page, child)
+    page.wait_for_timeout(500)
+    check(page.evaluate("$('reg-d0').value") != "1234A" and page.evaluate("dbgTop") is None, f"{name}: a new calculator renews the panel")
+    page.click(button("debugger"))
+    check(not page.evaluate(SHOWN), f"{name}: all closed again")
+
+    # Paper printed while the panel is out of sight.
+    page.goto(base.rstrip("/") + "/#42s")
+    page.reload()
+    wait_condition(page, READY, timeout=120000)
+    if page.evaluate(SHOWN) != ["printer"]:
+        page.click(button("printer"))
+    page.uncheck("#real-printer")
+    page.wait_for_timeout(500)
+    paper = "() => $('paper-holder').querySelector('canvas').height"
+    before = page.evaluate(paper)
+    child = float_window(page, size)
+    page.evaluate("() => { printer.writeBytes(new TextEncoder().encode('ONE\nTWO\nTHREE\n')); printerInkDirty = true; }")
+    back(page, child)
+    page.wait_for_timeout(300)
+    check(page.evaluate(paper) > before, f"{name}: the paper has what was printed meanwhile ({before}, {page.evaluate(paper)})")
+    page.click(button("printer"))
+    child = float_window(page, size)
+    child.click(button("stackfiles"))
+    paste_text(page, child, f"{name} 42s")
+    check(not errors, f"{name}: no page errors {errors[:3]}")
+
+
+def lite_kept(context, folder, name):
+    page = context.new_page()
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)[:200]))
+    page.goto((folder / "71b.html").resolve().as_uri())
+    wait_condition(page, READY, timeout=120000)
+    page.click("#stack-link")
+    drives(page, lambda: float_window(page, (390, 610)), f"{name} 71b")
+    chosen = "() => $('port-table').querySelector('[data-port=\"5\"]').value"
+    port = '#port-table [data-port="5"]'
+    page.select_option(port, "ram")
+    child = float_window(page, (390, 610))
+    child.click("#stack-link")
+    inside = page.evaluate(chosen)
+    child.click("#stack-link")
+    back(page, child)
+    check(inside == page.evaluate(chosen) == "ram", f"{name}: a module chosen but not applied stays ({inside}, {page.evaluate(chosen)})")
+    page.click("#stack-link")
+    child = float_window(page, (390, 610))
+    child.click("#stack-link")
+    child.select_option(port, "ram")
+    back(page, child)
+    check(page.evaluate(SHOWN) == ["stack"] and page.evaluate(chosen) == "ram", f"{name}: a module chosen in the small window keeps the panel open")
+    page.goto((folder / "42s.html").resolve().as_uri())
+    wait_condition(page, READY, timeout=120000)
+    child = float_window(page, (390, 610))
+    child.click("#stack-link")
+    paste_text(page, child, f"{name} 42s")
+    check(not errors, f"{name}: no page errors {errors[:3]}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("url", nargs="?")
@@ -266,16 +441,21 @@ def main():
     classic = arguments.browser == "chromium"
     with sync_playwright() as playwright:
         browser = getattr(playwright, arguments.browser).launch(**({"ignore_default_args": ["--hide-scrollbars"]} if classic else {}))
-        context = browser.new_context(viewport={"width": 1280, "height": 900})
-        context.set_default_timeout(30000)
-        context.add_init_script(STAND_IN)
-        try:
-            if arguments.lite:
-                lite(context, arguments.lite, f"{arguments.browser} Lite")
-            else:
-                website(context, arguments.url, arguments.browser, classic)
-        except Exception as error:
-            check(False, f"{arguments.browser}: {type(error).__name__} {str(error).splitlines()[0][:250]}")
+        for part in ((lite, lite_kept) if arguments.lite else (website, website_kept)):
+            context = browser.new_context(viewport={"width": 1280, "height": 900})
+            context.set_default_timeout(30000)
+            context.add_init_script(STAND_IN)
+            try:
+                if arguments.lite:
+                    part(context, arguments.lite, f"{arguments.browser} Lite")
+                elif part is website:
+                    part(context, arguments.url, arguments.browser, classic)
+                else:
+                    part(context, arguments.url, arguments.browser)
+            except Exception as error:
+                line = [f.lineno for f in traceback.extract_tb(error.__traceback__) if f.filename == __file__][-1]
+                check(False, f"{part.__name__}: {type(error).__name__} {str(error).splitlines()[0][:250]} (line {line})")
+            context.close()
         browser.close()
     print(f"{passed} passed, {failures} failed, {arguments.browser}{', Lite' if arguments.lite else ''}")
     return 1 if failures else 0

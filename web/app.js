@@ -6257,6 +6257,7 @@ let keyboardNeed = 0;          // the width the keyboard table takes
 const panelBoxes = new Map();   // name -> its <section>
 let openPanels = [];            // names, oldest first, also those this model hides
 let parkedPanels = null;        // the tab's, while the calculator is in the On top window
+const putAway = new Map();      // name -> loadGen: out of sight, but not closed
 
 const narrowPage = () => surface.matchMedia("(max-width: 719px)").matches;
 const calculatorRoom = () => Math.max(360, surface.innerWidth * 0.3);
@@ -6273,6 +6274,19 @@ function panelWidth(name) {
     width = Math.max(width, (parseFloat(pane.style.getPropertyValue("--printer-width")) || 0) + 54);
   return Math.max(PANEL_MIN, Math.min(width, surface.innerWidth - calculatorRoom()));
 }
+const hasDraft = (name) => !!panelBoxes.get(name).querySelector("[data-draft]");
+// BEGIN HOSTED ONLY
+// Text fields of the Internal debugger, and the buttons that use or replace what was typed there.
+const DRAFTS = {
+  "#reg-pc, #reg-d0, #reg-d1, #reg-p": "#register-apply, #dbg-run, #dbg-step, #dbg-over, #dbg-out",
+  "#mem-addr, #mem-len": "#mem-read, #mem-write, #mem-pc",
+  "#mem-write-text": "#mem-write",
+  "#bp-add-text": "#bp-add",
+};
+function forgetDrafts(name, fields = "input") {
+  for (const field of panelBoxes.get(name)?.querySelectorAll(fields) || []) delete field.dataset.draft;
+}
+// END HOSTED ONLY
 function buildPanel(name) {
   const box = document.createElement("section"), grip = document.createElement("div");
   const bar = document.createElement("div"), title = document.createElement("h2");
@@ -6298,13 +6312,16 @@ function buildPanel(name) {
   bar.append(title, close);
   box.append(grip, bar, body);
   wireGrip(name, grip);
-  // A typed register or memory value not yet written keeps the panel open.
+  // BEGIN HOSTED ONLY
+  // Typed text that was not used yet stays, and keeps the panel open.
   box.addEventListener("input", (event) => {
-    if (event.target.matches("#reg-pc, #reg-d0, #reg-d1, #reg-p, #mem-write-text")) box.dataset.unapplied = "1";
+    if (Object.keys(DRAFTS).some((fields) => event.target.matches(fields))) event.target.dataset.draft = "1";
   });
-  box.addEventListener("click", (event) => {
-    if (event.target.closest("#register-apply, #mem-write")) delete box.dataset.unapplied;
-  });
+  box.addEventListener("click", (event) => {   // before the button's own handler
+    for (const [fields, buttons] of Object.entries(DRAFTS))
+      if (event.target.closest(buttons)) forgetDrafts(name, fields);
+  }, true);
+  // END HOSTED ONLY
   $("side-pane").append(box);
   panelBoxes.set(name, box);
 }
@@ -6342,13 +6359,17 @@ function wireGrip(name, grip) {
 const panelOver = () => surface !== window && narrowPage();
 // Close the oldest panels until the calculator has its room; one always stays.
 function fitPanels() {
-  if (panelOver()) openPanels = visiblePanels().slice(-1);
+  if (panelOver()) {
+    const [last, ...others] = visiblePanels().reverse();
+    for (const name of others) putAway.set(name, loadGen);
+    openPanels = last ? [last] : [];
+  }
   if (narrowPage()) return;
   for (;;) {
     const shown = visiblePanels();
     const total = shown.reduce((sum, name) => sum + panelWidth(name), 0);
     if (shown.length < 2 || total <= surface.innerWidth - calculatorRoom()) return;
-    const oldest = shown.slice(0, -1).find((name) => !panelBoxes.get(name).dataset.unapplied);
+    const oldest = shown.slice(0, -1).find((name) => !hasDraft(name));
     if (!oldest) return;
     openPanels = openPanels.filter((name) => name !== oldest);
   }
@@ -6376,16 +6397,36 @@ function renderPanels() {
   if (!LITE) drawKeyLabels();
 }
 // BEGIN HOSTED ONLY
-// The On top window opens with the calculator alone. The tab gets its panels back.
+// The On top window opens with the calculator alone. The tab gets its panels
+// back, and any other panel with text that was typed in the small window.
+// Out of sight is not closed: what runs goes on, and what was typed or chosen
+// is still there.
 function parkPanels(away) {
-  if (away) parkedPanels = openPanels;
-  openPanels = away ? [] : parkedPanels || openPanels;
-  if (!away) parkedPanels = null;
+  const open = visiblePanels();
+  for (const name of open) putAway.set(name, loadGen);
+  if (away) {
+    parkedPanels = openPanels;
+    openPanels = [];
+  } else {
+    openPanels = parkedPanels || openPanels;
+    for (const name of [...open, ...putAway.keys()])
+      if (!openPanels.includes(name) && hasDraft(name)) openPanels.push(name);
+    parkedPanels = null;
+  }
   fitPanels();
   renderPanels();
-  const last = visiblePanels().at(-1);
-  if (last) markActive(last);
-  refreshTab();
+  for (const name of visiblePanels()) { markActive(name); showPanel(name); }
+  if (!away) for (const name of putAway.keys()) if (!openPanels.includes(name)) putAway.delete(name);
+}
+// Bring the panel up to date. One that was only put away keeps its fields,
+// unless the calculator was changed meanwhile.
+function showPanel(name) {
+  const same = putAway.get(name) === loadGen;
+  putAway.delete(name);
+  if (!same || !Mod || !C.docAvail()) return refreshPanel(name);
+  if (name === "stackfiles") { if (HAS_LIF) updateDoslink(); }
+  else if (name === "debugger") refreshDebugger();
+  else refreshPanel(name);
 }
 // END HOSTED ONLY
 function rememberPanels() {
@@ -6405,10 +6446,17 @@ function openPanel(name, remember) {
   fitPanels();
   renderPanels();
   if (remember) rememberPanels();
-  refreshPanel(name);
+  if (LITE) refreshPanel(name);
+  // BEGIN HOSTED ONLY
+  else showPanel(name);
+  // END HOSTED ONLY
   if (added && remember && narrowPage()) panelBoxes.get(name).scrollIntoView({ block: "nearest" });
 }
 function closePanel(name, remember) {
+  putAway.delete(name);
+  // BEGIN HOSTED ONLY
+  forgetDrafts(name);
+  // END HOSTED ONLY
   openPanels = openPanels.filter((other) => other !== name);
   const last = visiblePanels().at(-1);
   if (last) markActive(last);
@@ -6455,7 +6503,13 @@ function refreshPanel(tab) {
     renderPaper();
   }
   if (!LITE && tab === "kmllog" && Mod) $("logtext").textContent = C.kmlLog() || "(empty)";
-  if (!LITE && tab === "debugger" && Mod && C.docAvail()) { dbgTop = null; refreshDebugger(); }
+  // BEGIN HOSTED ONLY
+  if (tab === "debugger" && Mod && C.docAvail()) {
+    dbgTop = null;
+    forgetDrafts(tab, Object.keys(DRAFTS)[0]);
+    refreshDebugger();
+  }
+  // END HOSTED ONLY
   if (!LITE && tab === "debugger" && Mod && C.docAvail()) refreshMemory(false);
   if ((tab === "hpil" || (!LITE && tab === "stackfiles")) && Mod && HAS_LIF) { renderDrives(); updateDoslink(); }
   if (tab === "largescreen" && Mod && terminalFace) syncLargeScreenTab();
@@ -6611,10 +6665,8 @@ function refreshDebugger() {
       `${u32[170] ? "dec" : "hex"}  debugger=${dbgStateText(u32[176])}${u32[177] ? " STOPPED" : ""}`,
   ];
   $("registers").textContent = lines.join("\n");
-  if (surface.document.activeElement !== $("reg-pc")) $("reg-pc").value = dbgHex(pc, 5);
-  if (surface.document.activeElement !== $("reg-d0")) $("reg-d0").value = dbgHex(d0, 5);
-  if (surface.document.activeElement !== $("reg-d1")) $("reg-d1").value = dbgHex(d1, 5);
-  if (surface.document.activeElement !== $("reg-p")) $("reg-p").value = dbgHex(p, 1);
+  for (const [id, value] of [["reg-pc", dbgHex(pc, 5)], ["reg-d0", dbgHex(d0, 5)], ["reg-d1", dbgHex(d1, 5)], ["reg-p", dbgHex(p, 1)]])
+    if (surface.document.activeElement !== $(id) && !$(id).dataset.draft) $(id).value = value;
   // Disassembly follows PC unless the viewer scrolled (dbgTop)
   $("disassembly").textContent = Mod.UTF8ToString(
     Mod._emuDbgDisasm(dbgTop == null ? pc : dbgTop, LITE ? 24 : linesIn("disassembly"), pc));
