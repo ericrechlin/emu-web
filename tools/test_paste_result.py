@@ -63,7 +63,9 @@ def value(page):
         print(f"      Copy gave nothing, the page says {page.evaluate("$('status').textContent")!r}", flush=True)
         page.wait_for_timeout(1500)
         asleep(page)
-    raise AssertionError("Copy gave nothing four times")
+    tops = "EMU === 'emu28' ? 0x4F064 : EMU === 'emu48' ? (C.model() === 'S' ? 0x70579 : 0x806F8) : 0xC0064"
+    levels, place = stack(page, page.evaluate(tops))
+    raise AssertionError(f"Copy gave nothing four times: {levels} levels, in level 1 {page.evaluate('at => readNibbles(at, 26)', place)} at {place:05X}")
 
 
 def stack(page, top):

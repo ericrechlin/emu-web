@@ -179,8 +179,9 @@ def case_full(tabs):
     for _ in texts:
         drop(page)
     ask(page, "mem")
-    paste(page, "123")
-    expect(value(page), "123", "the number with room")
+    room = page.evaluate(MEMORY)
+    said = paste(page, "123")
+    expect((value(page), "pasted into" in said), ("123", True), f"the number with room, {room}, {said!r}")
     drop(page)
     whole(page, "at the end")
 
