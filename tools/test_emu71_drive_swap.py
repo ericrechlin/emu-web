@@ -42,6 +42,7 @@ PREPARE = """async ([way, one, two]) => {
     HTMLInputElement.prototype.click = function () { if (this.id !== "f-drive") open.call(this); };
     click("drive-upload-0");
     HTMLInputElement.prototype.click = open;
+    await until(() => !driveBusy);
     const files = new DataTransfer();
     files.items.add(new File([new Uint8Array(Mod.FS.readFile(two))], "ONE.dat"));
     $("f-drive").files = files.files;
