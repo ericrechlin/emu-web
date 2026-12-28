@@ -7177,15 +7177,11 @@ function wireUI() {
     for (let i = 0; i < 50 && lastCopied === null; i++) await new Promise(r => setTimeout(r, 20));
     return lastCopied;
   };
-  // What a paste changes: the place and the start of the object in level 1 or X, and the
-  // stack's size. null: this calculator keeps numbers in registers, there only Copy tells.
-  const pasteMark = () => {
-    const model = C.model(), at = EMU === "emu28" ? [0x4F064, 0x4F069]
-      : EMU === "emu48" ? (model === "S" ? [0x70579, 0x7057E] : [0x806F8, 0x806FD])
-        : model === "O" ? [0xC0064, 0xC0069] : model === "D" ? [0x500F4] : null;      // HP-28S, HP-42S
-    if (!at) return null;
-    const pointers = at.map(readPointer), object = at.length > 1 ? readPointer(pointers[0]) : pointers[0];
-    return [...pointers, object, readNibbles(object, 21)].join();
+  // How many levels the stack has (times 5). An object can move without a paste: when a text does not
+  // fit, the core tidies up first. null: a calculator with registers or four levels, there Copy tells.
+  const stackDepth = () => {
+    const top = EMU === "emu28" ? 0x4F064 : EMU === "emu48" ? (C.model() === "S" ? 0x70579 : 0x806F8) : C.model() === "O" ? 0xC0064 : 0;      // O: HP-28S
+    return top ? readPointer(top + 5) - readPointer(top) : null;
   };
   // The numbers a text can mean, with a decimal point or a decimal comma.
   const numbersIn = text => [text.replace(/,/g, ""), text.replace(/\./g, "").replace(",", ".")]
@@ -7194,28 +7190,30 @@ function wireUI() {
   // certain, null after a message of the core or another calculator, else undefined: with four
   // levels the same number once more can leave everything as it was.
   const pasteObject = async (text) => {
-    const gen = loadGen, told = alerts, before = pasteMark(), value = before === null && await copyStack();
-    if (gen !== loadGen || (before === null && !await calculatorRests())) return null;
+    const gen = loadGen, told = alerts, before = stackDepth(), value = before === null ? await copyStack() : null;
+    if (gen !== loadGen || alerts !== told || (before === null && !await calculatorRests())) return null;
+    const texts = C.model() === "D";      // of these only the HP-42S takes texts and complex numbers
     // For a complex number the Emu42+ core calls the HP-28S's memory functions, which these ROMs do not have.
-    if (before === null && /^\s*\(/.test(text)) return false;
+    if (before === null && !texts && /^\s*\(/.test(text)) return false;
     cc("emuSetPasteText", null, ["string"], [text]);
     calculatorChanged();
     cc("emuStackPaste", null, [], []);
     let rests = 0;      // a second of rest: the core is done, also after it had to switch the calculator on
     const since = changedAt, touched = () => changedAt !== since;      // a key meanwhile can change the stack too
-    const taken = () => before !== null && pasteMark() !== before;
+    const taken = () => before !== null && stackDepth() !== before;
     await waitUntil(() => gen !== loadGen || alerts !== told || touched() || taken() || (rests = Mod._emuIsAsleep() ? rests + 1 : 0) > 20, 10000);
     if (gen !== loadGen || alerts !== told) return null;
     if (touched()) return undefined;
     if (taken()) return true;
     if (rests <= 20) return undefined;
-    if (before !== null && C.model() !== "D") return false;      // one more object always moves the stack's end
+    if (before !== null) return false;      // one more level is always seen
     const now = await copyStack();
     if (gen !== loadGen) return null;
     if (touched()) return undefined;
-    if (before === null && now !== value) return true;
-    const pasted = numbersIn(text), shown = numbersIn(now || "");
-    if (!pasted.length) return before === null ? false : undefined;      // no texts in registers
+    if (now === null) return undefined;
+    if (value !== null && now !== value) return true;
+    const pasted = numbersIn(text), shown = numbersIn(now);
+    if (!pasted.length) return texts ? undefined : false;
     return shown.length && !pasted.some(a => shown.some(b => Math.abs(a - b) <= 1e-9 * Math.abs(b))) ? false : undefined;
   };
 

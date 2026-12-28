@@ -6,8 +6,9 @@ GPL-2.0-or-later.
     python3 tools/test_paste_result.py --lite PACKAGE
 
 The cores do not tell the page whether they took a text. The page compares the stack before and after,
-on the calculators with registers the value of X, and says nothing when it cannot be certain. A text goes to the engine over its stack: the longest
-one that the page lets through must be handed over safely, and a longer one is refused.
+on the calculators with registers and on the HP-42S what Copy gives, and says nothing when it cannot be certain.
+A text goes to the engine over its stack: the longest one that the page lets through must be handed over safely,
+and a longer one is refused.
 """
 import argparse
 import re
@@ -30,6 +31,8 @@ MODELS = {"28c": None, "28s": "x" * 100000, "42s": None, "48sx": "x" * 150000, "
 REGISTERS = ("10b", "20s", "22s", "32s", "32sii")
 # What shows the number below X: DROP on the stacks that grow, by the page's keyboard.
 BELOW = {"28c": "drop", "28s": "drop"}
+# Where the pointer to the top of the stack is; the one to its end follows it.
+TOP = {"28s": 0xC0064, "48sx": 0x70579, "48gx": 0x806F8}
 CLIPBOARD = """() => { globalThis.prompt = () => globalThis.words;
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { readText: async () => globalThis.words, writeText: async () => {} } }); }"""
 
@@ -49,12 +52,34 @@ def paste(page, words, times=1):
     return said
 
 
+def value(page):
+    """What Copy gives. While the page saves the calculator, Copy can come back empty-handed: try again, and say so."""
+    for _ in range(4):
+        x = stack_x(page)
+        if x is not None:
+            return x
+        print(f"      Copy gave nothing, the page says {page.evaluate("$('status').textContent")!r}", flush=True)
+        page.wait_for_timeout(1500)
+        asleep(page)
+    raise AssertionError("Copy gave nothing four times")
+
+
+def stack(page, top):
+    """The number of levels, and where the object in level 1 is."""
+    return page.evaluate("top => { const at = readPointer(top); return [(readPointer(top + 5) - at) / 5 - 1, readPointer(at)]; }", top)
+
+
 def press(page, words):
     page.locator("#screen").focus()
     page.keyboard.type(words, delay=150)
     page.keyboard.press("Enter", delay=120)
     page.wait_for_timeout(800)
     asleep(page)
+
+
+def done(page, words):
+    said = paste(page, words)
+    assert said in DONE, f"{words} pasted: {said!r}, X is {value(page)!r}"
 
 
 def number(text):
@@ -85,28 +110,28 @@ def check(browser, address, model, lite):
     # The same number again and again: with four levels nothing changes in the end. Then the page may be silent, but never
     # say that nothing was pasted.
     said = [paste(page, "123") for _ in range(12)]
-    expect(number(stack_x(page)), 123.0, "123 pasted twelve times")
+    expect(number(value(page)), 123.0, "123 pasted twelve times")
     levels = model in ("28c", "28s", "48sx", "48gx", "50g")
     assert said[0] in DONE and all(one in DONE or (not levels and one == "") for one in said), f"the same number: {said}"
     print(f"      {model}: the same number twelve times, {said.count('')} times silent", flush=True)
-    assert paste(page, "-4.5") in DONE, f"-4.5: {page.evaluate('$(`status`).textContent')!r}"
-    expect(number(stack_x(page)), -4.5, "-4.5 pasted")
+    done(page, "-4.5")
+    expect(number(value(page)), -4.5, "-4.5 pasted")
     # Two quick clicks: both texts arrive, one after the other.
     page.evaluate("""async () => { const both = ["11", "-4.5"].map(words => { globalThis.words = words; return $('b-paste').onclick(); }); await Promise.all(both); }""")
     asleep(page)
-    expect(number(stack_x(page)), -4.5, "the second of two quick pastes")
+    expect(number(value(page)), -4.5, "the second of two quick pastes")
     if model in BELOW:
         press(page, BELOW[model])
-        expect(number(stack_x(page)), 11.0, "the first of two quick pastes")
-        assert paste(page, "-4.5") in DONE
+        expect(number(value(page)), 11.0, "the first of two quick pastes")
+        done(page, "-4.5")
     # The second of two quick pastes is refused: its message stays, and the first one has arrived.
     page.evaluate("""async long => { const both = ["22", "x".repeat(long)].map(words => { globalThis.words = words; return $('b-paste').onclick(); }); await Promise.all(both); }""", limit() + 1)
     asleep(page)
     expect(page.evaluate("$('status').textContent"), TOO_LONG, "the message after a text that is too long, clicked at once after another")
-    expect(number(stack_x(page)), 22.0, "the first of these two")
+    expect(number(value(page)), 22.0, "the first of these two")
     if model in REGISTERS:
         # A digit and a key while the page compares: the change of X is not the paste's.
-        assert paste(page, "123") in DONE
+        done(page, "123")
         page.evaluate("() => { globalThis.words = 'abc'; $('status').textContent = ''; globalThis.pasted = $('b-paste').onclick(); }")
         page.wait_for_function("() => $('status').textContent === ''")
         page.wait_for_timeout(700)
@@ -117,26 +142,48 @@ def check(browser, address, model, lite):
         said = page.evaluate("$('status').textContent")
         assert said in ("", NOTHING), f"abc, and 7 ENTER meanwhile: {said!r}"
         asleep(page)
-    assert paste(page, "-4.5") in DONE
+        # The number is still being typed: the core takes nothing until it is finished or cleared.
+        page.keyboard.press("Escape", delay=120)
+        page.wait_for_timeout(800)
+        asleep(page)
+    done(page, "-4.5")
     if model in REGISTERS:
         # No number for the calculator, though its digits are the ones in X.
-        assert paste(page, "123") in DONE
+        done(page, "123")
         said = paste(page, "1,2,3")
         assert said in ("", NOTHING), f"1,2,3 with 123 in X: {said!r}"
-        assert paste(page, "-4.5") in DONE
+        done(page, "-4.5")
+    if model in TOP:
+        # Something dropped lies below the number in level 1: the core tidies up for the long text and moves the number,
+        # and then there still is not enough memory. That is no paste.
+        done(page, "y" * 1000)
+        if model in BELOW:
+            press(page, BELOW[model])
+        else:
+            page.locator("#screen").focus()
+            page.keyboard.press("Backspace", delay=120)
+            page.wait_for_timeout(800)
+            asleep(page)
+        done(page, "-4.5")
+        levels, place = stack(page, TOP[model])
+        expect(paste(page, MODELS[model]), NOTHING, "a text that does not fit, with a dropped one in memory")
+        after = stack(page, TOP[model])
+        expect(after[0], levels, "the levels after it")
+        assert after[1] != place, f"the core did not move the number at {place:05X}: this test shows nothing"
+        expect(number(value(page)), -4.5, "the value after it")
     if MODELS[model]:
         expect(paste(page, MODELS[model]), NOTHING, "a text that the calculator cannot take")
-        expect(number(stack_x(page)), -4.5, "the value after it")
+        expect(number(value(page)), -4.5, "the value after it")
     if model in REGISTERS:
         # The core takes a pair in brackets for a complex number, which these calculators do not have.
         expect(paste(page, "(1,2)"), NOTHING, "a complex number")
-        expect(number(stack_x(page)), -4.5, "the value after a complex number")
+        expect(number(value(page)), -4.5, "the value after a complex number")
     longest = limit()
     for words, times in (("x", longest + 1), ("≤", longest // 3 + 1), ("x", 1000000)):
         expect(paste(page, words, times), TOO_LONG, f"{times} times {words}")
-        expect(number(stack_x(page)), -4.5, f"the value after {times} times {words}")
+        expect(number(value(page)), -4.5, f"the value after {times} times {words}")
     for words, times in (("x", longest), ("≤", longest // 3)):
-        said, x = paste(page, words, times), stack_x(page) or ""
+        said, x = paste(page, words, times), value(page)
         print(f"      {model}, {times} times {words}: {said!r}, copied {len(x)} characters", flush=True)
         if said in DONE:
             assert words in x and (model == "42s" or x.count(words) == times), f"{times} times {words} pasted: {x.count(words)} arrived"
@@ -144,12 +191,12 @@ def check(browser, address, model, lite):
             assert "Nothing was pasted" in said or "There isn’t enough free memory" in said, f"{times} times {words}: {said!r}"
             expect(number(x), -4.5, f"the value after {times} times {words}")
             continue
-        assert paste(page, "-4.5") in DONE
+        done(page, "-4.5")
     if not lite:
         # The Debugger shows another memory: Paste reads the right one, and the view stays.
         page.evaluate("Mod._emuMemSetMap(1)")
-        assert paste(page, "67") in DONE, f"with another memory view: {page.evaluate('$(`status`).textContent')!r}"
-        expect(number(stack_x(page)), 67.0, "pasted with another memory view")
+        done(page, "67")
+        expect(number(value(page)), 67.0, "pasted with another memory view")
         expect(page.evaluate("JSON.parse(Mod.UTF8ToString(Mod._emuMemDescribe())).current"), 1, "the Debugger's memory view")
     assert not errors, f"page errors: {errors}"
     ctx.close()
