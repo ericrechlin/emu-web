@@ -99,6 +99,25 @@ def check(browser, address, model, lite):
         press(page, BELOW[model])
         expect(number(stack_x(page)), 11.0, "the first of two quick pastes")
         assert paste(page, "-4.5") in DONE
+    # The second of two quick pastes is refused: its message stays, and the first one has arrived.
+    page.evaluate("""async long => { const both = ["22", "x".repeat(long)].map(words => { globalThis.words = words; return $('b-paste').onclick(); }); await Promise.all(both); }""", limit() + 1)
+    asleep(page)
+    expect(page.evaluate("$('status').textContent"), TOO_LONG, "the message after a text that is too long, clicked at once after another")
+    expect(number(stack_x(page)), 22.0, "the first of these two")
+    if model in REGISTERS:
+        # A digit and a key while the page compares: the change of X is not the paste's.
+        assert paste(page, "123") in DONE
+        page.evaluate("() => { globalThis.words = 'abc'; $('status').textContent = ''; globalThis.pasted = $('b-paste').onclick(); }")
+        page.wait_for_function("() => $('status').textContent === ''")
+        page.wait_for_timeout(700)
+        page.locator("#screen").focus()
+        page.keyboard.press("7", delay=90)
+        page.keyboard.press("Enter", delay=90)
+        page.evaluate("pasted")
+        said = page.evaluate("$('status').textContent")
+        assert said in ("", NOTHING), f"abc, and 7 ENTER meanwhile: {said!r}"
+        asleep(page)
+    assert paste(page, "-4.5") in DONE
     if model in REGISTERS:
         # No number for the calculator, though its digits are the ones in X.
         assert paste(page, "123") in DONE

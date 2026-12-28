@@ -7202,14 +7202,17 @@ function wireUI() {
     calculatorChanged();
     cc("emuStackPaste", null, [], []);
     let rests = 0;      // a second of rest: the core is done, also after it had to switch the calculator on
+    const since = changedAt, touched = () => changedAt !== since;      // a key meanwhile can change the stack too
     const taken = () => before !== null && pasteMark() !== before;
-    await waitUntil(() => gen !== loadGen || alerts !== told || taken() || (rests = Mod._emuIsAsleep() ? rests + 1 : 0) > 20, 10000);
+    await waitUntil(() => gen !== loadGen || alerts !== told || touched() || taken() || (rests = Mod._emuIsAsleep() ? rests + 1 : 0) > 20, 10000);
     if (gen !== loadGen || alerts !== told) return null;
+    if (touched()) return undefined;
     if (taken()) return true;
     if (rests <= 20) return undefined;
     if (before !== null && C.model() !== "D") return false;      // one more object always moves the stack's end
     const now = await copyStack();
     if (gen !== loadGen) return null;
+    if (touched()) return undefined;
     if (before === null && now !== value) return true;
     const pasted = numbersIn(text), shown = numbersIn(now || "");
     if (!pasted.length) return before === null ? false : undefined;      // no texts in registers
@@ -7265,28 +7268,27 @@ function wireUI() {
     } else {
       // A C string ends at NUL. Isolated surrogates can swallow the next character in the UTF-8 encoder.
       text = text.replace(/[\u0000\ud800-\udfff]/gu, "?");
-      if (new TextEncoder().encode(text).length > PASTE_LIMIT) {
-        status("The text is too long. Nothing was pasted.", true);
-        return;
-      }
-      // One after the other: a second click must not be lost, nor change what the first one compares.
+      // One after the other: a second click must not be lost, nor change what the first one
+      // compares, and its message is the one that stays.
       while (pastingObject) await pastingObject;
       if (gen !== loadGen || !C.docAvail()) return;
       let done;
       pastingObject = new Promise(resolve => { done = resolve; });
       before = alerts;
       try {
+        if (new TextEncoder().encode(text).length > PASTE_LIMIT) {
+          status("The text is too long. Nothing was pasted.", true);
+          return;
+        }
         if (!await calculatorRests()) {
           if (gen === loadGen) status("Nothing was pasted because the calculator is busy. Try again when it has finished.", true);
           return;
         }
         if (!roomOn28C([...text].length)) return;
+        status("");      // no message of an earlier paste stands when this one stays silent
         const taken = await pasteObject(text);
         if (taken === false) status("Nothing was pasted. The calculator can’t take the contents of the clipboard at the moment.", true);
-        if (taken === undefined) {
-          if (LITE && SESSIONS) await saveSession();
-          if (gen === loadGen) status("");
-        }
+        if (taken === undefined && LITE && SESSIONS) await saveSession();
         if (!taken) return;
       } finally {
         pastingObject = null;
