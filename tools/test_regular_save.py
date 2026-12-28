@@ -232,7 +232,18 @@ SUM = """const sum = async path => { const bytes = Mod.FS.readFile(path);
     return [bytes.length, [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map(b => b.toString(16).padStart(2, "0")).join("")]; };"""
 SAVED = "async () => { " + SUM + " return sum(sessionPath('48GX')); }"
 ASIDE = "async () => { " + SUM + " const names = Mod.FS.readdir('/persist/sessions').filter(name => name.includes('set-aside')); return Promise.all(names.map(async name => [name, await sum('/persist/sessions/' + name)])); }"
-NOTE = """() => writePref(RESUME_GUARD, JSON.stringify({ modelId: "48GX", t: Date.now(), owner: "gone" }))"""
+NOTE = """() => { const note = JSON.stringify({ modelId: "48GX", t: Date.now(), owner: "gone" });
+    writePref(RESUME_GUARD, note); return [`${PREF}:${RESUME_GUARD}`, note]; }"""
+
+
+def note_is_there(browser, key, note):
+    """A browser stores a page's settings when it likes, Chromium also later than eight seconds.
+    A file of the same site, without the calculator's code, puts the note there if the kill came first."""
+    page = browser.ctx.new_page()
+    page.goto(browser.base + "app.js")
+    kept = page.evaluate("""([key, note]) => { const kept = localStorage.getItem(key) === note; localStorage.setItem(key, note); return kept; }""", [key, note])
+    page.close()
+    return kept
 
 
 def asked(browser, _):
@@ -248,11 +259,12 @@ def asked(browser, _):
     stack, large = levels(page), page.evaluate(CARD_SUM)
     assert large[:2] == ["large.bin", 4096 * 2048], large
     for way in ("Resume anyway", "Start new"):
-        page.evaluate(NOTE)
-        page.wait_for_timeout(8000)     # stored before the kill
+        key, note = page.evaluate(NOTE)
+        page.wait_for_timeout(8000)
         old = page.evaluate(SAVED)
         browser.kill()
-        browser.tabs.answer = way
+        browser.tabs.reply = way
+        print(f"      {way}: the note was {'stored before the kill' if note_is_there(browser, key, note) else 'not yet stored at the kill, and was added'}", flush=True)
         page = browser.tabs.open("48gx")
         assert browser.tabs.asked == 1, f"{way}: the page did not ask"
         if way == "Resume anyway":
