@@ -168,6 +168,17 @@ def check(browser, address, model, lite):
                 x, y, z = page.evaluate("x => [x, x - 16, x - 32].map(at => readNibbles(at, 16))", X_AT[model])
                 assert x == y and z == below != x, f"{words} pasted twice: X {x}, Y {y}, Z {z}, 77 is {below}"
             done(page, "-4.5")
+    if model == "42s":
+        # A text is cut after six characters: what Copy gives then is not what was pasted, and still both have arrived.
+        done(page, "77")
+        below = page.evaluate("readNibbles(readPointer(0x500F4), 21)")
+        done(page, "123456 7")
+        said = paste(page, "123456 7")
+        assert said == "" or said in DONE, f"123456 7 pasted twice: {said!r}"
+        x, y, z = page.evaluate("[0x500F4, 0x500EF, 0x500EA].map(at => readNibbles(readPointer(at), 22))")
+        assert x == y and z[:21] == below != x[:21], f"123456 7 pasted twice: X {x}, Y {y}, Z {z}, 77 is {below}"
+        expect(value(page), "123456", "123456 7 pasted")
+        done(page, "-4.5")
     if model in TOP:
         # Something dropped lies below the number in level 1: the core tidies up for the long text and moves the number,
         # and then there still is not enough memory. That is no paste.

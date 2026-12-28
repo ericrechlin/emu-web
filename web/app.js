@@ -7214,8 +7214,9 @@ function wireUI() {
     if (touched()) return undefined;
     if (now === null) return undefined;
     if (value !== null && now !== value) return true;
+    if (texts) return undefined;      // it takes nearly everything, and cuts a text after six characters
     const pasted = numbersIn(text), shown = numbersIn(now);
-    if (!pasted.length) return texts ? undefined : false;
+    if (!pasted.length) return false;
     return shown.length && !pasted.some(a => shown.some(b => sameNumber(a, b))) ? false : undefined;
   };
 
