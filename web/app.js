@@ -1393,6 +1393,8 @@ window.addEventListener("pagehide", () => {
 // stays, and everything else is still written.
 function sessionFileSystem(idbfs) {
   let baseline, mounted;
+  // The session that the browser was given and has not answered for: it can be stored at any moment.
+  const underway = new Map();
   // A rewrite of the same bytes advances the local mtime only. Check the
   // next edit against the time actually stored for the image or journal.
   const copies = new Map(), savedImages = new Map();
@@ -1435,7 +1437,8 @@ function sessionFileSystem(idbfs) {
     const removed = Object.keys(baseline).filter((path) => !local[path]);
     if (!changed.length && !removed.length) return done(null);
     const files = store(db, "readwrite"), taken = [], cards = new Map(), moved = [], states = [];
-    const reserved = new Set();
+    const reserved = new Set(), sent = new Map();
+    const answered = () => { for (const [path, time] of sent) if (underway.get(path) === time) underway.delete(path); };
     const images = new Set(), renamed = new Map(), writes = new Map();
     let failed = false, doubt = false;
     const fail = (err) => {
@@ -1448,11 +1451,13 @@ function sessionFileSystem(idbfs) {
     const check = (err) => { if (err) fail(err); };
     files.transaction.onerror = files.transaction.onabort = (e) => {
       e.preventDefault();
+      if (e.type === "abort") answered();
       fail(e.target.error);
       if (doubt && e.type === "abort") writeChanges(db, local, done, false);
     };
     files.transaction.oncomplete = () => {
       if (failed || doubt) return;
+      answered();
       baseline = local;
       for (const [path, saved] of writes) {
         if (saved) savedImages.set(path, saved);
@@ -1632,6 +1637,8 @@ function sessionFileSystem(idbfs) {
         unlessTaken(path, () => {
           if (isSession(path)) {
             addOwnTimes(path, +entry.timestamp);
+            sent.set(path, +entry.timestamp);
+            underway.set(path, +entry.timestamp);
             // This transaction already checked the parent session. Keep the
             // pre-load notice with it, outside the index mounted by IDBFS.
             if (HAS_LIF) {
@@ -1709,6 +1716,7 @@ function sessionFileSystem(idbfs) {
     closingImages,
     // END HOSTED ONLY
     timeOf: (path) => +(baseline?.[path]?.timestamp ?? 0),
+    underway: (path) => underway.get(path),
     // The session another tab has stored under this path since, or null.
     fromElsewhere(path) {
       return new Promise((resolve, reject) => idbfs.getDB(mounted.mountpoint, (err, db) => {
@@ -3806,7 +3814,9 @@ async function saveSession(leaving = false, closing = null, sync = syncPersist) 
     const { kind, name } = guardedLoad;
     guardedLoad.mark = { kind, name, sum: stateSum(bytes), time: timestamp };
   }
-  const follows = [storedTime(path), ...[...ownTimes.get(path) || []].slice(-6)].join(",") + (HAS_CARDS ? `:${cardNote()}` : "");
+  // The save that is under way can be stored after many later ones have only been copied.
+  const parents = [storedTime(path), Mod.sessionFiles?.underway(path), ...[...ownTimes.get(path) || []].slice(-6)];
+  const follows = [...new Set(parents.filter((time) => time !== undefined))].join(",") + (HAS_CARDS ? `:${cardNote()}` : "");
   addOwnTimes(path, timestamp);
   noteMisplaced(timestamp);
   const checkpoint = originalUnstored() ? undefined : LITE?.checkpoint(bytes, timestamp, follows);
