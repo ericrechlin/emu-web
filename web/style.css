@@ -448,7 +448,6 @@ html:not(.web) #side-pane.printer-resized:not(.collapsed):has(#tab-printer.activ
 /* The calculator, centered in what the bar and the panel leave */
 .web main { flex: 1; display: flex; flex-wrap: nowrap; align-items: stretch; gap: 0; padding: 0; min-height: 0; }
 .web #calc-pane { flex: 1; min-width: 0; min-height: 0; overflow: auto; display: flex; gap: 0; }
-.web #calc-pane.fitted { overflow: hidden; }
 .web #face-frame { margin: auto; flex: none; }
 .web #keymap-labels-label { display: flex; gap: .5rem; margin: .2rem 0 .6rem; }
 .web #key-labels { position: absolute; width: 0; height: 0; pointer-events: none; }

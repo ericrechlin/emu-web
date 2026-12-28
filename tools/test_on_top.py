@@ -458,7 +458,7 @@ def sized(page, child, room):
 
 
 def website_margins(browser, base, name):
-    """At a fixed zoom only the calculator itself asks for a bar, not its shadow."""
+    """At a fixed zoom only the calculator itself asks for a bar, not its shadow: in the tab and in On top."""
     for scaling in SCALINGS:
         context = browser.new_context(viewport={"width": 1280, "height": 900}, device_scale_factor=scaling)
         context.set_default_timeout(30000)
@@ -467,37 +467,50 @@ def website_margins(browser, base, name):
             page = context.new_page()
             page.goto(base.rstrip("/") + f"/#{model}")
             wait_condition(page, READY, timeout=120000)
+            page.evaluate("closeAllPanels(false)")
+            margins(page, page, f"{name} tab {model} {round(scaling * 100)} %", 420)
+            if model == "71b":   # the layout of a wide window
+                margins(page, page, f"{name} wide tab {model} {round(scaling * 100)} %", 1100)
+            page.set_viewport_size({"width": 1280, "height": 900})
+            page.wait_for_timeout(300)
             child = float_window(page, (560, 560))
-            zooms = page.evaluate("[...$('zoom').options].map(o => o.value).filter(v => Number(v) > 0)")
-            # A size of the calculator for which the window stays narrow.
-            for zoom in zooms:
-                before = page.evaluate("zoomPref")
-                child.select_option("#zoom", zoom)
-                page.wait_for_timeout(100)
-                if page.evaluate(AREA)["face"][0] > 420:
-                    child.select_option("#zoom", before)
-                    break
-            page.wait_for_timeout(200)
-            # Room beyond the face, across and down, and the bars wanted.
-            for room, wanted, text in (
-                    ((2, 2), (False, False), "2 pixels of room"), ((0, 0), (False, False), "no room to spare"),
-                    ((2, 40), (False, False), "2 pixels across"), ((40, 2), (False, False), "2 pixels down"),
-                    ((40, -40), (False, True), "too low"), ((-40, 40), (True, False), "too narrow"),
-                    ((17, -40), (False, True), "too low, 2 pixels beside the bar"), ((-40, 17), (True, False), "too narrow, 2 pixels beside the bar"),
-                    ((5, -40), (None, True), "too low, 5 pixels beside the bar"), ((-40, -40), (True, True), "too small"),
-                    ((2, 2), (False, False), "2 pixels of room again")):
-                got = sized(page, child, room)
-                if wanted[0] is None:   # Firefox may lay its bar over the page
-                    wanted = (got["bar"][0] > 5, True)
-                at = f"{name} {model} {round(scaling * 100)} %, {text}"
-                off = [round(got["room"][i] - got["face"][i] - room[i], 2) for i in (0, 1)]
-                check(max(map(abs, off)) <= 1, f"{at}: the window has the wanted size {off}")
-                check((got["across"], got["down"]) == wanted, f"{at}: bars {got['across'], got['down']}, wanted {wanted}, {got}")
-                check(max(got["past"]) <= 1, f"{at}: every edge of the calculator can be seen {got['past']}")
+            margins(page, child, f"{name} On top {model} {round(scaling * 100)} %", 420)
             back(page, child)
-            check(page.evaluate("$('calc-pane').style.overflow") == "", f"{name} {model}: the tab has its own rule again")
+            got = page.evaluate(AREA)
+            check([got["across"], got["down"]] == [got["face"][i] > got["room"][i] + .5 for i in (0, 1)],
+                  f"{name} {model} {round(scaling * 100)} %: back in the tab, bars only where needed {got}")
             page.close()
         context.close()
+
+
+def margins(page, view, name, widest):
+    """The largest zoom up to this width, in windows a little larger and smaller than the calculator."""
+    for zoom in page.evaluate("[...$('zoom').options].map(o => o.value).filter(v => Number(v) > 0)"):
+        before = page.evaluate("zoomPref")
+        view.select_option("#zoom", zoom)
+        page.wait_for_timeout(100)
+        if page.evaluate(AREA)["face"][0] > widest:
+            view.select_option("#zoom", before)
+            break
+    page.wait_for_timeout(200)
+    # Room beyond the face, across and down, and the bars wanted.
+    for room, wanted, text in (
+            ((2, 2), (False, False), "2 pixels of room"), ((0, 0), (False, False), "no room to spare"),
+            ((2, 40), (False, False), "2 pixels across"), ((40, 2), (False, False), "2 pixels down"),
+            ((40, -40), (False, True), "too low"), ((-40, 40), (True, False), "too narrow"),
+            ((17, -40), (False, True), "too low, 2 pixels beside the bar"), ((-40, 17), (True, False), "too narrow, 2 pixels beside the bar"),
+            ((5, -40), (None, True), "too low, 5 pixels beside the bar"), ((-40, -40), (True, True), "too small"),
+            ((2, 2), (False, False), "2 pixels of room again")):
+        got = sized(page, view, room)
+        if wanted[0] is None:   # Firefox may lay its bar over the page
+            wanted = (got["bar"][0] > 5, True)
+        off = [round(got["room"][i] - got["face"][i] - room[i], 2) for i in (0, 1)]
+        check(max(map(abs, off)) <= 1, f"{name}, {text}: the window has the wanted size {off}")
+        check((got["across"], got["down"]) == wanted, f"{name}, {text}: bars {got['across'], got['down']}, wanted {wanted}, {got}")
+        check(max(got["past"]) <= 1, f"{name}, {text}: every edge of the calculator can be seen {got['past']}")
+        if room in ((2, 2), (40, -40)):
+            others = page.evaluate(BARS, "#calc-pane")
+            check(not others, f"{name}, {text}: nothing else scrolls {others}")
 
 
 def lite_margins(browser, folder, name):

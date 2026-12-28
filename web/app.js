@@ -4277,7 +4277,7 @@ function applyZoom() {
   if (!screenW) return;
   if (terminalFace && Mod?._emuTerminalZoom && readTerminalState().active) {
     applyTerminalZoom();
-    markFitted();
+    markBars();
     if (!LITE) drawKeyLabels();
     return;
   }
@@ -4301,28 +4301,16 @@ function applyZoom() {
   const entry = $("zoom").querySelector('option[value="smart"]');
   const text = smartTooSmall(s) ? "Fit (Smart) — window too small" : "Fit (Smart)";
   if (entry && entry.textContent !== text) entry.textContent = text;
-  markFitted();
+  markBars();
   fitPrinterPhoto();
   drawFaceShadow();
   if (!LITE) drawKeyLabels();
 }
-// A face fitted to its area never scrolls: without this the resize grip and
-// the shadow, which reach past the face, bring up scrollbars that come and go.
-function markFitted() {
-  if (LITE) return;
-  const area = $("calc-pane").getBoundingClientRect(), face = canvas.getBoundingClientRect();
-  $("calc-pane").classList.toggle("fitted",
-    followsWindow() && face.width <= area.width + .5 && face.height <= area.height + .5);
-  // BEGIN HOSTED ONLY
-  markBars();
-  // END HOSTED ONLY
-}
-// BEGIN HOSTED ONLY
-// In the On top window only the face itself asks for a scrollbar, and each
-// direction for its own: the shadow's 8 pixels around the face do not count.
+// Only the face itself asks for a scrollbar, and each direction for its own. The
+// shadow and the resize grip, which reach past the face, do not count.
 function markBars() {
+  // BEGIN HOSTED ONLY
   const pane = $("calc-pane");
-  if (surface === window) { pane.style.overflow = ""; return; }
   const area = pane.getBoundingClientRect(), face = canvas.getBoundingClientRect();
   let across = false, down = false;
   const set = () => { pane.style.overflow = `${across ? "auto" : "hidden"} ${down ? "auto" : "hidden"}`; };
@@ -4337,8 +4325,8 @@ function markBars() {
   }
   if (!across) pane.scrollLeft = 0;
   if (!down) pane.scrollTop = 0;
+  // END HOSTED ONLY
 }
-// END HOSTED ONLY
 
 let showGrid = readPref("grid", "0") === "1";
 let gridLayout = null, gridTimer;
@@ -4838,7 +4826,7 @@ function wireResizeHandle() {
   const resize = () => updateZoomMenu();
   onView("resize", resize);
   // Opening the panel or wrapping the top bar changes the room for the face.
-  observeSize(() => surface.requestAnimationFrame(followsWindow() ? applyZoom : markFitted), $("calc-pane"));
+  observeSize(() => surface.requestAnimationFrame(followsWindow() ? applyZoom : markBars), $("calc-pane"));
 }
 
 // The idle engines keep their staged assets and raster caches. Close the
