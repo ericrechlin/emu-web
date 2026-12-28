@@ -3387,10 +3387,56 @@ static pthread_mutex_t timerCallLock = PTHREAD_MUTEX_INITIALIZER;
 void emuwebTimersHold(void) { pthread_mutex_lock(&timerCallLock); }
 void emuwebTimersRelease(void) { pthread_mutex_unlock(&timerCallLock); }
 
+// The HP-71B's core counts one tick of its 512 Hz timer per callback and asks for
+// the next one at least 1 ms after a late one. That needs waits of 1 or 2 ms. A
+// browser may only wake every 4 to 16 ms, and the calculator's clock and cursor
+// were then as much too slow. So each tick is due at its place in the timer's run,
+// and a late thread delivers all that are due. The cooperative build batches the
+// ticks itself (emu-web-timer.h); the other cores read the elapsed time.
+#if EMUXX == 71 && !defined(EMUWEB_COOP)
+#define TICKS_EACH_SECOND 512
+#define TICKS_EACH_TURN 32		// then a pause
+#define TICKS_AWAKE 15			// the ROM waits for changes of the timer's low digit: 16 would show none
+#define LATE_LIMIT 1000			// ms; after more the thread stood still: a new start, nothing is made up
+#define DISPLAY_LATE_LIMIT 100	// ms; later pictures are left out
+#define WAKE_PAUSES 10			// at most, for a woken calculator to take its wake
+static DWORD_PTR tickRun;
+static ULONGLONG tickStart, tickCount;
+
+// Under timerEventsLock.
+static ULONGLONG nextTick(DWORD_PTR run, UINT uDelay) {
+	const ULONGLONG now = GetTickCount64();
+	if (run != tickRun) {
+		tickRun = run;
+		tickStart = now + uDelay;
+		tickCount = 0;
+		return tickStart;
+	}
+	++tickCount;
+	ULONGLONG due = tickStart + tickCount * 1000 / TICKS_EACH_SECOND;
+	if (now > due + LATE_LIMIT) {
+		tickStart = due = now;
+		tickCount = 0;
+	}
+	return due;
+}
+#endif
+
 static void *timerThreadStart(void *lpThreadParameter) {
 	TIMER_LOGD("timerThreadStart() START");
 	pthread_mutex_lock(&timerEventsLock);
+#ifdef TICKS_EACH_TURN
+	int pauses = 0;
+#endif
 	while (!timerThreadToEnd) {
+#ifdef TICKS_EACH_TURN
+		int ticks = 0;
+		if (Chipset.Shutdn && Chipset.bShutdnWake && pauses < WAKE_PAUSES) {
+			ticks = TICKS_EACH_TURN;
+			++pauses;
+		} else
+			pauses = 0;
+#endif
 		TIMER_LOGD("timerThreadStart() %ld", GetTickCount64());
 
 		int sleep_time;
@@ -3404,6 +3450,12 @@ static void *timerThreadStart(void *lpThreadParameter) {
 			sleep_time = timer->triggerTime - GetTickCount64();
 			if (sleep_time > 0)
 				break;
+#ifdef TICKS_EACH_TURN
+			if (timer->fuEvent == TIME_ONESHOT && ticks++ >= (Chipset.Shutdn ? TICKS_EACH_TURN : TICKS_AWAKE)) {
+				sleep_time = 1;
+				break;
+			}
+#endif
 
 			// Remove this timer from the linked list
 			timer->next->prev = timer->prev;
@@ -3412,6 +3464,11 @@ static void *timerThreadStart(void *lpThreadParameter) {
 			struct timerEvent *timerToFree;
 			if (timer->fuEvent == TIME_PERIODIC) {
 				timer->triggerTime += timer->uDelay;
+#ifdef TICKS_EACH_TURN
+				// The display's timer, the only periodic one here
+				const ULONGLONG now = GetTickCount64();
+				if (now > timer->triggerTime + DISPLAY_LATE_LIMIT) timer->triggerTime = now + timer->uDelay;
+#endif
 				/* Re-insert the timer */
 				insertTimer(timer);
 				timerToFree = NULL;
@@ -3428,6 +3485,10 @@ static void *timerThreadStart(void *lpThreadParameter) {
 			// Call the timer callback now!
 			pthread_mutex_lock(&timerCallLock);
 			fptc((UINT) timerId, 0, (DWORD) dwUser, 0, 0);
+#ifdef TICKS_EACH_TURN
+			// A tick that wakes the calculator: its program runs before the next one.
+			if (Chipset.Shutdn && Chipset.bShutdnWake) ticks = TICKS_EACH_TURN;
+#endif
 			pthread_mutex_unlock(&timerCallLock);
 #ifdef EMUWEB_COOP
 			// Overdue callbacks must share the browser thread with input and painting.
@@ -3477,6 +3538,9 @@ timeSetEvent(UINT uDelay, UINT uResolution, LPTIMECALLBACK fptc, DWORD_PTR dwUse
 	newTimer->fuEvent = fuEvent; // TIME_ONESHOT / TIME_PERIODIC
 
 	newTimer->triggerTime = GetTickCount64() + (ULONGLONG) uDelay;
+#ifdef TICKS_EACH_TURN
+	if (fuEvent == TIME_ONESHOT) newTimer->triggerTime = nextTick(dwUser, uDelay);
+#endif
 
 	timerThreadToEnd = FALSE;
 

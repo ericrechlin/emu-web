@@ -86,6 +86,7 @@ CHECKS = [
     ("audio-queue", "static", [PY, "tools/test_audio_queue.py"]),
     ("audio-thread-owner", "static", [PY, "tools/test_audio_thread_owner.py"]),
     ("timer-oneshot", "static", [PY, "tools/test_timer_oneshot.py"]),
+    ("emu71-timer-pace", "static", [PY, "tools/test_emu71_timer_pace.py"]),
     ("file-mapping", "static", [PY, "tools/test_file_mapping.py"]),
     ("lif-flags", "static", [PY, "tools/test_lif_flags.py"]),
     ("lite-package-check", "static", [PY, "tools/test_lite_package_check.py"]),
