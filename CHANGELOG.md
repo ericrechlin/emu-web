@@ -34,7 +34,7 @@
 - On the website, the HP-27S Photo faceplate fits its picture.
 - At high contrast, the HP-28C now leaves a disabled display row blank in the right place.
 - On the HP-22S, HP-32S and HP 32SII Adaptive faceplates, GRAD mode now shows GRAD instead of RAD. Flag 1 matches the other flags. The HP 48G, 48G+ and 48GX have a centered DEL label. Rounded faceplate corners no longer have a light rim.
-- In landscape, the shading on the Pioneer models follows the bend above the keys and the trim joins smoothly in Compact. Compact shows the whole triangle above the HP 38G name.
+- In landscape, the shading on the Pioneer models follows the bend above the keys and the trim joins smoothly in Compact. Compact no longer shows the triangle above the HP 38G name.
 - Type a double quote on the HP-28C or HP-28S to start a string. On the HP-20S and HP-21S, the PC keys A through F press the six top keys, which have these letters on them. Shift+E enters an exponent.
 - Lite’s register panel shows numbers and fractions as you type, preserves the digits of very small values such as `3e-324` and reads the HP-14B payment and future value from the correct registers.
 - **Paste** recognizes symbols such as π and ≤ on the HP-28C, HP-28S, HP-42S and HP 48, 49 and 50 series. An unsupported character becomes one `?`. A complex number with mismatched separators, such as `(1.5;2.5)`, now stays text. In 1.0 it could become `(15,25)`. An exponent longer than three digits also leaves the entry as text.
