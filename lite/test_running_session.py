@@ -70,7 +70,9 @@ def start_counter(page, model):
         check_first_start(page, model, None)
     open_panel(page)
     if model == "42s":
-        paste(page, "0")
+        # Not a zero: X is zero already, and the page reports a pasted number
+        # only when it can see it. The counter is R00 and starts at zero.
+        paste(page, "7")
         # PRGM, PGM.FCN → LBL 00, 1, STO+ 00, GTO 00, exit PRGM.
         for key in (61, 74, 61, 64, 11, 72, 72, 62, 21, 75, 72, 72, 61, 16, 72, 72, 61, 74):
             face_key(page, key, scan=True)
