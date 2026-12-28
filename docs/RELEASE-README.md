@@ -178,7 +178,7 @@ remembers the selection.
 
 On the HP 39g+, enter `PRHISTORY` in HOME to print the calculation history. On the HP 48gII, HP 49g+ and HP 50g, open **APPS → I/O functions → Print** on the calculator and set **Port** to **Infrared**. In RPN mode, run `-34 CF`. Then use `PR1` to print stack level 1.
 
-Use the keyboard or click the calculator keys. On the HP-20S, type A through F in hexadecimal mode. On the HP-28C and HP-28S, type a double quote to start a string. Right-click a key to hold it down, then click another key to release both. You can also hold a key by dragging off it before letting go. This works on touch screens too.
+Use the keyboard or click the calculator keys. On the HP-20S and HP-21S, A through F press the six top keys, which have these letters on them. On the HP-28C and HP-28S, type a double quote to start a string. Right-click a key to hold it down, then click another key to release both. You can also hold a key by dragging off it before letting go. This works on touch screens too.
 
 ## Saving and opening calculators
 

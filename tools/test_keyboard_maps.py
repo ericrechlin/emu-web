@@ -46,6 +46,10 @@ FACES = {"28s": ("emu42", "real28s-adaptive.kml"), "19bii": ("emu42", "real19bii
          "48gx": ("emu48", "real48gx-adaptive.kml"), "48gii": ("emu48", "real48gii-adaptive.kml"),
          "49g": ("emu48", "real49g-adaptive.kml"), "49gplus": ("emu48", "real49gp-adaptive.kml"),
          "50g": ("emu48", "real50g-adaptive.kml")}
+for _model in ("20s", "21s", "10b", "10b-new"):
+    FACES[_model] = ("emu42", f"real{_model}-adaptive.kml")
+    if _model != "10b-new":
+        FACES[f"{_model} photo"] = ("emu42", f"real{_model}-xxxl.kml")
 FACES["28c"] = FACES["28s"]   # the 28C and 28S share their map (the browser test types on the 28C's own page)
 
 
@@ -85,6 +89,13 @@ def comparisons(tables):
     for model in ("48gii", "49g", "49gplus", "50g"):
         out[model] = [(f"{model} {s}", k, ([tables["ALPHA_49"], *b] if alpha else b))
                       for s, (k, b, alpha) in tables["CASES_49"].items()]
+    # A to F are printed on the top row of the 20S and 21S. The 10B has no letters and keeps the keys of 1.0.
+    for model in ("20s", "20s photo", "21s", "21s photo"):
+        out[model] = [(f"{model} {shift}{c}", shift + c, [11 + n]) for shift in ("", "Shift+") for n, c in enumerate("abcdef")]
+        out[model] += [(f"{model} F{n}", f"F{n}", [10 + n]) for n in range(1, 7)]
+    for model in ("10b", "10b photo", "10b-new"):
+        out[model] = [(f"{model} {c}", c, keys) for c, keys in
+                      zip("abcdef", ([26], [33], [24], [], [61, 41], [15]))]
     return out
 
 
@@ -125,7 +136,7 @@ def evaluate(cases, web):
                 want += [e] if isinstance(e, int) else buttons[e]
             count += 1
             typed = buttons[typed_key]
-            if not typed:
+            if not typed and want:
                 failures.append(f"{label}: the typed key presses nothing")
             elif collapse(typed) != collapse(want):
                 failures.append(f"{label}: typed {typed}, the calculator keys are {want}")

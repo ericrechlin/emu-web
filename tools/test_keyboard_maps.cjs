@@ -25,7 +25,11 @@ const out = {};
     const dir = path.join(__dirname, '../web/calculators', request.family);
     const sandbox = {
       EMU: request.family, kmiScancodes: null, ASSET_DIR: dir, result: null, Mod: null,
-      fetchKmlText: async (name) => { try { return fs.readFileSync(path.join(dir, name), 'utf8'); } catch { return null; } },
+      // the page has all files of a face in one folder
+      fetchKmlText: async (name) => {
+        for (const folder of [dir, path.join(dir, 'photo')]) try { return fs.readFileSync(path.join(folder, name), 'utf8'); } catch {}
+        return null;
+      },
       console,
     };
     vm.createContext(sandbox);

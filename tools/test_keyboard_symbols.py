@@ -180,17 +180,63 @@ def clamshell(calculator, model, cases):
 
 
 def scientific(calculator, model):
-    """The 20S shares the 21S shortcuts except while its HEX annunciator is lit."""
+    """A to F are printed on the top row of the 20S and 21S. The PC keys press these six keys in every mode."""
     failures = []
-    calculator.press("Escape")
-    for letter, reference in (("a", [12]), ("c", [24]), ("e", [51, 32])):
-        same(failures, f"{model} normal {letter}", calculator, ["Escape"], ["2", letter], ["2", *reference])
-    same(failures, f"{model} unused letters", calculator, ["Escape"], ["2", "b", "d", "f"], ["2"])
+    page = calculator.page
+    fresh = page.url
+
+    def restart():
+        page.goto("about:blank")
+        page.goto(fresh, wait_until="commit")
+        page.wait_for_function(READY, timeout=120_000)
+        calculator.settle()
+        page.locator("#screen").focus()
+        calculator.press("Escape")
+
+    def result(*keys):
+        """The LCD on a new calculator: a sum adds up and a power waits, so nothing may be left over."""
+        restart()
+        calculator.press(*keys)
+        return calculator.lcd()
+
+    names = page.evaluate("async () => { const s = kbdParse(await kbdScriptLines(Mod.UTF8ToString(Mod._getCurrentKml())));"
+                          " return [...kbdButtonNames(s)] }")
+    names = dict((button, labels) for button, labels in names)
+    for button, letter in enumerate("ABCDEF", 11):
+        if letter not in names.get(button, []):
+            failures.append(f"{model} label of key {button}: {names.get(button)}, not {letter}")
+        # In a power, 3 = shows that the key arrived, also where it waits for a second number.
+        rest = result("2", "3", "Equal")
+        for typed in (letter.lower(), f"Shift+Key{letter}"):
+            want, got = result("2", button, "3", "Equal"), result("2", typed, "3", "Equal")
+            if want == rest:
+                failures.append(f"{model} key {button}: the reference key changed nothing")
+            if got != want:
+                failures.append(f"{model} {typed}: the LCD differs from key {button}")
+        # Shifted with the calculator's own shift key.
+        if result(51, button) != result(51, letter.lower()):
+            failures.append(f"{model} shift {letter}: the LCD differs from shift and key {button}")
+    # The key stays down as long as the PC key.
+    face = """button => { const [x, y] = new Map(__emuwebButtonRects()).get(button), c = document.createElement('canvas');
+      c.width = c.height = 40; c.getContext('2d').drawImage(canvas, x - 20, y - 20, 40, 40, 0, 0, 40, 40);
+      return c.toDataURL(); }"""
+    restart()
+    for button, letter in enumerate("abcdef", 11):
+        up = page.evaluate(face, button)
+        page.keyboard.down(letter)
+        page.wait_for_timeout(800)
+        down = page.evaluate(face, button)
+        page.keyboard.up(letter)
+        page.wait_for_timeout(400)
+        if down == up or page.evaluate(face, button) != up:
+            failures.append(f"{model} {letter}: key {button} is not held with the PC key")
     if model == "20s":
-        calculator.press("Escape", 51, 52)  # blue shift, 4
+        restart()
+        calculator.press(51, 52)  # blue shift, 4
         assert int(calculator.page.evaluate("cc('emuMemRead', 'string', ['number','number'], [0xa022,1])"), 16) & 8, "HEX is off"
         for i, letter in enumerate("abcdef", 1):
-            same(failures, f"{model} HEX {letter}", calculator, ["Escape"], [letter], [f"F{i}"])
+            same(failures, f"{model} HEX {letter}", calculator, ["Escape"], [letter], [10 + i])
+            same(failures, f"{model} HEX F{i}", calculator, ["Escape"], [f"F{i}"], [10 + i])
     return failures
 
 

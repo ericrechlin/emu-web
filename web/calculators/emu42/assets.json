@@ -120,9 +120,9 @@
   "sha256": "4e94d3e5568b26c20342d42e3872ed0382d9192eb1e2a8c26a90ce1630528bdf"
  },
  "keyb20s.kmi": {
-  "bytes": 4302,
+  "bytes": 3608,
   "path": "keyb20s.kmi",
-  "sha256": "98bc96da02fc4fd19a824a65adece1c6cc995eeb062b0e2821d03f531757950b"
+  "sha256": "f099b0f70cb9bcb64ff3a4fb34c0c5c2632575456908e300d80ae0c20aeb0381"
  },
  "keyb22s.kmi": {
   "bytes": 3538,
