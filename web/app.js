@@ -7248,7 +7248,15 @@ function wireUI() {
     if (DIRECT_PASTE) { try { text = await surface.navigator.clipboard.readText(); } catch (e) { /* refused */ } }
     if (!text) text = HAS_LIF ? await pasteBox71() : surface.prompt("Paste text into the calculator:");
     if (!text || gen !== loadGen || !C.docAvail()) return;
-    let before = alerts;
+    const before = alerts;
+    const finished = async () => {
+      // Clipboard paste has no key-up event. Commit the Lite session before
+      // reporting completion so an immediate reload restores the pasted value.
+      if (LITE && SESSIONS) await saveSession();
+      if (gen === loadGen && HAS_LIF && keptElsewhere())
+        return status("Pasted. Changes in this tab are not saved automatically. Choose Save state as to keep them.", true);
+      if (gen === loadGen) status(LITE?.copyValue ? "value pasted into calculator" : "pasted into stack");
+    };
     if (KEY_PASTE_MODELS.has(currentModel?.modelId)) {
       if (typing39) return;
       await type39(text, gen);
@@ -7274,7 +7282,6 @@ function wireUI() {
       if (gen !== loadGen || !C.docAvail()) return;
       let done;
       pastingObject = new Promise(resolve => { done = resolve; });
-      before = alerts;
       try {
         if (new TextEncoder().encode(text).length > PASTE_LIMIT) {
           status("The text is too long. Nothing was pasted.", true);
@@ -7289,19 +7296,15 @@ function wireUI() {
         const taken = await pasteObject(text);
         if (taken === false) status("Nothing was pasted. The calculator can’t take the contents of the clipboard at the moment.", true);
         if (taken === undefined && LITE && SESSIONS) await saveSession();
-        if (!taken) return;
+        if (taken) await finished();
       } finally {
         pastingObject = null;
         done();
       }
+      return;
     }
     if (alerts !== before) return;   // the calculator did not take it, and its message stands
-    // Clipboard paste has no key-up event. Commit the Lite session before
-    // reporting completion so an immediate reload restores the pasted value.
-    if (LITE && SESSIONS) await saveSession();
-    if (gen === loadGen && HAS_LIF && keptElsewhere())
-      return status("Pasted. Changes in this tab are not saved automatically. Choose Save state as to keep them.", true);
-    if (gen === loadGen) status(LITE?.copyValue ? "value pasted into calculator" : "pasted into stack");
+    await finished();
   };
 
   // Every KML in the menus comes with its ROM. A ROM file dropped on the faceplate (for a KML
