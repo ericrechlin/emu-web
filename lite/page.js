@@ -18,6 +18,8 @@
   const theme = $("theme");
   const expandHeader = $("expand-header");
   const pane = $("stack");
+  let tabPane = false;   // the panel is open in the tab, whatever the On top window shows
+  let parked = false;    // out of sight by moving between the two, but not closed
   const stackLink = $("stack-link");
   const settings = $("settings");
   const compact = $("compact");
@@ -74,7 +76,7 @@
     const form = section.querySelector('form[method="dialog"]');
     for (const button of form.querySelectorAll("button[id]")) form.before(button);
     form.remove();
-    Object.defineProperty(section, "open", { get: () => !pane.hidden });
+    Object.defineProperty(section, "open", { get: () => !pane.hidden || parked });
     tools.append(section);
     return section;
   }
@@ -668,22 +670,27 @@
     }));
   }
 
-  let paneParked = false;
   function openPane(open) {
+    const fresh = !parked;
+    parked = false;
     pane.hidden = !open;
     stackLink.setAttribute("aria-expanded", String(open));
     if (body.ownerDocument === document) remember("stack", open ? "1" : "0");
-    if (open && !paneParked) refreshTools();
+    if (open && fresh) refreshTools();
     body.ownerDocument.defaultView.requestAnimationFrame(fit);
   }
 
   // On top starts with the calculator alone. The tab gets its panel back as it was, and
-  // one opened there if a module was chosen in it: out of sight is not closed.
+  // one opened there if a module was chosen in it. A panel that goes out of sight this
+  // way goes on with what it does, and is as it was when it is opened again.
   function parkPane(away) {
-    if (away) paneParked = !pane.hidden;
-    else if (!pane.hidden && [...pane.querySelectorAll("[data-port]")].some(list => list.value !== "keep")) paneParked = true;
-    openPane(!away && paneParked);
-    if (!away) paneParked = false;
+    const kept = parked || !pane.hidden;
+    if (away) tabPane = !pane.hidden;
+    else if (!pane.hidden && [...pane.querySelectorAll("[data-port]")].some(list => list.value !== "keep")) tabPane = true;
+    const open = !away && tabPane;
+    parked = kept;
+    openPane(open);
+    parked = kept && !open;
   }
   body.addEventListener("keydown", event => {
     // Only where the panel lies over the calculator; elsewhere Escape is the calculator's.
@@ -892,7 +899,7 @@
   }
 
   function refreshTools() {
-    if (!ready || (pane.hidden && !paneParked)) return;
+    if (!ready || (pane.hidden && !parked)) return;
     if (hasRegisterView) refreshStack();
     if (sdModel) renderSdCards();
     else if (ramCards) renderCards();

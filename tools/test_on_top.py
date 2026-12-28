@@ -430,9 +430,13 @@ def lite_kept(context, folder, name):
     child = float_window(page, (390, 610))
     child.click("#stack-link")
     inside = page.evaluate(chosen)
-    child.click("#stack-link")
     back(page, child)
     check(inside == page.evaluate(chosen) == "ram", f"{name}: a module chosen but not applied stays ({inside}, {page.evaluate(chosen)})")
+    # A module file that arrives while the panel is out of sight.
+    child = float_window(page, (390, 610))
+    page.evaluate("async () => { await addModuleFile(new File([new Uint8Array(4096)], 'ONTOP.BIN')); }")
+    back(page, child)
+    check(page.locator(port + ' option[value="file:ONTOP.BIN"]').count() == 1, f"{name}: a module file stored meanwhile is in the list")
     page.click("#stack-link")
     child = float_window(page, (390, 610))
     child.click("#stack-link")
@@ -443,7 +447,65 @@ def lite_kept(context, folder, name):
     child = float_window(page, (390, 610))
     child.click("#stack-link")
     paste_text(page, child, f"{name} 71b")
+    lite_cards(page, folder, f"{name} 48gx")
     check(not errors, f"{name}: no page errors {errors[:3]}")
+
+
+def lite_cards(page, folder, name):
+    """Apply waits until the calculator rests: moving the panel does not stop it, closing it does."""
+    page.goto((folder / "48gx.html").resolve().as_uri())
+    wait_condition(page, READY, timeout=120000)
+    page.evaluate("""() => { const real = Mod._emuCardIdleMs; window.hold = false;
+      Mod._emuCardIdleMs = () => window.hold ? 0 : real(); }""")
+    writable, said = "cardsInfo().port2.write", "$('cards-status').textContent"
+
+    def apply(where, hold):
+        page.evaluate("hold => { window.hold = hold; }", hold)
+        where.click("#cards-apply")
+        page.wait_for_timeout(300)
+        if where.locator("#confirmdlg[open]").count():
+            where.click("#confirm-ok")
+        page.wait_for_timeout(200)
+
+    def finish():
+        page.evaluate("() => { window.hold = false; }")
+        wait_condition(page, "() => !$('cards-apply').disabled")
+
+    if page.locator("#stack").is_hidden():
+        page.click("#stack-link")
+    page.evaluate("""() => { const size = cardSizes(cardsInfo().model, 2)[0];
+      cardPending[2] = { name: 'on-top.bin', size, bytes: new Uint8Array(size * 2048) };
+      cardControl(2, 'write').checked = true; renderCards(false); }""")
+    apply(page, False)
+    finish()
+    check(page.evaluate(writable) == 1, f"{name}: a card that can be written is in port 2 {page.evaluate(said)!r}")
+
+    page.uncheck("#card2-write")
+    apply(page, True)
+    check(page.evaluate("$('cards-apply').disabled"), f"{name}: Apply waits")
+    child = float_window(page, (390, 610))
+    finish()
+    back(page, child)
+    check(page.evaluate(writable) == 0 and "write-protected" in page.evaluate(said),
+          f"{name}: Apply finishes while the panel is out of sight {page.evaluate(writable)} {page.evaluate(said)!r}")
+
+    page.uncheck("#card2-write")
+    page.check("#card2-write")
+    apply(page, True)
+    page.click("#stack-link")
+    finish()
+    check(page.evaluate(writable) == 0, f"{name}: a real close still cancels Apply")
+
+    child = float_window(page, (390, 610))
+    child.click("#stack-link")
+    child.check("#card2-write")
+    apply(child, True)
+    back(page, child)
+    check(not page.evaluate(SHOWN), f"{name}: the tab has no panel, as before")
+    finish()
+    page.click("#stack-link")
+    check(page.evaluate(writable) == 1 and "write-enabled" in page.evaluate(said),
+          f"{name}: Apply from the small window finishes in the tab {page.evaluate(writable)} {page.evaluate(said)!r}")
 
 
 # The calculator's area: its room, the face, the bars it shows, and how far the face reaches past each edge at both ends.
