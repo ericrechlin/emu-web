@@ -100,6 +100,18 @@ PORT = """async ([text, raw]) => {
 }"""
 
 
+# The HP-71B can be awake for some time after it was opened, and is then
+# saved again by the regular save. That save is right, but its bytes are
+# not those of the public version, so it waits until they were compared.
+HOLD_REGULAR_SAVE = """(() => {
+    const wait = setInterval(() => {
+        try { regularSave.running = true; } catch { return; }
+        clearInterval(wait);
+    }, 5);
+})()"""
+RELEASE_REGULAR_SAVE = "() => { try { regularSave.running = false; } catch { /* a version without it */ } }"
+
+
 def showing(page, model):
     return page.evaluate(DISPLAY) if model == "71b" else value(page)
 
@@ -282,6 +294,7 @@ def check(tabs, args, model, case, refuse):
     expected, other, number = (second, first, "37") if case == "B" else (first, second, "12")
     watch_card = model == "48gx" and case == "B"
     missing = []
+    tabs.ctx.add_init_script(HOLD_REGULAR_SAVE)
     for repeat in range(2):
         if repeat and watch_card:
             page.reload(wait_until="domcontentloaded")
@@ -306,6 +319,8 @@ def check(tabs, args, model, case, refuse):
         _, active, copies = page.evaluate(STORED)
         if not repeat or watch_card:
             assert active == expected, "the resumed bytes changed"
+        if not watch_card:
+            page.evaluate(RELEASE_REGULAR_SAVE)
         assert not page.evaluate(RAW)
         if case == "same":
             assert not copies and NOTICE not in page.locator("#status").inner_text()
