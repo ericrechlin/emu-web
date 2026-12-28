@@ -91,9 +91,17 @@ class Plain(http.server.SimpleHTTPRequestHandler):
         pass
 
 
+class Server(http.server.ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        # The page reloads itself to become isolated; the browser then drops
+        # the transfers that it no longer needs. Anything else is reported.
+        if not isinstance(sys.exc_info()[1], (ConnectionError, ssl.SSLEOFError)):
+            super().handle_error(request, client_address)
+
+
 def serve_static(directory, host, port, tls=None):
     handler = lambda *a, **k: Plain(*a, directory=str(directory), **k)
-    httpd = http.server.ThreadingHTTPServer((host, port), handler)
+    httpd = Server((host, port), handler)
     if tls:
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         ctx.load_cert_chain(*tls)
