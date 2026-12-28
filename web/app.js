@@ -5047,12 +5047,28 @@ async function isHpObject(file) {
     ((EMU === "emu28" || LITE?.model === "28S") && signature === "HPHP28-");
 }
 
+// When an object does not fit, the Emu28+ core tidies up the HP-28C's memory itself and
+// puts only a part of it back: the stack is lost. So the page looks for the room first.
+// Every character becomes one byte, and a number is never larger than a complex one.
+async function roomOn28C(bytes) {
+  if (EMU !== "emu28") return true;
+  const gen = loadGen;
+  if (!await waitUntil(() => gen !== loadGen || !C.docAvail() || Mod._emuIsAsleep(), 1500)) { status("The emulator is busy.", true); return false; }
+  if (gen !== loadGen || !C.docAvail()) return false;
+  const pointer = address => parseInt([...cc("emuMemRead", "string", ["number", "number"], [address, 5])].reverse().join(""), 16);
+  const used = pointer(0x4F05F), free = pointer(0x4F064) - used;      // RSKTOP, DSKTOP
+  // The link and the stack entry, and 200 nibbles for the calculator.
+  if (used && free >= Math.max(2 * bytes + 10, 37) + 6 + 5 + 200) return true;
+  status("There isn’t enough free memory. The stack is unchanged. Run MEM, which makes the calculator free unused memory, then try again.", true);
+  return false;
+}
+
 async function loadObject(file) {
   if (!C.docAvail()) { status("no calculator running", true); return false; }
   if (file.size > 4 * 1024 * 1024) { status("object file too large", true); return false; }
   const generation = loadGen;
   const bytes = new Uint8Array(await file.arrayBuffer());
-  if (generation !== loadGen || !C.docAvail()) return false;
+  if (generation !== loadGen || !C.docAvail() || !await roomOn28C(bytes.length)) return false;
   const path = "/tmp/load-object";
   Mod.FS.writeFile(path, bytes);
   status(`loading ${file.name}…`);
@@ -7187,6 +7203,7 @@ function wireUI() {
     } else {
       // A C string ends at NUL. Isolated surrogates can swallow the next character in the UTF-8 encoder.
       text = text.replace(/[\u0000\ud800-\udfff]/gu, "?");
+      if (!await roomOn28C([...text].length)) return;
       cc("emuSetPasteText", null, ["string"], [text]);
       calculatorChanged();
       cc("emuStackPaste", null, [], []);
