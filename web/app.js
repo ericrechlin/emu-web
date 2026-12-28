@@ -7187,15 +7187,17 @@ function wireUI() {
     const pointers = at.map(readPointer), object = at.length > 1 ? readPointer(pointers[0]) : pointers[0];
     return [...pointers, object, readNibbles(object, 21)].join();
   };
-  const sameNumber = (one, other) => {
-    const read = text => [text.replace(/,/g, ""), text.replace(/\./g, "").replace(",", ".")]
-      .map(form => form.replace(/−/g, "-").replace(/\s/g, "")).filter(Boolean).map(Number);
-    return read(one).some(a => read(other).some(b => Math.abs(a - b) <= 1e-11 * Math.abs(b)));
-  };
-  // The cores do not say whether they took the text. True, false, or null after their own message.
+  // The numbers a text can mean, with a decimal point or a decimal comma.
+  const numbersIn = text => [text.replace(/,/g, ""), text.replace(/\./g, "").replace(",", ".")]
+    .map(form => form.replace(/−/g, "-").replace(/\s/g, "")).filter(Boolean).map(Number).filter(Number.isFinite);
+  // The cores do not tell the page whether they took the text. True and false only when it is
+  // certain, null after a message of the core or another calculator, else undefined: with four
+  // levels the same number once more can leave everything as it was.
   const pasteObject = async (text) => {
     const gen = loadGen, told = alerts, before = pasteMark(), value = before === null && await copyStack();
     if (gen !== loadGen || (before === null && !await calculatorRests())) return null;
+    // For a complex number the Emu42+ core calls the HP-28S's memory functions, which these ROMs do not have.
+    if (before === null && /^\s*\(/.test(text)) return false;
     cc("emuSetPasteText", null, ["string"], [text]);
     calculatorChanged();
     cc("emuStackPaste", null, [], []);
@@ -7203,9 +7205,15 @@ function wireUI() {
     const taken = () => before !== null && pasteMark() !== before;
     await waitUntil(() => gen !== loadGen || alerts !== told || taken() || (rests = Mod._emuIsAsleep() ? rests + 1 : 0) > 20, 10000);
     if (gen !== loadGen || alerts !== told) return null;
-    if (before !== null) return taken();
+    if (taken()) return true;
+    if (rests <= 20) return undefined;
+    if (before !== null && C.model() !== "D") return false;      // one more object always moves the stack's end
     const now = await copyStack();
-    return gen === loadGen ? now !== value || sameNumber(text, now || "") : null;
+    if (gen !== loadGen) return null;
+    if (before === null && now !== value) return true;
+    const pasted = numbersIn(text), shown = numbersIn(now || "");
+    if (!pasted.length) return before === null ? false : undefined;      // no texts in registers
+    return shown.length && !pasted.some(a => shown.some(b => Math.abs(a - b) <= 1e-9 * Math.abs(b))) ? false : undefined;
   };
 
   // Copy and Paste use the clipboard directly. The
@@ -7271,6 +7279,10 @@ function wireUI() {
         if (!roomOn28C([...text].length)) return;
         const taken = await pasteObject(text);
         if (taken === false) status("Nothing was pasted. The calculator can’t take the contents of the clipboard at the moment.", true);
+        if (taken === undefined) {
+          if (LITE && SESSIONS) await saveSession();
+          if (gen === loadGen) status("");
+        }
         if (!taken) return;
       } finally {
         pastingObject = false;

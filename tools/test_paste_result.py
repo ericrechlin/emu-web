@@ -6,7 +6,7 @@ GPL-2.0-or-later.
     python3 tools/test_paste_result.py --lite PACKAGE
 
 The cores do not tell the page whether they took a text. The page compares the stack before and after,
-on the calculators with registers the value of X. A text goes to the engine over its stack: the longest
+on the calculators with registers the value of X, and says nothing when it cannot be certain. A text goes to the engine over its stack: the longest
 one that the page lets through must be handed over safely, and a longer one is refused.
 """
 import argparse
@@ -71,12 +71,22 @@ def check(browser, address, model, lite):
         page.keyboard.press("Escape", delay=150)
         page.wait_for_timeout(1200)
     asleep(page)
-    for words in ("123", "123", "-4.5"):        # the same number twice has arrived twice
-        assert paste(page, words) in DONE, f"{words}: {page.evaluate('$(`status`).textContent')!r}"
-        expect(number(stack_x(page)), float(words), f"{words} pasted")
+    # The same number again and again: with four levels nothing changes in the end. Then the page may be silent, but never
+    # say that nothing was pasted.
+    said = [paste(page, "123") for _ in range(12)]
+    expect(number(stack_x(page)), 123.0, "123 pasted twelve times")
+    levels = model in ("28c", "28s", "48sx", "48gx", "50g")
+    assert said[0] in DONE and all(one in DONE or (not levels and one == "") for one in said), f"the same number: {said}"
+    print(f"      {model}: the same number twelve times, {said.count('')} times silent", flush=True)
+    assert paste(page, "-4.5") in DONE, f"-4.5: {page.evaluate('$(`status`).textContent')!r}"
+    expect(number(stack_x(page)), -4.5, "-4.5 pasted")
     if MODELS[model]:
         expect(paste(page, MODELS[model]), NOTHING, "a text that the calculator cannot take")
         expect(number(stack_x(page)), -4.5, "the value after it")
+    if model in ("10b", "20s", "22s", "32s", "32sii"):
+        # The core takes a pair in brackets for a complex number, which these calculators do not have.
+        expect(paste(page, "(1,2)"), NOTHING, "a complex number")
+        expect(number(stack_x(page)), -4.5, "the value after a complex number")
     longest = limit()
     for words, times in (("x", longest + 1), ("≤", longest // 3 + 1), ("x", 1000000)):
         expect(paste(page, words, times), TOO_LONG, f"{times} times {words}")

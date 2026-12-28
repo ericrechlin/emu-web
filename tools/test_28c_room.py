@@ -98,6 +98,16 @@ def case_too_long(tabs):
             refused(page, said, before, f"{size} characters pasted")
         refused(page, load(page, b"x" * size), before, f"a file of {size} characters")
         whole(page, f"after {size} characters")
+    if not tabs.lite:
+        # The Debugger shows another memory: the page still looks at the processor's.
+        for view in (1, 3):
+            page.evaluate("view => Mod._emuMemSetMap(view)", view)
+            pasted, loaded = paste(page, "x" * 80000), load(page, b"x" * 80000)
+            small = paste(page, "55")
+            page.evaluate("Mod._emuMemSetMap(0)")
+            expect((pasted, loaded, value(page)), (REFUSED, REFUSED, "55"), f"with memory view {view}")
+            drop(page)
+            whole(page, f"with memory view {view}, {small!r}")
     # An object file: the header of the HP-28C and a text of 90,000 characters.
     before = page.evaluate(MEMORY)
     nibbles = "E4A20" + format(180005, "05X")[::-1] + "87" * 90000
