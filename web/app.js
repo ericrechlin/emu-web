@@ -5060,14 +5060,18 @@ function readNibbles(address, count) {
 }
 const readPointer = address => parseInt([...readNibbles(address, 5)].reverse().join(""), 16);
 
-// The cores take an object only while the calculator rests: wait up to 10 s for it. After ON, which
-// ends every paste, it also sleeps for moments with the work half done, and an object put on the
-// stack then is lost. So it must have slept nearly all of the last 0.3 s: a clock or a cursor in
-// the display wakes it only for a moment. At the end any sleep counts.
+// The cores take an object only while the calculator rests: wait up to 10 s for it. While a number is
+// typed or a clock is shown it often sleeps for moments only, and they are enough.
 const calculatorRests = async () => {
   const gen = loadGen, gone = () => gen !== loadGen || !C.docAvail();
+  return await waitUntil(() => gone() || Mod._emuIsAsleep(), 10000) && !gone();
+};
+// The core ends every paste with the ON key. While the calculator works on it, it sleeps for moments
+// too, and one more object then costs the whole stack: the next paste waits for a rest of 0.3 s.
+const pasteSettled = async () => {
+  const gen = loadGen;
   let rests = 0;
-  return (await waitUntil(() => gone() || (rests = Mod._emuIsAsleep() ? rests + 1 : Math.max(0, rests - 3)) > 6, 10000) || Boolean(Mod._emuIsAsleep())) && !gone();
+  await waitUntil(() => gen !== loadGen || !C.docAvail() || (rests = Mod._emuIsAsleep() ? rests + 1 : Math.max(0, rests - 3)) > 6, 3000);
 };
 
 // When an object does not fit, the Emu28+ core tidies up the HP-28C's memory itself and
@@ -7306,6 +7310,7 @@ function wireUI() {
         if (taken === false) status("Nothing was pasted. The calculator can’t take the contents of the clipboard at the moment.", true);
         if (taken === undefined && LITE && SESSIONS) await saveSession();
         if (taken) await finished();
+        await pasteSettled();
       } finally {
         pastingObject = null;
         done();

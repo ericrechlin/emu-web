@@ -254,7 +254,19 @@ def waits(browser, address):
         page.wait_for_timeout(500)
         expect(number(value(page)), float(words), what)
 
+    def typed(most, what):
+        page.locator("#screen").focus()
+        page.keyboard.press("7", delay=120)
+        page.wait_for_timeout(2000)
+        pictures = set()
+        for _ in range(12):
+            pictures.add(page.evaluate("$('screen').toDataURL()"))
+            page.wait_for_timeout(150)
+        assert len(pictures) > 1, "VOID: no cursor in the display"
+        pasted("34", what, most)
+
     done(page, "5")
+    typed(4, "with a number being typed")
     run_text(page, "-40 SF")
     page.wait_for_timeout(2500)
     pictures = set()
@@ -264,15 +276,7 @@ def waits(browser, address):
     assert len(pictures) > 2, "VOID: no clock in the display"
     for words in ("12", "13", "14", "15"):
         pasted(words, "with the clock in the display", 5)
-    page.locator("#screen").focus()
-    page.keyboard.press("7", delay=120)
-    page.wait_for_timeout(2000)
-    pictures = set()
-    for _ in range(12):
-        pictures.add(page.evaluate("$('screen').toDataURL()"))
-        page.wait_for_timeout(150)
-    assert len(pictures) > 1, "VOID: no cursor in the display"
-    pasted("34", "with a number being typed", 5)
+    typed(8, "with the clock and a number being typed")
     run_text(page, "\u00ab 1 1200 START NEXT \u00bb EVAL")
     page.wait_for_timeout(700)
     assert not page.evaluate("Mod._emuIsAsleep()"), "VOID: the short program does not run"
