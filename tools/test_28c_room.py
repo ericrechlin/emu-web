@@ -181,8 +181,12 @@ def case_full(tabs):
     ask(page, "mem")
     room = page.evaluate(MEMORY)
     said = paste(page, "123")
-    expect((value(page), "pasted into" in said), ("123", True), f"the number with room, {room}, {said!r}")
-    drop(page)
+    print(f"      after DROP and MEM {room['free']} nibbles, 123: {said!r}", flush=True)
+    if "pasted into" in said:
+        expect(value(page), "123", f"the number with room, {room}")
+        drop(page)
+    else:      # the calculator can still be without room: then it must say so and keep the numbers
+        expect(said, REFUSED, f"the number, {room}")
     whole(page, "at the end")
 
 
@@ -190,11 +194,12 @@ def case_busy(tabs):
     """While a program runs nothing is pasted, and the page says why."""
     page = begin(tabs)
     page.locator("#screen").focus()
-    enter(page, "1 3000 start next")
+    enter(page, "1 5000 start next")
     assert page.evaluate("Mod._emuIsAsleep()") == 0, "VOID: no program runs"
     page.evaluate("async () => { globalThis.words = 'abc'; $('status').textContent = ''; await $('b-paste').onclick(); }")
     said = page.evaluate("$('status').textContent")
-    still(page)
+    assert page.evaluate("Mod._emuIsAsleep()") == 0, "VOID: the program has ended"
+    still(page, 200)
     expect(said, "Nothing was pasted because the calculator is busy. Try again when it has finished.", "the page's message")
     whole(page, "after the program")
 

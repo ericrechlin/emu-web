@@ -230,12 +230,72 @@ def check(browser, address, model, lite):
     ctx.close()
 
 
+def waits(browser, address):
+    """HP 48GX: Paste waits up to 10 s for a rest. A clock and a cursor in the display are no work, a program is."""
+    from test_regular_save import run_text
+    ctx = browser.new_context(viewport=dict(width=1200, height=900))
+    page = ctx.new_page()
+    page.goto(f"{address}#48gx", wait_until="domcontentloaded")
+    page.wait_for_function("() => { try { return globalThis.__emuwebReady && C.docAvail(); } catch { return false; } }", timeout=120000)
+    page.wait_for_timeout(1500)
+    page.evaluate(CLIPBOARD)
+    finish_memory_recovery(page)
+    asleep(page)
+    timed = """async words => { globalThis.words = words; $('status').textContent = ''; const start = performance.now(), told = alerts;
+        await $('b-paste').onclick(); return [$('status').textContent, (performance.now() - start) / 1000, alerts - told]; }"""
+
+    def pasted(words, what, most):
+        said, seconds, _ = page.evaluate(timed, words)
+        print(f"      48gx, {what}: {said!r} after {seconds:.1f} s", flush=True)
+        assert said in DONE and seconds < most, f"{what}: {said!r} after {seconds:.1f} s"
+        page.wait_for_timeout(500)
+        expect(number(value(page)), float(words), what)
+
+    done(page, "5")
+    run_text(page, "-40 SF")
+    page.wait_for_timeout(2500)
+    pictures = set()
+    for _ in range(6):
+        pictures.add(page.evaluate("$('screen').toDataURL()"))
+        page.wait_for_timeout(700)
+    assert len(pictures) > 2, "VOID: no clock in the display"
+    for words in ("12", "13", "14", "15"):
+        pasted(words, "with the clock in the display", 5)
+    page.locator("#screen").focus()
+    page.keyboard.press("7", delay=120)
+    page.wait_for_timeout(2000)
+    pictures = set()
+    for _ in range(12):
+        pictures.add(page.evaluate("$('screen').toDataURL()"))
+        page.wait_for_timeout(150)
+    assert len(pictures) > 1, "VOID: no cursor in the display"
+    pasted("34", "with a number being typed", 5)
+    run_text(page, "\u00ab 1 1200 START NEXT \u00bb EVAL")
+    page.wait_for_timeout(700)
+    assert not page.evaluate("Mod._emuIsAsleep()"), "VOID: the short program does not run"
+    pasted("56", "while a short program runs", 10.5)
+    run_text(page, "\u00ab WHILE 1 REPEAT 1 DROP END \u00bb EVAL")
+    page.wait_for_timeout(2000)
+    assert not page.evaluate("Mod._emuIsAsleep()"), "VOID: the program does not run"
+    said, seconds, told = page.evaluate(timed, "78")
+    print(f"      48gx, while a program runs: {said!r} after {seconds:.1f} s", flush=True)
+    expect((said, told), ("Nothing was pasted because the calculator is busy. Try again when it has finished.", 0), "while a program runs, and messages of the core")
+    assert 9.5 < seconds < 15, f"told after {seconds:.1f} s"
+    page.keyboard.press("Escape", delay=200)
+    page.wait_for_timeout(1500)
+    asleep(page)
+    assert number(value(page)) != 78.0, "pasted all the same"
+    ctx.close()
+
+
 def run(args, address):
     failed = 0
     with sync_playwright() as playwright, getattr(playwright, args.browser).launch() as browser:
         for model in args.models:
             try:
                 check(browser, address, model, bool(args.lite))
+                if model == "48gx" and not args.lite:
+                    waits(browser, address)
                 print(f"PASS {model}", flush=True)
             except Exception as error:
                 failed += 1

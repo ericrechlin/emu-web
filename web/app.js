@@ -5060,13 +5060,14 @@ function readNibbles(address, count) {
 }
 const readPointer = address => parseInt([...readNibbles(address, 5)].reverse().join(""), 16);
 
-// The cores take an object only while the calculator rests, and wait this long for it. After ON,
-// which ends every paste, it also sleeps for moments with the work half done, and an object put on
-// the stack then is lost: so a rest of 0.3 s, or after the wait any rest, for some never sleep longer.
+// The cores take an object only while the calculator rests: wait up to 10 s for it. After ON, which
+// ends every paste, it also sleeps for moments with the work half done, and an object put on the
+// stack then is lost. So it must have slept nearly all of the last 0.3 s: a clock or a cursor in
+// the display wakes it only for a moment. At the end any sleep counts.
 const calculatorRests = async () => {
   const gen = loadGen, gone = () => gen !== loadGen || !C.docAvail();
   let rests = 0;
-  return (await waitUntil(() => gone() || (rests = Mod._emuIsAsleep() ? rests + 1 : 0) > 6, 1500) || Boolean(Mod._emuIsAsleep())) && !gone();
+  return (await waitUntil(() => gone() || (rests = Mod._emuIsAsleep() ? rests + 1 : Math.max(0, rests - 3)) > 6, 10000) || Boolean(Mod._emuIsAsleep())) && !gone();
 };
 
 // When an object does not fit, the Emu28+ core tidies up the HP-28C's memory itself and
