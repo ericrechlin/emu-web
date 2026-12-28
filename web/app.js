@@ -7185,7 +7185,9 @@ function wireUI() {
   };
   // The numbers a text can mean, with a decimal point or a decimal comma.
   const numbersIn = text => [text.replace(/,/g, ""), text.replace(/\./g, "").replace(",", ".")]
-    .map(form => form.replace(/−/g, "-").replace(/\s/g, "")).filter(Boolean).map(Number).filter(Number.isFinite);
+    .map(form => form.replace(/−/g, "-").replace(/\s/g, "")).filter(Boolean).map(Number).filter(a => !Number.isNaN(a));
+  // The calculators go up to 1E499: beyond the page's own range 1E400 is infinite, and 1E-400 is 0.
+  const sameNumber = (a, b) => a === b || Math.abs(a - b) <= 1e-9 * Math.abs(b) + 1e-300;
   // The cores do not tell the page whether they took the text. True and false only when it is
   // certain, null after a message of the core or another calculator, else undefined: with four
   // levels the same number once more can leave everything as it was.
@@ -7214,7 +7216,7 @@ function wireUI() {
     if (value !== null && now !== value) return true;
     const pasted = numbersIn(text), shown = numbersIn(now);
     if (!pasted.length) return texts ? undefined : false;
-    return shown.length && !pasted.some(a => shown.some(b => Math.abs(a - b) <= 1e-9 * Math.abs(b))) ? false : undefined;
+    return shown.length && !pasted.some(a => shown.some(b => sameNumber(a, b))) ? false : undefined;
   };
 
   // Copy and Paste use the clipboard directly. The

@@ -33,6 +33,8 @@ REGISTERS = ("10b", "20s", "22s", "32s", "32sii")
 BELOW = {"28c": "drop", "28s": "drop"}
 # Where the pointer to the top of the stack is; the one to its end follows it.
 TOP = {"28s": 0xC0064, "48sx": 0x70579, "48gx": 0x806F8}
+# Where X is, with Y and Z below it, 16 nibbles each.
+X_AT = {"32s": 0x200D4, "32sii": 0x200D6}
 CLIPBOARD = """() => { globalThis.prompt = () => globalThis.words;
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { readText: async () => globalThis.words, writeText: async () => {} } }); }"""
 
@@ -153,6 +155,19 @@ def check(browser, address, model, lite):
         said = paste(page, "1,2,3")
         assert said in ("", NOTHING), f"1,2,3 with 123 in X: {said!r}"
         done(page, "-4.5")
+    if model in REGISTERS or model == "42s":
+        # Numbers beyond the browser's own range: twice the same one is no refusal, for the core has taken both.
+        for words in ("1E400", "1E-400"):
+            done(page, "77")
+            below = page.evaluate("x => readNibbles(x, 16)", X_AT[model]) if model in X_AT else ""
+            done(page, words)
+            said = paste(page, words)
+            assert said == "" or said in DONE, f"{words} pasted twice: {said!r}"
+            print(f"      {model}: {words} pasted twice, X is {value(page)!r}", flush=True)
+            if model in X_AT:
+                x, y, z = page.evaluate("x => [x, x - 16, x - 32].map(at => readNibbles(at, 16))", X_AT[model])
+                assert x == y and z == below != x, f"{words} pasted twice: X {x}, Y {y}, Z {z}, 77 is {below}"
+            done(page, "-4.5")
     if model in TOP:
         # Something dropped lies below the number in level 1: the core tidies up for the long text and moves the number,
         # and then there still is not enough memory. That is no paste.
