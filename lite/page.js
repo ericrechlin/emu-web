@@ -671,10 +671,26 @@
   function openPane(open) {
     pane.hidden = !open;
     stackLink.setAttribute("aria-expanded", String(open));
-    remember("stack", open ? "1" : "0");
+    if (body.ownerDocument === document) remember("stack", open ? "1" : "0");
     if (open) refreshTools();
     body.ownerDocument.defaultView.requestAnimationFrame(fit);
   }
+
+  // On top starts with the calculator alone. The tab gets its panel back.
+  let paneParked;
+  function parkPane(away) {
+    if (away) paneParked = !pane.hidden;
+    openPane(!away && paneParked);
+  }
+  body.addEventListener("keydown", event => {
+    // Only where the panel lies over the calculator; elsewhere Escape is the calculator's.
+    if (event.key !== "Escape" || pane.hidden || body.ownerDocument === document ||
+      body.ownerDocument.defaultView.innerWidth > 719 || body.querySelector("dialog[open]")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    openPane(false);
+    screen.focus({ preventScroll: true });
+  }, true);
 
   // HP-42S Davinci object layout, as used by Emu42's RPL and clipboard.
   const read = (address, count) => cc("emuMemRead", "string", ["number", "number"], [address, count]);
@@ -1080,7 +1096,7 @@
   };
   new MutationObserver(drawIcon).observe(frame, { attributes: true, attributeFilter: ["data-loading"] });
 
-  globalThis.emuWebLite = { ...payload, copyValue, namespace, readAsset, fit, notice, ready: finishBoot,
+  globalThis.emuWebLite = { ...payload, copyValue, namespace, readAsset, fit, parkPane, notice, ready: finishBoot,
     focusToolbar: () => (toolbar.hidden ? expandHeader : stackLink.hidden ? theme : stackLink).focus({ preventScroll: true }),
     preferredKml,
     storedCheckpoint, checkpoint, clearCheckpoint, restoreCheckpoint, documentChanged,

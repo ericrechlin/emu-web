@@ -23,7 +23,7 @@
 ### Faceplates, keyboard and display
 
 - You can keep using the calculator while you change its speed or sound in the website’s **Settings** panel. Messages appear below the toolbar, clear of the keys and open tools.
-- On the website and in Lite, choose **On top** to keep the calculator above other windows in browsers that support it. Close the small window to return to the tab. Closing the tab closes the calculator too.
+- On the website and in Lite, choose **On top** to keep the calculator above other windows in browsers that support it. Close the small window to return to the tab. Closing the tab closes the calculator too. The small window opens with the calculator alone, and a panel you open there lies over it until you close it or press Esc.
 - In Lite the calculator shows a focus outline only when you reach it with Tab or Shift+Tab. Switching back to the window leaves the outline off.
 - **LCD pixel borders** are off by default on dot-matrix displays. Turn them on in **Settings** on the website and in Lite. The browser remembers your choice. Screen copies are unchanged.
 - On the website, Fit keeps the whole calculator in a small window when you hide or show the toolbar.

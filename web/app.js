@@ -109,21 +109,23 @@ function moveView(next) {
   surface.clearTimeout(gridTimer);
   gridTimer = null;
   if (coopTimer) { surface.clearTimeout(coopTimer); coopTimer = 0; }
-  if (!LITE) {
-    surface.cancelAnimationFrame(shadowRequest);
-    shadowRequest = 0;
-  }
+  // BEGIN HOSTED ONLY
+  surface.cancelAnimationFrame(shadowRequest);
+  shadowRequest = 0;
+  // END HOSTED ONLY
   surface = next;
   for (const binding of viewBindings) binding.stop = binding.start();
   blitFrame = surface.requestAnimationFrame(blitLoop);
   coopKick();
-  if (!LITE) {
-    $("b-home").target = next === window ? "" : "_blank";
-    fitPanels();
-    renderPanels();
-  }
+  // BEGIN HOSTED ONLY
+  $("b-home").target = next === window ? "" : "_blank";
+  parkPanels(next !== window);
+  // END HOSTED ONLY
   updateZoomMenu();
-  if (LITE) resizeGrid();
+  if (LITE) {
+    resizeGrid();
+    LITE.parkPane(next !== window);
+  }
   if (!surface.document.querySelector("dialog[open]")) canvas.focus({ preventScroll: true });
 }
 
@@ -158,6 +160,7 @@ function offerFloating() {
       const height = Math.min(610, Math.round(width / ratio)) + (LITE ? 48 : 86);
       child = await window.documentPictureInPicture.requestWindow({ width, height });
       const dest = child.document;
+      dest.documentElement.dataset.onTop = "";
       dest.title = document.title;
       for (const attr of document.documentElement.attributes)
         dest.documentElement.setAttribute(attr.name, attr.value);
@@ -6253,6 +6256,7 @@ const PANEL_MIN = 256, PANEL_STEP = 16;
 let keyboardNeed = 0;          // the width the keyboard table takes
 const panelBoxes = new Map();   // name -> its <section>
 let openPanels = [];            // names, oldest first, also those this model hides
+let parkedPanels = null;        // the tab's, while the calculator is in the On top window
 
 const narrowPage = () => surface.matchMedia("(max-width: 719px)").matches;
 const calculatorRoom = () => Math.max(360, surface.innerWidth * 0.3);
@@ -6334,8 +6338,11 @@ function wireGrip(name, grip) {
     renderPanels();
   });
 }
+// A small On top window: the panel, one at a time, lies over the calculator.
+const panelOver = () => surface !== window && narrowPage();
 // Close the oldest panels until the calculator has its room; one always stays.
 function fitPanels() {
+  if (panelOver()) openPanels = visiblePanels().slice(-1);
   if (narrowPage()) return;
   for (;;) {
     const shown = visiblePanels();
@@ -6368,7 +6375,21 @@ function renderPanels() {
   if (followsWindow()) surface.requestAnimationFrame(applyZoom);
   if (!LITE) drawKeyLabels();
 }
+// BEGIN HOSTED ONLY
+// The On top window opens with the calculator alone. The tab gets its panels back.
+function parkPanels(away) {
+  if (away) parkedPanels = openPanels;
+  openPanels = away ? [] : parkedPanels || openPanels;
+  if (!away) parkedPanels = null;
+  fitPanels();
+  renderPanels();
+  const last = visiblePanels().at(-1);
+  if (last) markActive(last);
+  refreshTab();
+}
+// END HOSTED ONLY
 function rememberPanels() {
+  if (parkedPanels) return;     // the tab's choice stays
   writePref("panels", JSON.stringify(openPanels));
   writePref(PANEL_PREFERENCE, openPanels.length ? "open" : "closed");
 }
@@ -7006,10 +7027,12 @@ function wireTopBar() {
     if (!event.target.closest(".menu-box")) showMenu(false);
   });
   // Escape closes the menu or the panel that has the focus; on the
-  // calculator it stays a calculator key.
+  // calculator it stays a calculator key, unless a panel lies over it.
   onDocument("keydown", (event) => {
     if (event.key !== "Escape") return;
-    const panel = event.target.closest(".side-panel");
+    let panel = event.target.closest(".side-panel");
+    if (!panel && panelOver() && !surface.document.querySelector("dialog[open]"))
+      panel = panelBoxes.get(visiblePanels()[0]);
     if (menu.hidden && !panel) return;
     // A pointer click on Help leaves the keypad focused. Moving focus
     // alone cannot change the target of this keydown on its way to window.

@@ -1111,7 +1111,7 @@ def floating(browser, name):
         check(page.evaluate("Mod === engine && $('screen') === face && !heldKeys.size"),
               f"{name}: the same calculator and open dialog return")
         page.keyboard.press("Escape")
-        check(page.is_visible("#tab-settings"), f"{name}: Settings returns too")
+        check(not page.is_visible("#tab-settings"), f"{name}: the tab has the panels it had, none")
         page.click("#b-settings")
         check(page.is_visible("#on-top"), f"{name}: can float again")
 
