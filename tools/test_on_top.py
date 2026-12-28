@@ -14,7 +14,9 @@ Chromium runs with the classic scrollbars that take room, as on Windows. A panel
 open in the tab must not come along, and must be back when the window closes. A
 panel opened in the small window lies over the calculator, scrolls in itself and
 closes with its button and with Escape. At a zoom too big for the window the
-calculator's own area scrolls, also when its bar is dragged with the mouse.
+calculator's own area scrolls, also when its bar is dragged with the mouse. While
+the calculator itself fits there is no bar, at display scalings of 100, 125 and
+150 percent, and a bar for one direction brings none for the other.
 """
 import argparse
 import traceback
@@ -430,6 +432,95 @@ def lite_kept(context, folder, name):
     check(not errors, f"{name}: no page errors {errors[:3]}")
 
 
+# The calculator's area: its room, the face, the bars it shows, and how far the face reaches past each edge at both ends.
+AREA = """() => { const p = $('calc-pane') || surface.document.querySelector('main'), s = surface.getComputedStyle(p);
+  const a = p.getBoundingClientRect(), f = canvas.getBoundingClientRect();
+  const across = s.overflowX !== 'hidden' && p.scrollWidth > p.clientWidth, down = s.overflowY !== 'hidden' && p.scrollHeight > p.clientHeight;
+  const bar = [p.offsetWidth - p.clientWidth, p.offsetHeight - p.clientHeight], place = [Math.round(p.scrollLeft), Math.round(p.scrollTop)];
+  p.scrollLeft = p.scrollTop = 0; const o = canvas.getBoundingClientRect();
+  if (across) p.scrollLeft = 1e5; if (down) p.scrollTop = 1e5; const e = canvas.getBoundingClientRect();
+  p.scrollLeft = p.scrollTop = 0;
+  const past = [a.left - o.left, a.top - o.top, e.right - a.left - p.clientWidth, e.bottom - a.top - p.clientHeight].map(Math.round);
+  return { room: [a.width, a.height], face: [f.width, f.height], across, down, bar, place, past }; }"""
+SCALINGS = (1, 1.25, 1.5)
+
+
+def sized(page, child, room):
+    """Size the window until the calculator's area is the face plus room."""
+    for _ in range(4):
+        now, view = page.evaluate(AREA), child.viewport_size
+        more = [round(now["face"][i] + room[i] - now["room"][i]) for i in (0, 1)]
+        if not any(more):
+            break
+        child.set_viewport_size({"width": view["width"] + more[0], "height": view["height"] + more[1]})
+        page.wait_for_timeout(300)
+    return page.evaluate(AREA)
+
+
+def website_margins(browser, base, name):
+    """At a fixed zoom only the calculator itself asks for a bar, not its shadow."""
+    for scaling in SCALINGS:
+        context = browser.new_context(viewport={"width": 1280, "height": 900}, device_scale_factor=scaling)
+        context.set_default_timeout(30000)
+        context.add_init_script(STAND_IN)
+        for model in ("71b", "42s"):
+            page = context.new_page()
+            page.goto(base.rstrip("/") + f"/#{model}")
+            wait_condition(page, READY, timeout=120000)
+            child = float_window(page, (560, 560))
+            zooms = page.evaluate("[...$('zoom').options].map(o => o.value).filter(v => Number(v) > 0)")
+            # A size of the calculator for which the window stays narrow.
+            for zoom in zooms:
+                before = page.evaluate("zoomPref")
+                child.select_option("#zoom", zoom)
+                page.wait_for_timeout(100)
+                if page.evaluate(AREA)["face"][0] > 420:
+                    child.select_option("#zoom", before)
+                    break
+            page.wait_for_timeout(200)
+            # Room beyond the face, across and down, and the bars wanted.
+            for room, wanted, text in (
+                    ((2, 2), (False, False), "2 pixels of room"), ((0, 0), (False, False), "no room to spare"),
+                    ((2, 40), (False, False), "2 pixels across"), ((40, 2), (False, False), "2 pixels down"),
+                    ((40, -40), (False, True), "too low"), ((-40, 40), (True, False), "too narrow"),
+                    ((17, -40), (False, True), "too low, 2 pixels beside the bar"), ((-40, 17), (True, False), "too narrow, 2 pixels beside the bar"),
+                    ((5, -40), (None, True), "too low, 5 pixels beside the bar"), ((-40, -40), (True, True), "too small"),
+                    ((2, 2), (False, False), "2 pixels of room again")):
+                got = sized(page, child, room)
+                if wanted[0] is None:   # Firefox may lay its bar over the page
+                    wanted = (got["bar"][0] > 5, True)
+                at = f"{name} {model} {round(scaling * 100)} %, {text}"
+                off = [round(got["room"][i] - got["face"][i] - room[i], 2) for i in (0, 1)]
+                check(max(map(abs, off)) <= 1, f"{at}: the window has the wanted size {off}")
+                check((got["across"], got["down"]) == wanted, f"{at}: bars {got['across'], got['down']}, wanted {wanted}, {got}")
+                check(max(got["past"]) <= 1, f"{at}: every edge of the calculator can be seen {got['past']}")
+            back(page, child)
+            check(page.evaluate("$('calc-pane').style.overflow") == "", f"{name} {model}: the tab has its own rule again")
+            page.close()
+        context.close()
+
+
+def lite_margins(browser, folder, name):
+    """Lite has no fixed zoom: its calculator fits at every size."""
+    for scaling in SCALINGS:
+        context = browser.new_context(viewport={"width": 1280, "height": 900}, device_scale_factor=scaling)
+        context.set_default_timeout(30000)
+        context.add_init_script(STAND_IN)
+        for model in ("71b", "42s"):
+            page = context.new_page()
+            page.goto((folder / f"{model}.html").resolve().as_uri())
+            wait_condition(page, READY, timeout=120000)
+            child = float_window(page, (560, 560))
+            for size in ((360, 610), (390, 610), (560, 330), (560, 300), (361, 333)):
+                child.set_viewport_size({"width": size[0], "height": size[1]})
+                page.wait_for_timeout(300)
+                got, bars = page.evaluate(AREA), page.evaluate(BARS, None)
+                check(not bars and not got["across"] and not got["down"] and max(got["past"]) <= 0,
+                      f"{name} {model} {round(scaling * 100)} % {size}: no bar and the whole calculator {bars} {got['past']}")
+            page.close()
+        context.close()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("url", nargs="?")
@@ -456,6 +547,14 @@ def main():
                 line = [f.lineno for f in traceback.extract_tb(error.__traceback__) if f.filename == __file__][-1]
                 check(False, f"{part.__name__}: {type(error).__name__} {str(error).splitlines()[0][:250]} (line {line})")
             context.close()
+        try:
+            if arguments.lite:
+                lite_margins(browser, arguments.lite, f"{arguments.browser} Lite")
+            else:
+                website_margins(browser, arguments.url, arguments.browser)
+        except Exception as error:
+            line = [f.lineno for f in traceback.extract_tb(error.__traceback__) if f.filename == __file__][-1]
+            check(False, f"margins: {type(error).__name__} {str(error).splitlines()[0][:250]} (line {line})")
         browser.close()
     print(f"{passed} passed, {failures} failed, {arguments.browser}{', Lite' if arguments.lite else ''}")
     return 1 if failures else 0

@@ -4313,7 +4313,32 @@ function markFitted() {
   const area = $("calc-pane").getBoundingClientRect(), face = canvas.getBoundingClientRect();
   $("calc-pane").classList.toggle("fitted",
     followsWindow() && face.width <= area.width + .5 && face.height <= area.height + .5);
+  // BEGIN HOSTED ONLY
+  markBars();
+  // END HOSTED ONLY
 }
+// BEGIN HOSTED ONLY
+// In the On top window only the face itself asks for a scrollbar, and each
+// direction for its own: the shadow's 8 pixels around the face do not count.
+function markBars() {
+  const pane = $("calc-pane");
+  if (surface === window) { pane.style.overflow = ""; return; }
+  const area = pane.getBoundingClientRect(), face = canvas.getBoundingClientRect();
+  let across = false, down = false;
+  const set = () => { pane.style.overflow = `${across ? "auto" : "hidden"} ${down ? "auto" : "hidden"}`; };
+  set();
+  // The second time a bar of the first may have taken room.
+  for (let i = 0; i < 2; i++) {
+    const width = area.width - (pane.offsetWidth - pane.clientWidth);
+    const height = area.height - (pane.offsetHeight - pane.clientHeight);
+    across ||= face.width > width + .5;
+    down ||= face.height > height + .5;
+    set();
+  }
+  if (!across) pane.scrollLeft = 0;
+  if (!down) pane.scrollTop = 0;
+}
+// END HOSTED ONLY
 
 let showGrid = readPref("grid", "0") === "1";
 let gridLayout = null, gridTimer;
@@ -4813,7 +4838,7 @@ function wireResizeHandle() {
   const resize = () => updateZoomMenu();
   onView("resize", resize);
   // Opening the panel or wrapping the top bar changes the room for the face.
-  observeSize(() => { if (followsWindow()) surface.requestAnimationFrame(applyZoom); }, $("calc-pane"));
+  observeSize(() => surface.requestAnimationFrame(followsWindow() ? applyZoom : markFitted), $("calc-pane"));
 }
 
 // The idle engines keep their staged assets and raster caches. Close the
