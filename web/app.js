@@ -6817,16 +6817,17 @@ function measureHeader() {
   doc.documentElement.style.setProperty("--header-height", `${doc.querySelector("header").offsetHeight}px`);
 }
 
-function collapseHeader(collapsed, remember = true) {
+// After a click or a tap, typing goes to the calculator. A key on one arrow leaves the focus on the other.
+function collapseHeader(collapsed, event) {
   for (const root of new Set([document.documentElement, surface.document.documentElement])) {
     if (collapsed) root.dataset.header = "hidden";
     else delete root.dataset.header;
   }
   $("b-expand").hidden = !collapsed;
   measureHeader();
-  if (remember) {
+  if (event) {
     writePref("hideHeader", collapsed ? "1" : "0");
-    $(collapsed ? "b-expand" : "b-collapse").focus({ preventScroll: true });
+    (event.detail ? canvas : $(collapsed ? "b-expand" : "b-collapse")).focus({ preventScroll: true });
   }
   surface.requestAnimationFrame(() => { applyZoom(); placeExpandButton(); });
 }
@@ -6947,9 +6948,9 @@ function wireTopBar() {
   };
   $("lock-orientation").onchange = () =>
     writePref(`${EMU}:orientationLock:${currentModel?.modelId}`, $("lock-orientation").checked ? "1" : "0");
-  $("b-collapse").onclick = () => collapseHeader(true);
-  $("b-expand").onclick = () => collapseHeader(false);
-  if (surface.document.documentElement.dataset.header === "hidden") collapseHeader(true, false);
+  $("b-collapse").onclick = (event) => collapseHeader(true, event);
+  $("b-expand").onclick = (event) => collapseHeader(false, event);
+  if (surface.document.documentElement.dataset.header === "hidden") collapseHeader(true);
   observeSize(measureHeader, surface.document.querySelector("header"));
   observeSize(() => { placeExpandButton(); drawFaceShadow(); }, $("face-frame"));
 

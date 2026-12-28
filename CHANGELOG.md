@@ -27,6 +27,7 @@
 - In Lite the calculator shows a focus outline only when you reach it with Tab or Shift+Tab. Switching back to the window leaves the outline off.
 - **LCD pixel borders** are off by default on dot-matrix displays. Turn them on in **Settings** on the website and in Lite. The browser remembers your choice. Screen copies are unchanged.
 - On the website, Fit keeps the whole calculator in a small window when you hide or show the toolbar.
+- On the website, you can keep typing on the calculator after you click the arrow that hides or shows the toolbar.
 - At fractional zooms, strokes on the LCD keep an even weight with or without grid lines. Whole-pixel zooms stay sharp.
 - On narrow screens the hint about pressing **No** on the HP 48GX appears below the toolbar.
 - The save tests now listen for gaps in an HP 48GX tone in Firefox as well as Chromium.
