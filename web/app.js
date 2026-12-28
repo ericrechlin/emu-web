@@ -7196,8 +7196,10 @@ function wireUI() {
   // certain, null after a message of the core or another calculator, else undefined: with four
   // levels the same number once more can leave everything as it was.
   const pasteObject = async (text) => {
-    const gen = loadGen, told = alerts, before = stackDepth(), value = before === null ? await copyStack() : null;
+    const gen = loadGen, told = alerts, seen = changedAt, before = stackDepth();
+    let value = before === null ? await copyStack() : null;
     if (gen !== loadGen || alerts !== told || (before === null && !await calculatorRests())) return null;
+    if (changedAt !== seen) value = null;      // a key since then: X is another one now
     const texts = C.model() === "D";      // of these only the HP-42S takes texts and complex numbers
     // For a complex number the Emu42+ core calls the HP-28S's memory functions, which these ROMs do not have.
     if (before === null && !texts && /^\s*\(/.test(text)) return false;

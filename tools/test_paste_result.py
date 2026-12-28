@@ -136,20 +136,23 @@ def check(browser, address, model, lite):
     if model in REGISTERS:
         # A digit and a key while the page compares: the change of X is not the paste's.
         done(page, "123")
-        page.evaluate("() => { globalThis.words = 'abc'; $('status').textContent = ''; globalThis.pasted = $('b-paste').onclick(); }")
-        page.wait_for_function("() => $('status').textContent === ''")
-        page.wait_for_timeout(700)
-        page.locator("#screen").focus()
-        page.keyboard.press("7", delay=90)
-        page.keyboard.press("Enter", delay=90)
-        page.evaluate("pasted")
-        said = page.evaluate("$('status').textContent")
-        assert said in ("", NOTHING), f"abc, and 7 ENTER meanwhile: {said!r}"
-        asleep(page)
-        # The number is still being typed: the core takes nothing until it is finished or cleared.
-        page.keyboard.press("Escape", delay=120)
-        page.wait_for_timeout(800)
-        asleep(page)
+        for moment in ("right after the first Copy", "0.7 s later"):
+            page.locator("#screen").focus()
+            page.evaluate("() => { lastCopied = null; globalThis.words = 'abc'; $('status').textContent = ''; globalThis.pasted = $('b-paste').onclick(); }")
+            page.wait_for_function("() => lastCopied !== null", polling=5)
+            if moment.startswith("0.7"):
+                page.wait_for_timeout(700)
+            page.keyboard.press("7", delay=90)
+            page.keyboard.press("Enter", delay=90)
+            page.evaluate("pasted")
+            said = page.evaluate("$('status').textContent")
+            assert said in ("", NOTHING), f"abc, and 7 ENTER {moment}: {said!r}"
+            asleep(page)
+            # The number is still being typed: the core takes nothing until it is finished or cleared.
+            page.keyboard.press("Escape", delay=120)
+            page.wait_for_timeout(800)
+            asleep(page)
+            done(page, "123")
     done(page, "-4.5")
     if model in REGISTERS:
         # No number for the calculator, though its digits are the ones in X.
