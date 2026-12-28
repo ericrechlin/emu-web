@@ -58,15 +58,15 @@ PREPARE = """async ([way, one, two]) => {
 CLICK = """([text, sectors, one]) => new Promise(done => {
   const size = () => { const path = one + ".journal"; return Mod.FS.analyzePath(path).exists ? Mod.FS.stat(path).size : 0; };
   const say = () => ({ busy: driveBusy, message: $("drive-message").textContent });
-  let before = size(), wrote = 0, enter = 0, clicked = 0;
+  let before = size(), wrote = 0, then = 0, enter = 0, clicked = 0;
   setTimeout(async () => { if (text) await pressKeys([13]); enter = performance.now(); }, 0);
   const timer = setInterval(() => {
     const now = size(), t = performance.now();
     if (now > before) wrote += Math.round((now - before) / 276);
     before = now;
-    if (!clicked && enter && (wrote >= sectors || t - enter > 8000)) { clicked = t; globalThis.last(); globalThis.asleepThen = Mod._emuIsAsleep(); return; }
-    if (clicked && !driveBusy && t - clicked > 50) { clearInterval(timer); done({ wrote, after: Math.round(clicked - enter), took: Math.round(t - clicked), message: $("drive-message").textContent }); }
-    else if (clicked && t - clicked > 20000) { clearInterval(timer); done({ wrote, stuck: true, message: $("drive-message").textContent }); }
+    if (!clicked && enter && (wrote >= sectors || t - enter > 8000)) { clicked = t; then = wrote; globalThis.last(); globalThis.asleepThen = Mod._emuIsAsleep(); return; }
+    if (clicked && !driveBusy && t - clicked > 50) { clearInterval(timer); done({ then, wrote, after: Math.round(clicked - enter), took: Math.round(t - clicked), message: $("drive-message").textContent }); }
+    else if (clicked && t - clicked > 20000) { clearInterval(timer); done({ then, wrote, stuck: true, message: $("drive-message").textContent }); }
   }, 2); })"""
 TYPED = """async text => { cc("emuSetPasteText", null, ["string"], [text]); cc("emuStackPaste", null, [], []); await new Promise(r => setTimeout(r, 700)); }"""
 STATE = """() => { cc("emuDriveFlush", null, [], []); const s = driveStatus(0); return [s.attached ? s.path : "", s.result, s.files, s.readOnly]; }"""
@@ -117,7 +117,7 @@ def swap(page, way, one, two, whole, count, where):
     good &= bool(protected) == (way == "attach" and path == TWO)
     if path == NEW:                      # new, and nothing of the command on it
         good &= files == 0 and contents(third) == {}
-    check(good, f"{where}: {way} after {seen['wrote']} sectors, {seen['after']} ms after ENTER, took {seen.get('took')} ms, {seen['message']!r}: drive {[path, result, files, protected]}, "
+    check(good, f"{where}: {way} after {seen['then']} of {seen['wrote']} sectors, {seen['after']} ms after ENTER, took {seen.get('took')} ms, {seen['message']!r}: drive {[path, result, files, protected]}, "
                 f"old disk differs in {None if first is None and wanted[1] is None else differ(first, wanted[1])}, other disk in {differ(second, wanted[2])}")
     return seen
 
@@ -158,7 +158,9 @@ def run(browser, args):
     ready(page, args)
     plug_hpil(page, args)
     images = []
-    command(page, "CREATE DATA BIG,24,256")
+    # Numbers in the whole file: an empty one would look like the empty sectors of a disk.
+    for line in ("CREATE DATA BIG,24,256", "ASSIGN #1 TO BIG", "FOR I=1 TO 700 @ PRINT #1;I @ NEXT I", "ASSIGN #1 TO *"):
+        assert command(page, line, 150000)[0], f"VOID: {line} did not end"
     for path, name in ((TWO, "TWO"), (ONE, "OLD")):
         page.evaluate("""path => { Mod.FS.mkdirTree('/persist/hpil');
             if (!cc("emuDriveCreate", "number", ["number", "string", "number"], [0, path, 2560])) throw new Error(driveError());
@@ -176,12 +178,14 @@ def run(browser, args):
     page.evaluate(STATE)
     whole = read(page, ONE)
     assert sorted(contents(whole)) == ["NEW", "OLD"], "VOID: the file was not copied"
+    assert len(differ(whole, one)) > 20, f"VOID: the file has only {len(differ(whole, one))} sectors with something in them"
     seen = []
     for way in WAYS:
         for count in SECTORS:
             drive.watch(180)
             seen.append(swap(page, way, one, two, whole, count, where))
-    check(sum(one["wrote"] > 0 for one in seen) >= len(seen) // 2, f"{where}: {sum(one['wrote'] > 0 for one in seen)} of {len(seen)} clicks came when a part of the file was written")
+    amid = sum(0 < one["then"] < 24 for one in seen)
+    check(amid >= len(seen) // 2, f"{where}: {amid} of {len(seen)} clicks came when a part of the file was written")
     for way in WAYS:
         drive.watch(180)
         refused(page, way, one, two, where)
