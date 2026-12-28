@@ -180,7 +180,8 @@ def clamshell(calculator, model, cases):
 
 
 def scientific(calculator, model):
-    """A to F are printed on the top row of the 20S and 21S. The PC keys press these six keys in every mode."""
+    """A to F are printed on the top row of the 20S and 21S. The PC keys press these six keys in every mode.
+    Shift+E enters an exponent."""
     failures = []
     page = calculator.page
     fresh = page.url
@@ -199,6 +200,19 @@ def scientific(calculator, model):
         calculator.press(*keys)
         return calculator.lcd()
 
+    def caps(code, key_code):
+        """2, a letter with Caps Lock on, 3 =: the keyboard of the test has no lock state, so the page gets the events."""
+        restart()
+        calculator.press("2")
+        for kind in ("keydown", "keyup"):
+            page.evaluate("""([kind, code, keyCode]) => { const e = new KeyboardEvent(kind, { key: code.slice(3), code, keyCode,
+              which: keyCode, bubbles: true, cancelable: true, modifierCapsLock: true }); document.activeElement.dispatchEvent(e); }""",
+                          [kind, code, key_code])
+            page.wait_for_timeout(120)
+        calculator.settle()
+        calculator.press("3", "Equal")
+        return calculator.lcd()
+
     names = page.evaluate("async () => { const s = kbdParse(await kbdScriptLines(Mod.UTF8ToString(Mod._getCurrentKml())));"
                           " return [...kbdButtonNames(s)] }")
     names = dict((button, labels) for button, labels in names)
@@ -207,7 +221,7 @@ def scientific(calculator, model):
             failures.append(f"{model} label of key {button}: {names.get(button)}, not {letter}")
         # In a power, 3 = shows that the key arrived, also where it waits for a second number.
         rest = result("2", "3", "Equal")
-        for typed in (letter.lower(), f"Shift+Key{letter}"):
+        for typed in (letter.lower(), *([f"Shift+Key{letter}"] if letter != "E" else [])):
             want, got = result("2", button, "3", "Equal"), result("2", typed, "3", "Equal")
             if want == rest:
                 failures.append(f"{model} key {button}: the reference key changed nothing")
@@ -216,6 +230,27 @@ def scientific(calculator, model):
         # Shifted with the calculator's own shift key.
         if result(51, button) != result(51, letter.lower()):
             failures.append(f"{model} shift {letter}: the LCD differs from shift and key {button}")
+    # 2 Shift+E 3 = is 2000, also when the calculator's own shift is already on.
+    want = result(*"2000", "Equal")
+    for keys in (["Shift+KeyE"], [51, "Shift+KeyE"], [51, 32]):
+        if result("2", *keys, "3", "Equal") != want:
+            failures.append(f"{model} 2 {keys} 3: not 2000")
+    # Caps Lock alone changes nothing. A browser reports E for the key, without Shift.
+    if caps("KeyE", 69) != result("2", 15, "3", "Equal"):
+        failures.append(f"{model} Caps Lock and e: the LCD differs from key 15")
+    # Shift comes or goes while E is down: E does what it did when it went down, and nothing stays pressed.
+    for order, keys in ((("+KeyE", "+Shift", "-KeyE", "-Shift"), [15]), (("+KeyE", "+Shift", "-Shift", "-KeyE"), [15]),
+                        (("+Shift", "+KeyE", "-Shift", "-KeyE"), [51, 32])):
+        want = result("2", *keys, "3", "Equal")
+        restart()
+        calculator.press("2")
+        for event in order:
+            (page.keyboard.down if event[0] == "+" else page.keyboard.up)(event[1:])
+            page.wait_for_timeout(200)
+        calculator.settle()
+        calculator.press("3", "Equal")
+        if calculator.lcd() != want:
+            failures.append(f"{model} {' '.join(order)}: the LCD differs from the calculator keys {keys}")
     # The key stays down as long as the PC key.
     face = """button => { const [x, y] = new Map(__emuwebButtonRects()).get(button), c = document.createElement('canvas');
       c.width = c.height = 40; c.getContext('2d').drawImage(canvas, x - 20, y - 20, 40, 40, 0, 0, 40, 40);

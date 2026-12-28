@@ -89,9 +89,10 @@ def comparisons(tables):
     for model in ("48gii", "49g", "49gplus", "50g"):
         out[model] = [(f"{model} {s}", k, ([tables["ALPHA_49"], *b] if alpha else b))
                       for s, (k, b, alpha) in tables["CASES_49"].items()]
-    # A to F are printed on the top row of the 20S and 21S. The 10B has no letters and keeps the keys of 1.0.
+    # A to F are printed on the top row of the 20S and 21S. Shift+E is the exponent, the shifted key 32. The 10B has no letters and keeps the keys of 1.0.
     for model in ("20s", "20s photo", "21s", "21s photo"):
-        out[model] = [(f"{model} {shift}{c}", shift + c, [11 + n]) for shift in ("", "Shift+") for n, c in enumerate("abcdef")]
+        out[model] = [(f"{model} {shift}{c}", shift + c, [51, 32] if shift and c == "e" else [11 + n])
+                      for shift in ("", "Shift+") for n, c in enumerate("abcdef")]
         out[model] += [(f"{model} F{n}", f"F{n}", [10 + n]) for n in range(1, 7)]
     for model in ("10b", "10b photo", "10b-new"):
         out[model] = [(f"{model} {c}", c, keys) for c, keys in
