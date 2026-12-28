@@ -419,7 +419,7 @@ test('a drive save includes the calculator after a file moves into memory', asyn
     files.set(path, Uint8Array.of(1));
     api.native('fileSaveAs', file => { files.set(file, Uint8Array.of(2)); return 1; });
     run(`
-      Mod.sessionFiles = {timeOf: () => 100};
+      Mod.sessionFiles = {timeOf: () => 100, underway: () => undefined};
       Mod._emuCardsDescribe = () => '{"cards":0}';
       Mod._emuSdCardWrites = () => 1;
       Mod._emuSdCardImage = () => SD_DIR + '/card.img';
