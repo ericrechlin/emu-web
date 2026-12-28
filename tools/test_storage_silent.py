@@ -12,6 +12,7 @@ never   Try again is clicked, and the storage answers this time
 late    the storage answers after all: the message goes by itself
 switch  the storage falls silent at a change to a calculator of another family (site only), another model is chosen in
         the address, and Try again is clicked
+switch-late  the same, and the storage answers after all: the chosen calculator runs
 
 and each time the number is back.
 """
@@ -116,7 +117,8 @@ def run(browser, address, case):
     assert value(page) == "123", "VOID: the number is not in the calculator"
     assert page.evaluate("async () => { const saved = await saveSession(); await persistQueue; return Boolean(saved); }"), "VOID: not saved"
     page.evaluate(SETTLED)
-    if case == "switch":
+    if case.startswith("switch"):
+        page.evaluate("window.__emuwebPane.show('settings')")
         page.evaluate("() => { globalThis.silent = true; void replacingCalculator(() => switchEmulator('emu48', '48GX')); }")
         wait_condition(page, "() => !C.docAvail()", timeout=30000)
         said(page, page.evaluate(FILES))
@@ -124,8 +126,17 @@ def run(browser, address, case):
         page.evaluate("location.hash = '71b'")
         page.wait_for_timeout(1500)
         assert page.evaluate(TOLD), "the message is gone after another address"
-        again(page)
+        # Open state in the panel would start a calculator without the storage.
+        assert page.evaluate("document.querySelector('main').inert"), "the calculator's tools can be used"
+        if case == "switch":
+            again(page)
+        else:
+            page.evaluate("answer()")
         wait_condition(page, READY, timeout=120000)
+        page.wait_for_timeout(1500)
+        if case == "switch-late":
+            assert not page.evaluate("document.querySelector('main').inert"), "the calculator stays locked"
+            assert page.evaluate("currentModel.modelId") == "48GX", "the chosen calculator did not start"
         page.wait_for_timeout(1500)
         page.evaluate("location.hash = '42s'")
         wait_condition(page, "() => C.docAvail() && currentModel?.modelId === '42S'", timeout=60000)
@@ -149,7 +160,7 @@ def main():
     if bool(args.base) == bool(args.lite):
         parser.error("give an address or --lite FOLDER")
     address = (args.lite.resolve() / "42s.html").as_uri() if args.lite else args.base.rstrip("/") + "/#42s"
-    cases = ["never", "late"] if args.lite else ["never", "late", "switch"]
+    cases = ["never", "late"] if args.lite else ["never", "late", "switch", "switch-late"]
     failed = 0
     with sync_playwright() as playwright, getattr(playwright, args.browser).launch() as browser:
         for case in cases:
