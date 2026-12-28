@@ -7195,10 +7195,12 @@ function wireUI() {
   // The cores do not tell the page whether they took the text. True and false only when it is
   // certain, null after a message of the core or another calculator, else undefined: with four
   // levels the same number once more can leave everything as it was.
+  const pasteBusy = () => status("Nothing was pasted because the calculator is busy. Try again when it has finished.", true);
   const pasteObject = async (text) => {
     const gen = loadGen, told = alerts, seen = changedAt, before = stackDepth();
     let value = before === null ? await copyStack() : null;
-    if (gen !== loadGen || alerts !== told || (before === null && !await calculatorRests())) return null;
+    if (gen !== loadGen || alerts !== told) return null;
+    if (before === null && !await calculatorRests()) { if (gen === loadGen) pasteBusy(); return null; }
     if (changedAt !== seen) value = null;      // a key since then: X is another one now
     const texts = C.model() === "D";      // of these only the HP-42S takes texts and complex numbers
     // For a complex number the Emu42+ core calls the HP-28S's memory functions, which these ROMs do not have.
@@ -7209,7 +7211,7 @@ function wireUI() {
     let rests = 0;      // a second of rest: the core is done, also after it had to switch the calculator on
     const since = changedAt, touched = () => changedAt !== since;      // a key meanwhile can change the stack too
     const taken = () => before !== null && stackDepth() !== before;
-    await waitUntil(() => gen !== loadGen || alerts !== told || touched() || taken() || (rests = Mod._emuIsAsleep() ? rests + 1 : 0) > 20, 10000);
+    await waitUntil(() => gen !== loadGen || alerts !== told || touched() || taken() || (rests = Mod._emuIsAsleep() ? rests + 1 : Math.max(0, rests - 3)) > 20, 10000);
     if (gen !== loadGen || alerts !== told) return null;
     if (touched()) return undefined;
     if (taken()) return true;
@@ -7295,7 +7297,7 @@ function wireUI() {
           return;
         }
         if (!await calculatorRests()) {
-          if (gen === loadGen) status("Nothing was pasted because the calculator is busy. Try again when it has finished.", true);
+          if (gen === loadGen) pasteBusy();
           return;
         }
         if (!roomOn28C([...text].length)) return;
