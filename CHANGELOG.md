@@ -65,6 +65,7 @@
 - **Paste** enters multiple lines one at a time at an empty prompt, pressing END LINE after each. Each line can contain up to 95 characters. A single line goes at the cursor. The page identifies unsupported characters and lines the calculator refuses. A final `RUN` can start your program without a false warning.
 - **Paste** and **Load program** wait for the blinking cursor and report when the calculator is busy. Before loading a program or pasting several lines, the page tries to save the calculator. If it can’t, it asks whether to continue. After an interruption, check the program before trying again.
 - Automatic saves let a running program continue through `WAIT`. If you reopen a calculator saved during `WAIT`, the program can still stall. Press ON to stop it, then restart it.
+- On the website, the cursor blinks and the clock runs at the right speed in browsers on Windows. In 1.0 both could run several times too slow, and so could `WAIT` and `ON TIMER`.
 - Writing to an HP-IL disk image could freeze or crash the page and damage the disk. This is fixed. The page reports failed saves and names any image it can’t open at startup. A drive with a missing image joins the loop empty. Use `INITIALIZE` to create the disk.
 - Downloading a mounted disk includes recent changes. LIF export keeps the SECURE and PRIVATE flags.
 
@@ -72,6 +73,7 @@
 
 - **Load ROM…** checks the size of your ROM against the included one. **Use included ROM** removes your custom ROM from this browser and keeps your saved calculators.
 - If you stop the calculator in the debugger, changing settings or faceplates no longer starts it again. Commands such as **Copy**, **Paste** and **Load object** tell you when you need to let it run first. Reopening a calculator restores up to 256 breakpoints.
+- On the website and in Lite, the checkboxes in **Settings** line up, and buttons that wrap onto a new row keep their distance. Buttons and headings use the same capitalization throughout.
 - Startup messages are readable in light mode and distinguish an interrupted download from a missing ROM.
 
 ## [1.0]
