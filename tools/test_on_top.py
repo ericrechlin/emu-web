@@ -304,7 +304,7 @@ def drives(page, child_of, name):
 
 
 def paste_text(page, child, name):
-    """Text typed into Paste, which opens when the browser refuses the clipboard."""
+    """Text typed into the HP-71B's Paste, which opens when the browser refuses the clipboard."""
     child.click("#b-paste")
     child.wait_for_selector("#paste-text")
     child.type("#paste-text", "12.5")
@@ -378,6 +378,9 @@ def website_kept(context, base, name):
     check(page.evaluate("$('reg-d0').value") != "1234A" and page.evaluate("dbgTop") is None, f"{name}: a new calculator renews the panel")
     page.click(button("debugger"))
     check(not page.evaluate(SHOWN), f"{name}: all closed again")
+    child = float_window(page, size)
+    child.click(button("stackfiles"))
+    paste_text(page, child, f"{name} 71b")
 
     # Paper printed while the panel is out of sight.
     page.goto(base.rstrip("/") + "/#42s")
@@ -390,14 +393,11 @@ def website_kept(context, base, name):
     paper = "() => $('paper-holder').querySelector('canvas').height"
     before = page.evaluate(paper)
     child = float_window(page, size)
-    page.evaluate("() => { printer.writeBytes(new TextEncoder().encode('ONE\nTWO\nTHREE\n')); printerInkDirty = true; }")
+    page.evaluate("() => { printer.writeBytes(new TextEncoder().encode('ONE\\nTWO\\nTHREE\\n')); printerInkDirty = true; }")
     back(page, child)
     page.wait_for_timeout(300)
     check(page.evaluate(paper) > before, f"{name}: the paper has what was printed meanwhile ({before}, {page.evaluate(paper)})")
     page.click(button("printer"))
-    child = float_window(page, size)
-    child.click(button("stackfiles"))
-    paste_text(page, child, f"{name} 42s")
     check(not errors, f"{name}: no page errors {errors[:3]}")
 
 
@@ -424,11 +424,10 @@ def lite_kept(context, folder, name):
     child.select_option(port, "ram")
     back(page, child)
     check(page.evaluate(SHOWN) == ["stack"] and page.evaluate(chosen) == "ram", f"{name}: a module chosen in the small window keeps the panel open")
-    page.goto((folder / "42s.html").resolve().as_uri())
-    wait_condition(page, READY, timeout=120000)
+    page.click("#stack-link")
     child = float_window(page, (390, 610))
     child.click("#stack-link")
-    paste_text(page, child, f"{name} 42s")
+    paste_text(page, child, f"{name} 71b")
     check(not errors, f"{name}: no page errors {errors[:3]}")
 
 
