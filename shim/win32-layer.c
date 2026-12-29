@@ -3397,11 +3397,25 @@ void emuwebTimersRelease(void) { pthread_mutex_unlock(&timerCallLock); }
 #define TICKS_EACH_SECOND 512
 #define TICKS_EACH_TURN 32		// then a pause
 #define TICKS_AWAKE 15			// the ROM waits for changes of the timer's low digit: 16 would show none
+#define TICKS_MEASURED 1		// while the ROM measures the CPU's speed
 #define LATE_LIMIT 1000			// ms; after more the thread stood still: a new start, nothing is made up
 #define DISPLAY_LATE_LIMIT 100	// ms; later pictures are left out
 #define WAKE_PAUSES 10			// at most, for a woken calculator to take its wake
 static DWORD_PTR tickRun;
 static ULONGLONG tickStart, tickCount;
+
+// The ROM measures the speed of its CPU with loops that count until the timer's low
+// byte equals one certain value. Several ticks at once can jump over that value, and
+// it only returns after half a second. The routine is found by its place in the ROM:
+// this thread must not read the calculator's memory, which can wait for HP-IL.
+#define MEASURE_FIRST 0x0E9F1
+#define MEASURE_END 0x0EA5F
+
+static int ticksAtOnce(void) {
+	const DWORD pc = Chipset.pc;
+	if (Chipset.Shutdn) return TICKS_EACH_TURN;
+	return pc >= MEASURE_FIRST && pc < MEASURE_END ? TICKS_MEASURED : TICKS_AWAKE;
+}
 
 // Under timerEventsLock.
 static ULONGLONG nextTick(DWORD_PTR run, UINT uDelay) {
@@ -3451,7 +3465,7 @@ static void *timerThreadStart(void *lpThreadParameter) {
 			if (sleep_time > 0)
 				break;
 #ifdef TICKS_EACH_TURN
-			if (timer->fuEvent == TIME_ONESHOT && ticks++ >= (Chipset.Shutdn ? TICKS_EACH_TURN : TICKS_AWAKE)) {
+			if (timer->fuEvent == TIME_ONESHOT && ticks++ >= ticksAtOnce()) {
 				sleep_time = 1;
 				break;
 			}
