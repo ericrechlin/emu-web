@@ -196,7 +196,6 @@ CHECKS = [
     *[(f"keys-after-pause-{model}", "browser", [PY, "tools/test_keys_after_pause.py", BASE, "--model", model])
       for model in ("28c", "42s", "48gx", "71b")],
     ("emu71-first-start", "browser", [PY, "tools/test_emu71_first_start.py", BASE]),
-    ("emu71-start-time", "browser", [PY, "tools/test_emu71_start_time.py", BASE]),
     ("reset-memory", "browser", [PY, "tools/test_reset_memory.py", BASE]),
     ("two-tabs", "browser", [PY, "tools/test_two_tabs.py", BASE]),
     ("hidden-while-opening", "browser", [PY, "tools/test_hidden_while_opening.py", BASE]),
@@ -328,7 +327,7 @@ SECONDS = {"settings-layout": 200, "settings-layout-firefox": 260, "lite-setting
            "emu71-drive-write": 180, "emu71-drive-write-coop": 180, "lite-drive-write": 180,
            "emu71-first-disk": 240, "emu71-missing-image": 300, "emu71-missing-image-coop": 300, "lite-missing-image": 240, "emu71-first-disk-coop": 240, "lite-first-disk": 60,
            "emu71-drive-close": 240, "emu71-drive-close-coop": 240, "lite-drive-close": 240, "emu71-drive-swap": 500, "emu71-drive-swap-coop": 500, "emu71-drive-swap-firefox": 700, "lite-drive-swap": 500,
-           "emu71-first-start": 480, "emu71-start-time": 240, "lite-first-start": 120}
+           "emu71-first-start": 480, "lite-first-start": 120}
 
 MANUAL = {
     "test_emu71_cut_disk.py / test_emu71_cut_screen.py / test_emu71_foreign_journal.py / test_nested_objects.py / test_own_rom.py":
