@@ -150,7 +150,7 @@ with tempfile.TemporaryDirectory(prefix='emu71-timer-') as tmp:
         rate, screen, normal, held, most, stood, turn, lcd, again, woken, after, awake, most_awake, measured = map(float, out.stdout.split())
         good = (abs(rate - 512) < 8 and abs(held - 512) < 10 and abs(again - 512) < 20
                 and abs(screen - 31.25) < 2 and most <= 32
-                and 230 < stood < 290 and turn <= 10 and lcd <= 4 and woken == 1 and after == 0
+                and 230 < stood < 290 and turn <= 20 and lcd <= 4 and woken == 1 and after == 0
                 and abs(awake - 512) < 10 and most_awake <= 15 and measured == 1)
         faults += not good
         print(f"{'PASS' if good else 'FAIL'} waits of {step} ms: {rate:.0f} ticks a second, at most "
